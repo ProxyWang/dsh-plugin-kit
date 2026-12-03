@@ -6111,5 +6111,215 @@ check(
 	}
 }
 
+
+// --- sidebar intent: the global tab memory and the toggle rule ---------------------------
+{
+	const mod = await import("./src/client/sidebarintent.js");
+	const KINDS = ["code", "code-api", "code-skills", "code-db"];
+	const fakeStorage = (initial) => {
+		const map = new Map(Object.entries(initial ?? {}));
+		return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, v), dump: () => Object.fromEntries(map) };
+	};
+	const KEY = "dsh-plugin-kit/sidebar-intent.v1";
+
+	check("empty storage reads as no intent", JSON.stringify(mod.readIntent(fakeStorage(), KINDS)) === JSON.stringify({ kinds: [], lastKind: "" }), mod.readIntent(fakeStorage(), KINDS));
+	check("corrupt json is a clean reset, not a throw", mod.readIntent(fakeStorage({ [KEY]: "{oops" }), KINDS).kinds.length === 0, null);
+	check("writes round-trip in launch order", (() => {
+		const st = fakeStorage();
+		mod.writeIntent(["code-api", "code"], "code-api", st, KINDS);
+		const back = mod.readIntent(st, KINDS);
+		return back.kinds.join(",") === "code,code-api" && back.lastKind === "code-api";
+	})(), mod.readIntent((() => { const st = fakeStorage(); mod.writeIntent(["code-api", "code"], "code-api", st, KINDS); return st; })(), KINDS));
+	check("duplicates collapse", mod.readIntent((() => { const st = fakeStorage(); mod.writeIntent(["code", "code"], "", st, KINDS); return st; })(), KINDS).kinds.join(",") === "code", null);
+	check("foreign kinds are refused", (() => {
+		const st = fakeStorage();
+		mod.writeIntent(["code", "terminal", "evil"], "evil", st, KINDS);
+		const back = mod.readIntent(st, KINDS);
+		return back.kinds.join(",") === "code" && back.lastKind === "";
+	})(), null);
+	check("a storage that throws never escapes", (() => {
+		const hostile = { getItem: () => { throw new Error("quota"); }, setItem: () => { throw new Error("quota"); } };
+		mod.writeIntent(["code"], "code", hostile, KINDS);
+		return JSON.stringify(mod.readIntent(hostile, KINDS)) === JSON.stringify({ kinds: [], lastKind: "" });
+	})(), null);
+	check("missing storage is tolerated", mod.readIntent(undefined, KINDS).kinds.length === 0 && mod.writeIntent(["code"], "code", undefined, KINDS) === undefined, null);
+
+	check("replay lists what the session lacks", JSON.stringify(mod.planReplay(["code", "code-api"], [{ kind: "code" }], KINDS)) === JSON.stringify({ present: ["code"], missing: ["code-api"], close: [] }), mod.planReplay(["code", "code-api"], [{ kind: "code" }], KINDS));
+	check("replay closes kinds the user removed globally", mod.planReplay(["code"], [{ kind: "code" }, { kind: "code-db" }], KINDS).close.join(",") === "code-db", mod.planReplay(["code"], [{ kind: "code" }, { kind: "code-db" }], KINDS));
+	check("replay keeps launch order, not insertion order", mod.planReplay(["code-skills", "code"], [{ kind: "code-skills" }], KINDS).missing.join(",") === "code", mod.planReplay(["code-skills", "code"], [{ kind: "code-skills" }], KINDS).missing);
+	check("host tabs are never touched; intent kinds still replay", JSON.stringify(mod.planReplay(["code"], [{ kind: "terminal" }], KINDS)) === JSON.stringify({ present: [], missing: ["code"], close: [] }), mod.planReplay(["code"], [{ kind: "terminal" }], KINDS));
+	check("a host-only session with empty intent is left alone", mod.planReplay([], [{ kind: "terminal" }, { kind: "docs" }], KINDS).close.length === 0 && mod.planReplay([], [{ kind: "terminal" }], KINDS).missing.length === 0, null);
+	check("an empty session replays the whole intent", mod.planReplay(["code", "code-api"], [], KINDS).missing.join(",") === "code,code-api" && mod.planReplay(null, null, KINDS).missing.length === 0, null);
+	check("empty intent opens nothing", mod.planReplay([], [{ kind: "code" }], KINDS).missing.length === 0 && mod.planReplay([], [{ kind: "code" }], KINDS).close.join(",") === "code", null);
+	check("closing a tab removes it from the intent", mod.intentAfterClose(["code", "code-api"], "code-api").join(",") === "code" && mod.intentAfterClose(["code"], "nope").join(",") === "code", null);
+
+	// The toggle itself: open → focus → close. Column collapse belongs to the
+	// host's sole-tab close rule, so no pane arithmetic is decided here.
+	const tab = (id, kind) => ({ id, kind });
+	check("absent tab means open it", mod.planToolClick("code", null, { expanded: true, activeTabId: "t9" }) === "open", null);
+	check("hidden column means reveal, never re-close", mod.planToolClick("code", tab("t1", "code"), { expanded: false, activeTabId: "t1" }) === "focus", null);
+	check("a background tab means bring it forward first", mod.planToolClick("code", tab("t1", "code"), { expanded: true, activeTabId: "t2" }) === "focus", null);
+	check("the visible tab is collapsed by closing it", mod.planToolClick("code", tab("t1", "code"), { expanded: true, activeTabId: "t1" }) === "close", null);
+	check("no surface snapshot reveals instead of guessing close", mod.planToolClick("code", tab("t1", "code"), undefined) === "focus", null);
+	check("no tab and no snapshot still opens", mod.planToolClick("code", undefined, undefined) === "open", null);
+	check("record ids spelled tabId still resolve", mod.planToolClick("code", { tabId: "t7", kind: "code" }, { expanded: true, activeTabId: "t7" }) === "close", null);
+}
+
+// --- sidebar mirror: the strip follows across sessions; rail toggles our pages -----------
+{
+	const { installSidebarMirror } = await import("./src/client/sidebarmirror.js");
+	const KINDS = ["code", "code-api", "code-skills", "code-db"];
+	const store = (initial) => {
+		let value = initial;
+		const subs = new Set();
+		return {
+			getSnapshot: () => value,
+			subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+			set(next) { value = next; for (const fn of [...subs]) fn(value); },
+		};
+	};
+
+	/** A fake host service: per-session layouts + the observable faces. */
+	const makeFake = (layouts, mountId) => {
+		const opened = [];
+		const closed = [];
+		let n = 10;
+		const fake = {
+			layouts,
+			opened,
+			closed,
+			mounted: store(mountId),
+			openTabs: store([]),
+			tabsIn: (sessionId) => layouts[sessionId] ?? [],
+			commandTarget: () => ({ sessionId: fake.mounted.getSnapshot() }),
+			isExpanded: () => true,
+			active: () => (layouts[fake.mounted.getSnapshot()] ?? [])[0],
+			focus() {},
+			toggleExpanded() {},
+			openTab(kind) {
+				opened.push({ sessionId: fake.mounted.getSnapshot(), kind });
+				const sid = fake.mounted.getSnapshot();
+				const row = { id: `t${n}`, kind };
+				n += 1;
+				layouts[sid] = [...(layouts[sid] ?? []), row];
+				fake.publish();
+				return row.id;
+			},
+			close(tabId) {
+				closed.push(tabId);
+				const sid = fake.mounted.getSnapshot();
+				layouts[sid] = (layouts[sid] ?? []).filter((row) => row.id !== tabId);
+				fake.publish();
+			},
+			publish() {
+				fake.openTabs.set(Object.entries(layouts).flatMap(([sessionId, rows]) => rows.map((row) => ({ sessionId, tabId: row.id, kind: row.kind, contentId: row.kind }))));
+			},
+		};
+		return fake;
+	};
+	const queue = [];
+	const later = (fn) => { queue.push(fn); return queue.length; };
+	const runSettle = () => { while (queue.length) queue.shift()(); };
+
+	// 1) the flagship: a page opened in one session appears in the next.
+	const layouts = { X: [{ id: "t1", kind: "code" }] };
+	const fake1 = makeFake(layouts, "X");
+	const st1 = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) }; })();
+	const stop1 = installSidebarMirror({ sidebarRight: fake1, kinds: KINDS, storage: st1, later, sooner: () => {} });
+	runSettle();
+	check("mounting seeds the intent from the current session", JSON.parse(st1.getItem("dsh-plugin-kit/sidebar-intent.v1")).kinds.join(",") === "code", st1.getItem("dsh-plugin-kit/sidebar-intent.v1"));
+	check("the current session is not re-opened into", fake1.opened.length === 0, fake1.opened);
+	fake1.mounted.set("Y");
+	runSettle();
+	check("switching sessions replays the open page", fake1.opened.some((row) => row.sessionId === "Y" && row.kind === "code"), fake1.opened);
+	check("the replay landed in the new layout", layouts.Y.some((row) => row.kind === "code"), layouts.Y);
+	fake1.mounted.set("Z");
+	runSettle();
+	check("and into every session after that", fake1.opened.filter((row) => row.kind === "code").map((row) => row.sessionId).join(",") === "Y,Z", fake1.opened);
+
+	// 2) a close is a preference everywhere.
+	fake1.close((layouts.Z ?? [])[0]?.id ?? "none");
+	check("closing removes the kind from the intent", JSON.parse(st1.getItem("dsh-plugin-kit/sidebar-intent.v1")).kinds.length === 0, st1.getItem("dsh-plugin-kit/sidebar-intent.v1"));
+	fake1.mounted.set("W");
+	runSettle();
+	check("and later sessions stop reopening it", fake1.opened.filter((row) => row.sessionId === "W").length === 0, fake1.opened.slice(-3));
+	stop1();
+
+	// 3) a second session's own page is adopted, not duplicated.
+	const layouts2 = { A: [], B: [{ id: "b1", kind: "code-api" }] };
+	const fake2 = makeFake(layouts2, "A");
+	const st2 = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) }; })();
+	const stop2 = installSidebarMirror({ sidebarRight: fake2, kinds: KINDS, storage: st2, later, sooner: () => {} });
+	runSettle();
+	fake2.mounted.set("B");
+	runSettle();
+	check("a page already present is not opened again", fake2.opened.filter((row) => row.kind === "code-api").length === 0, fake2.opened);
+	check("but it joins the global intent", JSON.parse(st2.getItem("dsh-plugin-kit/sidebar-intent.v1")).kinds.join(",") === "code-api", st2.getItem("dsh-plugin-kit/sidebar-intent.v1"));
+	fake2.mounted.set("C");
+	runSettle();
+	check("and propagates from there on", fake2.opened.some((row) => row.sessionId === "C" && row.kind === "code-api"), fake2.opened);
+	stop2();
+
+	// 4) host pages and stopped mirrors are untouched.
+	const layouts3 = { S: [{ id: "s1", kind: "terminal" }] };
+	const fake3 = makeFake(layouts3, "S");
+	const st3 = (() => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v) }; })();
+	const stop3 = installSidebarMirror({ sidebarRight: fake3, kinds: KINDS, storage: st3, later, sooner: () => {} });
+	runSettle();
+	check("a host tab never enters the intent", JSON.parse(st3.getItem("dsh-plugin-kit/sidebar-intent.v1") ?? "{}").kinds?.length === 0, st3.getItem("dsh-plugin-kit/sidebar-intent.v1"));
+	stop3();
+	fake3.mounted.set("T");
+	runSettle();
+	check("after dispose the mirror stops mirroring", fake3.opened.length === 0, fake3.opened);
+
+	// 5) rail toggle through the router itself.
+	const { makeLeftToolRouter } = await import("./src/client/lefttools.js");
+	const layouts4 = { X: [{ id: "t1", kind: "code" }, { id: "t2", kind: "code-api" }] };
+	const fake4 = makeFake(layouts4, "X");
+	const panel = store({ activePanelId: null });
+	const layout4 = { panelInfo: panel, selectPanel() {} };
+	let focused = "";
+	fake4.focus = (tabId) => { focused = tabId; };
+	const route = makeLeftToolRouter({
+		layout: layout4,
+		sidebarRight: fake4,
+		getTools: () => [{ id: "dsh-plugin-kit/workspace/code", kind: "code" }, { id: "dsh-plugin-kit/workspace/term", kind: "terminal" }],
+		report: () => {},
+		t: (k) => k,
+		kinds: KINDS,
+	});
+	// visible tab: clicking the rail closes it
+	panel.set({ activePanelId: "dsh-plugin-kit/workspace/code" });
+	route();
+	check("clicking the rail of the VISIBLE page closes it", fake4.closed.length === 1 && fake4.closed[0] === "t1" && focused === "", { closed: fake4.closed, focused });
+	// hidden column: reveal, never close
+	fake4.isExpanded = () => false;
+	layouts4.X = [{ id: "t1", kind: "code" }, { id: "t2", kind: "code-api" }];
+	panel.set({ activePanelId: "dsh-plugin-kit/workspace/code" });
+	route();
+	check("a hidden column is revealed instead of closed", fake4.closed.length === 1 && focused === "t1", { closed: fake4.closed.length, focused });
+	fake4.isExpanded = () => true;
+	// background tab: raise it
+	fake4.active = () => (layouts4.X ?? [])[1]; // code-api is the visible one
+	panel.set({ activePanelId: "dsh-plugin-kit/workspace/code" });
+	route();
+	check("a background tab is raised, not closed", focused === "t1" && fake4.closed.length === 1, { focused, closed: fake4.closed.length });
+	// host kind: pure reach, no close
+	focused = "";
+	const termLayouts = { X: [{ id: "x1", kind: "terminal" }] };
+	const fakeTerm = makeFake(termLayouts, "X");
+	fakeTerm.focus = (tabId) => { focused = tabId; };
+	const termPanel = store({ activePanelId: "dsh-plugin-kit/workspace/term" });
+	const termRoute = makeLeftToolRouter({
+		layout: { panelInfo: termPanel, selectPanel() {} },
+		sidebarRight: fakeTerm,
+		getTools: () => [{ id: "dsh-plugin-kit/workspace/term", kind: "terminal" }],
+		report: () => {},
+		t: (k) => k,
+		kinds: KINDS,
+	});
+	termRoute();
+	check("host kinds keep reach-only semantics", fakeTerm.closed.length === 0 && focused === "x1", { closed: fakeTerm.closed.length, focused });}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

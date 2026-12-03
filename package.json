@@ -1,66 +1,68 @@
 {
-  "name": "dsh-plugin-kit",
-  "version": "2.5.0",
-  "description": "Harness developer workspace: code IDE with a multi-tab editor, LSP navigation, search, Git review, API client, file browser, and skills manager.",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/ProxyWang/dsh-plugin-kit.git"
-  },
-  "type": "module",
-  "exports": {
-    ".": "./index.js",
-    "./client": "./client.js",
-    "./host/*": "./lib/host/*.js",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
-  },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-sidebar-right",
-        "@deepseek-ai/dsh-client-ui-sidebar-browser",
-        "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-shortcuts",
-        "@deepseek-ai/dsh-client-ui-workspace"
-      ]
-    }
-  },
-  "scripts": {
-    "build": "node scripts/build-client.mjs",
-    "build:min": "node scripts/build-client.mjs --min",
-    "prepack": "node scripts/build-client.mjs --min",
-    "check": "node scripts/check-manifest.mjs && node scripts/check-contract.mjs",
-    "test": "node scripts/check-manifest.mjs && node scripts/check-contract.mjs && node scripts/build-client.mjs && node test-structure.mjs && node test-host.mjs && node test-client.mjs && node test-browser.mjs && node test-search.mjs && node test-nested.mjs && node test-parent.mjs && node test-remote.mjs",
-    "test:contract": "ELECTRON_RUN_AS_NODE=1 \"$DSH_NODE_EXECUTABLE\" test-contract.mjs",
-    "smoke": "bash scripts/smoke-mount.sh"
-  },
-  "icon": "icon.svg",
-  "files": [
-    "index.js",
-    "client.js",
-    "cordis.patch.yml",
-    "locale/*.json",
-    "icon.svg",
-    "docs",
-    "lib/host/**",
-    "src/client/**"
-  ],
-  "devDependencies": {
-    "esbuild": "^0.28.2"
-  },
-  "dependencies": {
-    "mysql2": "^3.24.6",
-    "pg": "^8.23.1",
-    "pyright": "^1.1.414",
-    "typescript": "^5.9.3",
-    "typescript-language-server": "^6.1.0",
-    "zod": "^4.6.7"
-  }
+	"name": "dsh-plugin-kit",
+	"version": "2.5.0",
+	"description": "Harness developer workspace: code IDE with a multi-tab editor, LSP navigation, search, Git review, API client, file browser, and skills manager.",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/ProxyWang/dsh-plugin-kit.git"
+	},
+	"type": "module",
+	"exports": {
+		".": "./index.js",
+		"./client": "./client.js",
+		"./host/*": "./lib/host/*.js",
+		"./locale/*.json": "./locale/*.json",
+		"./icon": "./icon.svg"
+	},
+	"dsh": {
+		"bundle": {
+			"patch": "./cordis.patch.yml"
+		},
+		"client": {
+			"platform": "web",
+			"immediately": true,
+			"inject": [
+				"@deepseek-ai/dsh-client-ui-sidebar-right",
+				"@deepseek-ai/dsh-client-ui-sidebar-browser",
+				"@deepseek-ai/dsh-client-ui-sidebar",
+				"@deepseek-ai/dsh-client-ui-layout",
+				"@deepseek-ai/dsh-client-shortcuts",
+				"@deepseek-ai/dsh-client-ui-workspace"
+			]
+		}
+	},
+	"scripts": {
+		"build": "node scripts/build-client.mjs",
+		"build:min": "node scripts/build-client.mjs --min",
+		"prepack": "node scripts/build-client.mjs --min",
+		"check": "node scripts/check-manifest.mjs && node scripts/check-contract.mjs",
+		"test": "node scripts/check-manifest.mjs && node scripts/check-contract.mjs && node scripts/build-client.mjs && node test-structure.mjs && node test-host.mjs && node test-client.mjs && node test-browser.mjs && node test-search.mjs && node test-nested.mjs && node test-parent.mjs && node test-remote.mjs",
+		"test:contract": "ELECTRON_RUN_AS_NODE=1 \"$DSH_NODE_EXECUTABLE\" test-contract.mjs",
+		"smoke": "bash scripts/smoke-mount.sh"
+	},
+	"icon": "icon.svg",
+	"files": [
+		"index.js",
+		"client.js",
+		"cordis.patch.yml",
+		"locale/*.json",
+		"icon.svg",
+		"screenshots.json",
+		"assets/*.png",
+		"docs",
+		"lib/host/**",
+		"src/client/**"
+	],
+	"devDependencies": {
+		"esbuild": "^0.28.2"
+	},
+	"dependencies": {
+		"mysql2": "^3.24.6",
+		"pg": "^8.23.1",
+		"pyright": "^1.1.414",
+		"typescript": "^5.9.3",
+		"typescript-language-server": "^6.1.0",
+		"zod": "^4.6.7"
+	}
 }

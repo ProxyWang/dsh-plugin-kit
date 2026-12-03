@@ -152,6 +152,18 @@ for (const name of ["DbView", "DbTitle", "dbDefinition", "ResultGrid", "AddRowDi
 	// The view surface must be backed by handlers, or pressing the key does nothing.
 	const viewIds = keymap.chordsFor("view").map((entry) => entry.id);
 	check("every view-surface chord has a handler in the panel", viewIds.every((id) => code.includes(`"${id}":`)), viewIds.filter((id) => !code.includes(`"${id}":`)));
+	// 9. The sidebar mirror is a three-point chain; any single missing link makes
+	//    the feature silently dead (storage exists, toggles just never fire).
+	{
+		const index = read("src/client/index.js");
+		const left = read("src/client/lefttools.js");
+		const mirror = read("src/client/sidebarmirror.js");
+		check("the mirror is installed once at start", index.includes("installSidebarMirror({") && (index.match(/installSidebarMirror/g) || []).length === 2, null);
+		check("the mirror covers exactly the four tool kinds", /kinds: \[TAB_KIND, API_TAB_KIND, SKILLS_TAB_KIND, DB_TAB_KIND\]/.test(index), null);
+		check("the rail router receives the kinds list", left.includes("kinds: OWN_TOOLS.map"), null);
+		check("the router gates toggles on mirrored kinds", left.includes("mirroredKinds.has(tool.kind)"), null);
+		check("the mirror listens to both session and layout", mirror.includes("mounted?.subscribe") && mirror.includes("openTabs?.subscribe"), null);
+	}
 	// Root chords are still hand-written branches; each must leave its key/code trace
 	// in the handler, or the palette advertises a shortcut that does nothing.
 	const keyFor = (entry) => {

@@ -1,6 +1,31 @@
+## 2.5.0 (2026-12-03)
+
+This release turns the code panel into an IDE: unsaved edits reach the language server, so completion, rename, quick fixes, inlay hints and semantic colouring answer against the buffer you are typing in, for Go, Rust, TypeScript/JavaScript and Python. Run configurations come from the project itself (`go test`, `cargo test`, per package or per test, with clickable failure lines), the tab strip follows you across sessions and projects instead of the chat, the left rail toggles pages the way an activity bar does, and the whole editing surface now shares one chord table so a shortcut hint can no longer lie. Other plugins and the model can drive it through `ctx.pluginKit` v2 and two new agent tools. The audit trail for every step is in the sections below.
+
 # Changelog
 
-## Unreleased — visual system, branch conversations, self-provisioning language servers, readable API-client failures, shorter labels, no in-workspace terminal, buffer-aware language servers, Rust discovery, editing round trip (completion, rename, quick fixes, hints), run configurations for Go and Rust, semantic colouring, host-paned layout, one chord table, pluginKit v2, agent code tools
+### visual system, branch conversations, self-provisioning language servers, readable API-client failures, shorter labels, no in-workspace terminal, buffer-aware language servers, Rust discovery, editing round trip (completion, rename, quick fixes, hints), run configurations for Go and Rust, semantic colouring, host-paned layout, one chord table, pluginKit v2, agent code tools
+- **The right sidebar now follows you, not the chat.** The host scopes sidebar
+  layout per Session (undo history and resource pins live there), and forking the
+  harness for this is not a plugin's business — so the plugin keeps a **global intent**
+  instead: which of its tool pages (代码 / 接口 / 技能 / 数据库) are open is remembered across
+  sessions and projects and replayed into each newly mounted session
+  ([src/client/sidebarmirror.js](src/client/sidebarmirror.js) + the pure
+  [src/client/sidebarintent.js](src/client/sidebarintent.js)). Content follows the session
+  naturally because every panel already reads the current session's cwd. Two rules:
+  closing one of our tabs is a **global** preference (no ghost reopenings), and host
+  pages (terminal, guide, other plugins) are never touched by the mirror.
+- **The left rail toggles our pages, VS Code-style.** Clicking 代码 while its page is
+  the visible tab closes it — the host's own close rule then reveals the next tab or
+  collapses the column when nothing is left; a hidden or background page is simply
+  revealed instead (never re-closed on a hidden column). Host kinds keep pure
+  reach-semantics: this plugin does not decide another plugin's toggles.
+- **Verification:** +16 `test-client.mjs` (intent storage round-trips incl. corrupt/quota
+  hosts, replay ordering, close-as-preference, host tabs untouched, the five rail-click
+  scenarios through the real router) and +5 `test-structure.mjs` guards pinning the
+  three-point wiring (index installs, router receives kinds, both observables subscribed)
+  — the chain where one missing link would silently kill the feature. Totals: host 638,
+  client 1424, structure 70; live smoke unchanged at 29/29.
 
 - **Full audit pass: 18 findings, all confirmed ones fixed.** Three independent reviews
   (Host, Client, cross-layer contracts) over the whole uncommitted tree. The ones that
@@ -512,7 +537,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
 `scrollTop` 恒为 0，修复后 `scrollHeight 1599 > clientHeight 1283` 且 `scrollTop` 可达 200 / 300；
 另加一条根布局契约守卫（删掉 `.ce-root` 的那组声明即失败）。
 
-## Unreleased — packaging is verified, not assumed
+### packaging is verified, not assumed
 
 - **Nested runtime directories were missing from the published tarball.** `files` carried
   `lib/host/*.js` and `src/client/*.js`, which match only top-level files: `lib/host/db/**`,
@@ -531,7 +556,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   `docs/settings.md` (the seven Config fields, where they persist, and the decision not to build
   a custom settings page).
 
-## Unreleased — other plugins can drive the workspace
+### other plugins can drive the workspace
 
 - **`ctx.pluginKit` (v1).** Browser-side plugins can now ask the workspace to open a file, jump to a
   line/column, or open one file's diff, instead of reimplementing the panel or guessing tab payloads. The
@@ -542,7 +567,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
 - Tests: 12 checks for the bus (buffer, replay, unsubscribe) and the service (version, openFile/openDiff/navigate,
   empty-path rejection); client suite 1223 passed.
 
-## Unreleased — one storage table for client state
+### one storage table for client state
 
 - **Every client storage key now comes from `src/client/storage.js`.** The panel used to spell out its keys in a
   dozen modules under three different naming rules, so a new store could pick the wrong scope by accident. The
@@ -554,7 +579,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   change. Tests: 14 storage checks (scope isolation, historical names, collision safety, migration).
   Verified with `node test-client.mjs` (1211 passed) and `node scripts/build-client.mjs`.
 
-## Unreleased — the private API answers with codes and only its own page
+### the private API answers with codes and only its own page
 
 - **Failures carry a stable code and an HTTP status.** The Host API used to answer HTTP 200 with a bare string
   for every failure, so callers could not tell a bad argument from a conflict or a missing file. Failures now
@@ -578,7 +603,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   write (content, mode, no temp leftovers, conflict). Verified with `node test-host.mjs` (325 passed),
   `pnpm check`, and the full `pnpm test`.
 
-## Unreleased — the database tab opens with a live connection
+### the database tab opens with a live connection
 
 - **Fix: the panel went blank as soon as a connection existed.** The rail's live-connection branch read a
   `schemas` map it never received, so `renderRail` threw while rendering and the host showed an empty tab. The
@@ -596,7 +621,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   still keeps the connection closed. A host test simulates the closed error and asserts a fresh connection serves
   the read.
 
-## Unreleased — the terminal keeps up with long output
+### the terminal keeps up with long output
 
 - **The screen is a ring with stable row identities.** The old buffer used `Array.shift()` for every scrolled
   line and grew an object graph without a byte budget; 20k retained rows made scroll cost linear, and a
@@ -649,7 +674,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   chunked paste, search geometry, renderer scroll stats, body search/paste/focus/scroll-anchor/hidden-tab) plus
   `scripts/bench-terminal.mjs` (`pnpm bench:terminal`) for the numbers in `docs/terminal-design.md`.
 
-## Unreleased — the branch next to the workspace, live
+### the branch next to the workspace, live
 
 - **Fix: the chip never appeared.** The real cause was mundane: `src/client/index.js` registered the chip but never
   imported it, so the slot component threw `ReferenceError` inside the host's error boundary and the feature
@@ -676,7 +701,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
 - Tests: the route (branch + non-repo), the chip (branch shown, workspace-scoped request, live update after a
   switch, disappears outside a repo, detached label, unmount stops the poll, rows of one workspace share a poll).
 
-## Unreleased — the last domain hook, and what the split now looks like
+### the last domain hook, and what the split now looks like
 
 - `db/hooks/use-mutations.js` owns every grid write (cell update, row delete with its two-click confirm, row insert,
   pasted import) plus the execution-plan modal. They share one rule — "addressed by the primary key, then reload
@@ -688,7 +713,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   (`useWorkbench` composes them, 293 lines of glue) + three presentational modules (`rail`, `grid`, `dialogs`).
   Client checks: 1102.
 
-## Unreleased — the connection dialog becomes a hook, and the workbench a composition
+### the connection dialog becomes a hook, and the workbench a composition
 
 - `db/hooks/use-connect-wizard.js` owns the two-step dialog: form state, the pick-step filter, pasted-address
   parsing, the Test action and Connect. Its two world-effects are callbacks (`saveDraft`, `onConnected`), and the
@@ -702,7 +727,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
 - `useWorkbench` is now 365 lines: a list of hook compositions and the cross-domain glue (DDL refresh, disconnect
   cleanup, mutations). The panel's behaviour is pinned by 1090 client checks.
 
-## Unreleased — connection recovery and the driver catalog become hooks
+### connection recovery and the driver catalog become hooks
 
 - `db/hooks/use-connections.js` owns the live-connection list and **recovers it on mount** — that recovery had been
   lost in an earlier mechanical split, which is exactly the regression a hook test catches. Duplicates of one
@@ -714,7 +739,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   package and workspace, install re-probes with `refresh`, a failed install reports the error, copy uses the
   clipboard and says so.
 
-## Unreleased — two more domain hooks, each with its own tests
+### two more domain hooks, each with its own tests
 
 - `db/hooks/use-profiles.js` owns the saved-connection list, the revision guard (a save carries the revision it
   read so two windows cannot clobber each other), per-row errors and the save/forget actions. It takes
@@ -729,7 +754,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
 - Writing the tab tests changed one behaviour for the better: a failed statement is now recorded in history (with
   `ok: false`) instead of vanishing, because the next attempt usually starts from what went wrong.
 
-## Unreleased — first domain hook out of the workbench, with its own tests
+### first domain hook out of the workbench, with its own tests
 
 - `db/hooks/use-schema-cache.js` owns the rail's tree data: the per-connection schema map, expansion, the last
   load error and the table-name filter. It takes `onSelect`/`onNotice` callbacks instead of touching `activeConn`
@@ -743,7 +768,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   the hook's state map (switching engines wiped host/name). Fixed, with a regression test that switches the engine
   through the picker and asserts the other fields survive and the port follows.
 
-## Unreleased — migration and install leave the facade
+### migration and install leave the facade
 
 - `db/migrate.js` (dbx import) and `db/install.js` (`npm install --no-save` of a whitelisted driver) are their own
   modules; `db/profile-source.js` holds the injected saved-connection service so both the routes and the migration
@@ -751,7 +776,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   re-exports.
 - The structure guard covers the new modules (no upward imports, doc comment first line).
 
-## Unreleased — the layering is now enforced, not just documented
+### the layering is now enforced, not just documented
 
 - **`test-structure.mjs`** (wired into `pnpm test` and CI) asserts the module map: views never import the Host
   API, the layout modules hold no hook state, the Host package never imports its own facade, every split module
@@ -760,7 +785,7 @@ README 预览在 1100×760 与 430×760 下按 light/dark 重新渲染并逐屏�
   Those became `runExplain` / `insertRow` / `importRows` actions on the state owner, so the view is markup again.
 - Hoisted `serverTarget` out of `connect` (it had been a nested helper since the TLS/tunnel change).
 
-## Unreleased — the database panel, split along its seams
+### the database panel, split along its seams
 
 No behaviour change; the files now match the responsibilities.
 
@@ -778,7 +803,7 @@ No behaviour change; the files now match the responsibilities.
 - `docs/database-panel.md` records the module map, the dependency direction and the extension points (new engine,
   new SQL helper, new saved-connection field).
 
-## Unreleased — Run returns a page, not the whole table
+### Run returns a page, not the whole table
 
 `select * from chat_telemetry` shipped **12.3 MB** of JSON and took ~3.5 s on the Host before the panel could draw anything: 2584 rows × 30 wide columns.
 
@@ -788,7 +813,7 @@ No behaviour change; the files now match the responsibilities.
 - The result header no longer squeezes the 导出 button into a vertical `导 出`.
 - Regressions: a 300-row table pages 200 + 100 with the right offsets, and a `DELETE` is not wrapped.
 
-## Unreleased — the table page is editable
+### the table page is editable
 
 The grid could only read. It now edits, inserts and deletes, with the primary key as the safety rail.
 
@@ -798,13 +823,13 @@ The grid could only read. It now edits, inserts and deletes, with the primary ke
 - **A new query tab can pick a saved connection**: the selector used to list only *open* connections, so with none open it was an empty menu that did nothing. It now lists saved connections beneath the open ones, connecting (or asking for a password) when chosen.
 - Regressions: the three SQL builders (quoting, per-driver identifiers, primary-key addressing, empty inserts), inline edit via double-click + Enter, the delete button's row index, and the insert dialog's per-column fields.
 
-## Unreleased — the host refuses to open a second connection for one profile
+### the host refuses to open a second connection for one profile
 
 - `db.connect({profileId})` is now **idempotent**: if a live connection already belongs to that profile it is returned as-is (`reused: true`) instead of creating another. The client-side focus/dedupe stays, but correctness no longer depends on the client being current.
 - The SQLite branch had lost its `profileId` on the record during the worker refactor; it is back, which is what made the reuse check miss local databases.
 - Regressions: connecting the same profile twice returns the same id and leaves exactly one live connection.
 
-## Unreleased — one live connection per saved connection
+### one live connection per saved connection
 
 The rail showed ten rows for four databases. Every click on a saved connection opened a *new* host connection, the client appended it, and a page refresh forgot the ones it had opened — so they piled up invisibly and reappeared on the next click.
 
@@ -812,7 +837,7 @@ The rail showed ten rows for four databases. Every click on a saved connection o
 - **The client rebuilds the list from the Host on mount** (`db.connections`), so a refresh shows the live connections rather than an empty rail, and folds duplicates of the same profile by disconnecting the extras.
 - Cleared the accumulated state on the running Host: 23 live connections → 4.
 
-## Unreleased — the blank tab and the database that would not switch
+### the blank tab and the database that would not switch
 
 Two real defects, both found after the previous "fix" did not change what the screenshot showed:
 
@@ -824,14 +849,14 @@ d — a migrated connection asks for its password
 - A saved connection with no stored secret (every dbx import) now **opens the dialog with its fields filled and a line explaining why**, instead of calling connect with an empty password and failing with "Access denied".
 - Saving from that dialog **updates the same profile** rather than creating a near-duplicate: the dialog remembers which profile it is editing.
 
-## Unreleased — installable drivers, selectable databases, a title that never empties
+### installable drivers, selectable databases, a title that never empties
 
 - **Driver manager can install**: a missing module implementation has **安装** (runs `npm install --no-save <pkg>` in the session workspace through the new `db.driver.install` route, whitelisted, then re-probes), and a missing CLI implementation has **复制命令** so the `brew install …` line is one paste away. Installing never rewrites the project's `package.json`.
 - **Clicking a database switches to it**: the rail's database row used to be a label with no handler, so picking another database did nothing. It is now a button that selects the database for the connection (highlighted) and folds/unfolds its tables; a table click moves the selection to its database.
 - **A tab title can no longer be empty**: the host snapshots `title(address)` when a tab is created, so a locale that had not loaded produced a blank tab label for the tab's whole life. Every definition now falls back to a literal name (`数据库`, `技能`, …) when the locale key is not available yet.
 - Regressions: a saved connection keeps its label as the instance name; the database row is a selectable button.
 
-## Unreleased — the rail is one tree: instance → database → table
+### the rail is one tree: instance → database → table
 
 The rail listed live connections in one section and the objects of *whichever* connection was active in another, so the instance you just connected appeared twice (as a saved name and as `host:port`) and only one database tree existed at a time.
 

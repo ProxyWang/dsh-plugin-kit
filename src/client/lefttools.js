@@ -5,6 +5,7 @@ import { h, useEffect, useState } from "./react.js";
 import { NS, TAB_KIND, API_TAB_KIND, SKILLS_TAB_KIND, DB_TAB_KIND } from "./constants.js";
 import { IconCode } from "./icons.js";
 import { collectBoxes, makeBrowserOpener } from "./launcher.js";
+import { planToolClick } from "./sidebarintent.js";
 
 export const LEFT_TOOL_PREFIX = "dsh-plugin-kit/workspace/";
 /**
@@ -85,7 +86,8 @@ export function collectLeftTools(registry, t) {
 }
 
 /** Route only this plugin's panel ids. Runs synchronously in a host store turn. */
-export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t }) {
+export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, kinds = [] }) {
+	const mirroredKinds = new Set(kinds);
 	let openBrowser = makeBrowserOpener(sidebarRight);
 	let routing = false;
 	return () => {
@@ -121,10 +123,22 @@ export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t }
 			const existing = matching.find((tab) => (tab.id ?? tab.tabId) === (active?.id ?? active?.tabId)) ?? matching.at(-1);
 			if (existing) {
 				const tabId = existing.id ?? existing.tabId;
-				// The rail is how a person REACHES a tool, not a toggle. Clicking a
-				// tool whose page is already open used to close that page, so
-				// "switch to the tab I was looking at" made it vanish instead —
-				// which reads as the tool not being wired. Reveal and focus it.
+				// VS Code activity-bar semantics, but only for OUR tabs: the page you
+				// are looking at collapses when its rail icon is clicked again (the
+				// host's close rule then reveals the next tab, or closes the column
+				// when nothing is left); a hidden or background tab is simply revealed.
+				// Host kinds (terminal) keep pure reach behaviour — toggling another
+				// plugin's page is not ours to decide.
+				const ours = mirroredKinds.has(tool.kind);
+				const surface = ours ? { expanded: sidebarRight.isExpanded(), activeTabId: sidebarRight.active?.()?.id } : null;
+				if (ours && planToolClick(tool.kind, existing, surface) === "close") {
+					try {
+						sidebarRight.close(tabId);
+					} catch (error) {
+						report(t("left.closeFailed") + ": " + String(error?.message ?? error));
+					}
+					return;
+				}
 				if (sidebarRight.isExpanded() === false) sidebarRight.toggleExpanded();
 				sidebarRight.focus(tabId);
 				if (tool.kind === "browser") openBrowser = makeBrowserOpener(sidebarRight);
@@ -172,7 +186,7 @@ export function installLeftTools(ctx, t) {
 			registrations.set(tool.id, () => { disposeNav(); disposeMain(); });
 		}
 	};
-	const route = makeLeftToolRouter({ layout: ctx.layout, sidebarRight: ctx.sidebarRight, getTools: () => tools, report, t });
+	const route = makeLeftToolRouter({ layout: ctx.layout, sidebarRight: ctx.sidebarRight, getTools: () => tools, report, t, kinds: OWN_TOOLS.map((tool) => tool.kind) });
 	const stopRouting = ctx.layout.panelInfo.subscribe(route);
 	sync();
 	const stopRegistry = ctx.sidebarRightTabs.subscribe(sync);

@@ -14,6 +14,7 @@ import { migrateLegacyRpcTabs } from "./migrate.js";
 import { DbView, DbTitle } from "./db.js";
 import { RpcView, RpcTitle } from "./rpc.js";
 import { installLeftTools, WorkspaceGuide } from "./lefttools.js";
+import { installSidebarMirror } from "./sidebarmirror.js";
 import { registerToolCloseGuard } from "./closeguard.js";
 import { installBrowser } from "./browserregister.js";
 import { installRightbarWidth } from "./rightbarwidth.js";
@@ -181,6 +182,13 @@ export default {
 		// entry only appears when the menu (and these) are composed.
 		safe("branch conversations", () => ctx.inject(["contextMenus", "workspaces", "sessions"], (branchCtx) => {
 			branchCtx.effect(() => installBranchConversations(branchCtx, bound), "code-explorer: branch conversations");
+		}));
+		// The strip follows the user across sessions/projects: our open tool pages are
+		// mirrored from a global intent into each newly mounted session (the host
+		// scopes layout per session and we do not patch the harness; see sidebarintent).
+		safe("sidebar mirror", () => installSidebarMirror({
+			sidebarRight: ctx.sidebarRight,
+			kinds: [TAB_KIND, API_TAB_KIND, SKILLS_TAB_KIND, DB_TAB_KIND],
 		}));
 		// Left navigation owns all tool launchers; right pages remain session-bound.
 		safe("left tool entries", () => installLeftTools(ctx, bound));

@@ -148,6 +148,7 @@ var zh = {
   "left.workspace": "工作区",
   "left.guide": "从左侧打开代码、接口、skill 或其他工具，在这里继续工作。",
   "leftTools.terminal": "终端",
+  "left.closeFailed": "关闭标签失败",
   "left.openFailed": "无法切换工具",
   "api.fieldEnabled": "启用",
   "api.fieldName": "名称",
@@ -1065,6 +1066,7 @@ var en = {
   "left.workspace": "Workspace",
   "left.guide": "Choose Code, API, Skills or another tool on the left to work here.",
   "leftTools.terminal": "Terminal",
+  "left.closeFailed": "Could not close the tab",
   "left.openFailed": "Could not toggle tool",
   "api.fieldEnabled": "Enabled",
   "api.fieldName": "Name",
@@ -15571,6 +15573,50 @@ function makeBrowserOpener(sidebarRight, now = Date.now) {
   };
 }
 
+// src/client/sidebarintent.js
+var STORAGE_KEY = "dsh-plugin-kit/sidebar-intent.v1";
+function filterKinds(kinds, valid) {
+  const set = new Set(Array.isArray(kinds) ? kinds : []);
+  return (Array.isArray(valid) ? valid : []).filter((kind) => set.has(kind));
+}
+function readIntent(storage = globalThis.localStorage, valid = []) {
+  let blob = null;
+  try {
+    blob = JSON.parse(storage?.getItem?.(STORAGE_KEY) ?? "null");
+  } catch {
+    return { kinds: [], lastKind: "" };
+  }
+  const kinds = filterKinds(blob?.kinds, valid);
+  const last = kinds.includes(blob?.lastKind) ? blob.lastKind : "";
+  return { kinds, lastKind: last };
+}
+function writeIntent(kinds, lastKind, storage = globalThis.localStorage, valid = []) {
+  try {
+    const clean = filterKinds(kinds, valid);
+    storage?.setItem?.(STORAGE_KEY, JSON.stringify({ v: 1, kinds: clean, lastKind: clean.includes(lastKind) ? lastKind : "" }));
+  } catch {
+  }
+}
+function planReplay(intentKinds, tabs, valid) {
+  const wanted = new Set(Array.isArray(intentKinds) ? intentKinds : []);
+  const open = new Set((Array.isArray(tabs) ? tabs : []).map((tab) => tab?.kind));
+  return {
+    present: filterKinds(valid, valid).filter((kind) => open.has(kind)),
+    missing: filterKinds(valid, valid).filter((kind) => wanted.has(kind) && open.has(kind) === false),
+    close: filterKinds(valid, valid).filter((kind) => open.has(kind) && wanted.has(kind) === false)
+  };
+}
+function intentAfterClose(kinds, kind) {
+  return (Array.isArray(kinds) ? kinds : []).filter((entry) => entry !== kind);
+}
+function planToolClick(kind, tab, surface) {
+  if (tab === null || tab === void 0) return "open";
+  if (surface === null || surface === void 0) return "focus";
+  if (surface.expanded === false) return "focus";
+  if (surface.activeTabId !== (tab.id ?? tab.tabId)) return "focus";
+  return "close";
+}
+
 // src/client/lefttools.js
 var LEFT_TOOL_PREFIX = "dsh-plugin-kit/workspace/";
 var LEFT_TOOL_HIDDEN_KINDS = ["code-rpc"];
@@ -15634,7 +15680,8 @@ function collectLeftTools(registry, t) {
   }));
   return [...own, ...others];
 }
-function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t }) {
+function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, kinds = [] }) {
+  const mirroredKinds = new Set(kinds);
   let openBrowser = makeBrowserOpener(sidebarRight);
   let routing = false;
   return () => {
@@ -15667,6 +15714,16 @@ function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t }) {
       const existing = matching.find((tab) => (tab.id ?? tab.tabId) === (active?.id ?? active?.tabId)) ?? matching.at(-1);
       if (existing) {
         const tabId = existing.id ?? existing.tabId;
+        const ours = mirroredKinds.has(tool.kind);
+        const surface = ours ? { expanded: sidebarRight.isExpanded(), activeTabId: sidebarRight.active?.()?.id } : null;
+        if (ours && planToolClick(tool.kind, existing, surface) === "close") {
+          try {
+            sidebarRight.close(tabId);
+          } catch (error) {
+            report(t("left.closeFailed") + ": " + String(error?.message ?? error));
+          }
+          return;
+        }
         if (sidebarRight.isExpanded() === false) sidebarRight.toggleExpanded();
         sidebarRight.focus(tabId);
         if (tool.kind === "browser") openBrowser = makeBrowserOpener(sidebarRight);
@@ -15731,7 +15788,7 @@ function installLeftTools(ctx, t) {
       });
     }
   };
-  const route = makeLeftToolRouter({ layout: ctx.layout, sidebarRight: ctx.sidebarRight, getTools: () => tools, report, t });
+  const route = makeLeftToolRouter({ layout: ctx.layout, sidebarRight: ctx.sidebarRight, getTools: () => tools, report, t, kinds: OWN_TOOLS.map((tool) => tool.kind) });
   const stopRouting = ctx.layout.panelInfo.subscribe(route);
   sync();
   const stopRegistry = ctx.sidebarRightTabs.subscribe(sync);
@@ -19003,6 +19060,94 @@ function RpcTitle({ useTabInfo }) {
   return h("span", { className: "cerpc-title" }, `>_ ${label}`);
 }
 
+// src/client/sidebarmirror.js
+var SETTLE_MS = 250;
+function inOrder(kinds, wanted) {
+  const set = new Set(wanted);
+  return kinds.filter((kind) => set.has(kind));
+}
+function installSidebarMirror({ sidebarRight, kinds, storage, later, sooner }) {
+  const schedule = later ?? ((fn, ms) => setTimeout(fn, ms));
+  const cancel = sooner ?? ((id) => clearTimeout(id));
+  const intent = readIntent(storage, kinds);
+  const known = /* @__PURE__ */ new Map();
+  let current = "";
+  let settleTimer = null;
+  let stopped = false;
+  const persist = (lastKind) => {
+    if (lastKind !== void 0 && lastKind !== "") intent.lastKind = lastKind;
+    writeIntent(intent.kinds, intent.lastKind, storage, kinds);
+  };
+  const tabsOf = (sessionId) => {
+    if (typeof sidebarRight.tabsIn === "function") return sidebarRight.tabsIn(sessionId);
+    const rows = sidebarRight.openTabs?.getSnapshot?.() ?? [];
+    return rows.filter((row) => row.sessionId === sessionId);
+  };
+  const reconcile = (sessionId, { replay, diff }) => {
+    if (stopped || !sessionId) return;
+    const plan = planReplay(intent.kinds, tabsOf(sessionId), kinds);
+    const present = new Set(plan.present);
+    const previous = known.get(sessionId);
+    if (diff && previous !== void 0) {
+      let changed = false;
+      for (const kind of previous) {
+        if (present.has(kind) || !intent.kinds.includes(kind)) continue;
+        intent.kinds = intentAfterClose(intent.kinds, kind);
+        changed = true;
+      }
+      for (const kind of present) {
+        if (previous.has(kind) || intent.kinds.includes(kind)) continue;
+        intent.kinds = inOrder(kinds, [...intent.kinds, kind]);
+        changed = true;
+      }
+      if (changed) persist([...present].at(-1));
+    } else if (previous === void 0) {
+      for (const kind of present) if (!intent.kinds.includes(kind)) intent.kinds = inOrder(kinds, [...intent.kinds, kind]);
+      persist([...present].at(-1) ?? intent.lastKind);
+    }
+    known.set(sessionId, present);
+    if (replay !== false) {
+      for (const kind of planReplay(intent.kinds, tabsOf(sessionId), kinds).missing) {
+        try {
+          sidebarRight.openTab(kind);
+        } catch {
+        }
+      }
+    }
+  };
+  const onSwitch = (sessionId) => {
+    if (stopped || !sessionId || sessionId === current) return;
+    current = sessionId;
+    reconcile(sessionId, { replay: true, diff: false });
+    if (settleTimer !== null) cancel(settleTimer);
+    settleTimer = schedule(() => {
+      settleTimer = null;
+      reconcile(current, { replay: true, diff: false });
+    }, SETTLE_MS);
+  };
+  const stopMounted = typeof sidebarRight.mounted?.subscribe === "function" ? sidebarRight.mounted.subscribe((sessionId) => onSwitch(sessionId ?? "")) : () => {
+  };
+  const stopTabs = typeof sidebarRight.openTabs?.subscribe === "function" ? sidebarRight.openTabs.subscribe(() => {
+    if (stopped) return;
+    const screen = sidebarRight.mounted?.getSnapshot?.() ?? "";
+    if (screen && screen !== current) onSwitch(screen);
+    else reconcile(screen, { replay: true, diff: true });
+    for (const row of sidebarRight.openTabs?.getSnapshot?.() ?? []) {
+      if (row.sessionId === screen) continue;
+      const set = known.get(row.sessionId);
+      if (set !== void 0) set.add(row.kind);
+    }
+  }) : () => {
+  };
+  onSwitch(sidebarRight.mounted?.getSnapshot?.() ?? "");
+  return () => {
+    stopped = true;
+    if (settleTimer !== null) cancel(settleTimer);
+    stopMounted();
+    stopTabs();
+  };
+}
+
 // src/client/browserdata.js
 var DEFAULT_BROWSER_SETTINGS = Object.freeze({ homeUrl: "https://www.doubao.com/", showBookmarksBar: true, startPage: "home" });
 function normalizeBrowserUrl(input, applicationOrigin) {
@@ -20845,6 +20990,10 @@ var index_default = {
     )));
     safe("branch conversations", () => ctx.inject(["contextMenus", "workspaces", "sessions"], (branchCtx) => {
       branchCtx.effect(() => installBranchConversations(branchCtx, bound), "code-explorer: branch conversations");
+    }));
+    safe("sidebar mirror", () => installSidebarMirror({
+      sidebarRight: ctx.sidebarRight,
+      kinds: [TAB_KIND, API_TAB_KIND, SKILLS_TAB_KIND, DB_TAB_KIND]
     }));
     safe("left tool entries", () => installLeftTools(ctx, bound));
     const Guide = () => h(WorkspaceGuide, { t: bound });

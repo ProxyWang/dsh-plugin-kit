@@ -76,6 +76,7 @@ export const zh = {
 	"left.workspace": "工作区",
 	"left.guide": "从左侧打开代码、接口、skill 或其他工具，在这里继续工作。",
 	"leftTools.terminal": "终端",
+	"left.closeFailed": "关闭标签失败",
 	"left.openFailed": "无法切换工具",
 
 	"api.fieldEnabled": "启用",
@@ -1000,6 +1001,7 @@ export const en = {
 	"left.workspace": "Workspace",
 	"left.guide": "Choose Code, API, Skills or another tool on the left to work here.",
 	"leftTools.terminal": "Terminal",
+	"left.closeFailed": "Could not close the tab",
 	"left.openFailed": "Could not toggle tool",
 
 	"api.fieldEnabled": "Enabled",

@@ -32,7 +32,7 @@ TARBALL="$TMP/$(basename "$TARBALL")"
 log "packed $(basename "$TARBALL") ($(wc -c <"$TARBALL" | tr -d ' ') bytes)"
 
 # The packed tarball must carry the runtime entries the manifest promises.
-for entry in package/index.js package/client.js package/cordis.patch.yml package/icon.svg package/locale/zh.json package/lib/host/db/sql.js package/src/client/vt/body.js package/docs/DETAIL.md; do
+for entry in package/index.js package/client.js package/cordis.patch.yml package/icon.svg package/locale/zh.json package/lib/host/db/sql.js package/lib/host/semtok.js package/screenshots.json package/docs/DETAIL.md; do
   tar -tzf "$TARBALL" "$entry" >/dev/null 2>&1 || { log "FAIL: tarball misses $entry"; exit 1; }
 done
 log "tarball carries the runtime entries and docs"
