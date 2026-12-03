@@ -167,7 +167,8 @@ function decodeFormBody(joined) {
  * the -d/--data family and --json, -F/--form/--form-string (multipart
  * fields), --url-query, -u/--user and Authorization headers (folded into
  * `auth`), -A/-e/-b (UA/Referer/Cookie), -I/--head, -G/--get (data becomes
- * query), --url, and ignores common noise flags.
+ * query), -k/--insecure (skip certificate check), --url, and ignores common
+ * noise flags.
  */
 export function parseCurl(input) {
 	const tokens = expandShortFlags(tokenizeCurl(input));
@@ -179,6 +180,7 @@ export function parseCurl(input) {
 	let asQuery = false;
 	let userPass = null; // from -u; only used when no explicit Authorization header
 	let hasJson = false;
+	let insecureTls = false; // -k / --insecure
 	const headers = [];
 	const form = [];
 	const dataChunks = [];
@@ -251,6 +253,10 @@ export function parseCurl(input) {
 		}
 		if (t === "-I" || t === "--head") {
 			method = "HEAD";
+			continue;
+		}
+		if (t === "-k" || t === "--insecure") {
+			insecureTls = true;
 			continue;
 		}
 		if (t === "-G" || t === "--get") {
@@ -328,6 +334,7 @@ export function parseCurl(input) {
 	if (multipart) result.multipart = multipart;
 	if (formPairs) result.form = formPairs;
 	if (auth) result.auth = auth;
+	if (insecureTls) result.insecureTls = true;
 	return result;
 }
 
@@ -361,6 +368,9 @@ export function toCurl(req) {
 	const method = String(req?.method || "GET").toUpperCase();
 	const bodyType = req?.bodyType || "none";
 	if (method !== "GET" || bodyType !== "none") parts.push(`-X ${method}`);
+	// The TLS override travels with the command, so a copied request re-imports
+	// (and runs outside the panel) with the same certificate posture.
+	if (req?.insecureTls === true) parts.push("--insecure");
 	parts.push(shellQuote(String(req?.url ?? "")));
 	const auth = req?.auth && typeof req.auth === "object" ? req.auth : null;
 	if (auth?.mode === "basic" && (String(auth.user ?? "") !== "" || String(auth.pass ?? "") !== "")) {

@@ -70,6 +70,17 @@ function requestSnapshot(state) {
 }
 
 /**
+ * Short label for a failed exchange. The Host classifies every transport
+ * failure into `errorKind`; an older Host (or an unexpected throw) leaves only
+ * the sentence, which is then shown as-is.
+ */
+function errorHeadline(response, t) {
+	const kind = String(response?.errorKind ?? "");
+	if (kind !== "") return t(`api.kind.${kind}`);
+	return String(response?.error ?? "").slice(0, 160);
+}
+
+/**
  * Apply a persisted snapshot to the editor. v2 snapshots keep URL and params
  * as saved (the sync invariant already holds); legacy snapshots get the old
  * send-time merge and the table is re-projected from the result.
@@ -151,6 +162,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const [requestTab, setRequestTab] = useState("params");
 	const [responseCopied, setResponseCopied] = useState(false);
 	const [timeoutMs, setTimeoutMs] = useState(30000);
+	// TLS override for endpoints served with a certificate Node does not trust
+	// (internal/corporate CA). Mirrors the RPC panel's skip-certificate check.
+	const [insecureTls, setInsecureTls] = useState(false);
 	const [extracts, setExtracts] = useState([]); // [{name, source, expr, enabled}]
 	const [extractNote, setExtractNote] = useState("");
 	const [stream, setStream] = useState(null); // {id,status,headers,state:{raw,sse,events,seq,...}}
@@ -201,8 +215,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				if (d.auth) setAuth(normalizeAuth(d.auth));
 				if (Number.isFinite(d.timeoutMs) && d.timeoutMs >= 1000) setTimeoutMs(Math.min(120000, d.timeoutMs));
 				if (Array.isArray(d.extracts)) setExtracts(d.extracts);
+				setInsecureTls(d.insecureTls === true);
 			} else {
-				setMethod("GET"); setUrl(""); setParamPairs([]); setHeaders([]); setBodyType("none"); setRawSub("json"); setFormPairs([]); setBody(""); setAuth(normalizeAuth(null)); setTimeoutMs(30000); setExtracts([]);
+				setMethod("GET"); setUrl(""); setParamPairs([]); setHeaders([]); setBodyType("none"); setRawSub("json"); setFormPairs([]); setBody(""); setAuth(normalizeAuth(null)); setTimeoutMs(30000); setExtracts([]); setInsecureTls(false);
 			}
 		};
 		const ids = [...collectSecretRefs(draftRaw), ...collectSecretRefs(envRaw), ...histRaw.flatMap((r) => collectSecretRefs(r?.request)), ...savedRaw.flatMap((r) => collectSecretRefs(r?.request))];
@@ -225,7 +240,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 
 	// Draft persistence: auth token/pass become vault refs; the editor keeps plaintext.
 	useEffect(() => {
-		const snapshot = requestSnapshot({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts });
+		const snapshot = requestSnapshot({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls });
 		const secretEntries = [];
 		if (vaultReady) {
 			if (auth.mode === "bearer" && String(auth.token ?? "") !== "" && !isSecretRef(auth.token)) {
@@ -255,7 +270,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 			storeJson(keys.draft, finalSnapshot);
 		});
 		void pending;
-	}, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, keys.draft, vaultReady, persistWithSecrets]);
+	}, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys.draft, vaultReady, persistWithSecrets]);
 
 	// Environment persistence: every non-empty var value becomes a vault ref.
 	useEffect(() => {
@@ -293,8 +308,8 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 
 	/** The full editor state — one shape feeds snapshots and resolveRequest. */
 	const editorState = useCallback(
-		() => ({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts }),
-		[method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts],
+		() => ({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls }),
+		[method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls],
 	);
 	const snapshot = useCallback(() => requestSnapshot(editorState()), [editorState]);
 
@@ -325,6 +340,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		setAuth(normalizeAuth(r.auth));
 		if (Array.isArray(r.extracts)) setExtracts(r.extracts); else setExtracts([]);
 		if (Number.isFinite(r.timeoutMs) && r.timeoutMs >= 1000) setTimeoutMs(Math.min(120000, r.timeoutMs));
+		setInsecureTls(r.insecureTls === true);
 		setResponse(null);
 		setHistOpen(false);
 	}, []);
@@ -336,12 +352,18 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		restoreRequest(incoming.entry.request);
 	}, [incoming?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	const send = useCallback(() => {
+	/**
+	 * Send the editor state, optionally with one-shot overrides. The TLS error
+	 * hint uses an override because React has not applied the new checkbox
+	 * state yet when the retry is clicked.
+	 */
+	const sendWith = useCallback((overrides) => {
 		if (url.trim() === "" || sending) return;
 		// One resolution for wire, timeline and history: {{var}} placeholders
 		// resolve from the active environment here; editors keep the template.
-		const resolved = resolveRequest(editorState(), envMapOf(envStore));
-		const sentSnapshot = snapshotWithRefs(snapshot());
+		const state = overrides ? { ...editorState(), ...overrides } : editorState();
+		const resolved = resolveRequest(state, envMapOf(envStore));
+		const sentSnapshot = snapshotWithRefs(requestSnapshot(state));
 		setSending(true);
 		setResponseCopied(false);
 		api("api.send", resolved).then((res) => {
@@ -394,7 +416,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				setExtractNote("");
 			}
 		});
-	}, [url, sending, editorState, snapshot, snapshotWithRefs, envStore, extracts, t, keys.history]);
+	}, [url, sending, editorState, snapshotWithRefs, envStore, extracts, t, keys.history]);
+
+	const send = useCallback(() => sendWith(null), [sendWith]);
 
 	// Drain a live SSE capture with the same long-poll cursor protocol used
 	// by watch/tasks; a newer start (pollEpoch) makes older answers no-ops.
@@ -505,6 +529,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				body: bru.bodyType === "raw" ? bru.body : "",
 				multipart: bru.bodyType === "multipart" ? bru.formPairs : null,
 				form: bru.bodyType === "form" ? bru.formPairs : null,
+				insecureTls: bru.insecureTls,
 			}
 			: parseCurl(importText);
 		const seedPairs = isBru ? bru.paramPairs : [];
@@ -514,6 +539,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		setParamPairs(syncParamsFromUrl(syncedUrl, seedPairs));
 		setHeaders(p.headers);
 		setAuth(normalizeAuth(p.auth));
+		setInsecureTls(p.insecureTls === true);
 		setResponse(null);
 		if (p.multipart) {
 			setFormPairs(p.multipart);
@@ -564,7 +590,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 			id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 8)}`,
 			name: bru.name || file.replace(/\.bru$/, ""),
 			ts: Date.now(),
-			request: requestSnapshot({ method: bru.method, url: applyParamsToUrl(bru.url, bru.paramPairs), headers: bru.headers, bodyType: bru.bodyType, rawSub: bru.rawSub, formPairs: bru.formPairs ?? [], body: bru.bodyType === "raw" ? bru.body : "", paramPairs: syncParamsFromUrl(applyParamsToUrl(bru.url, bru.paramPairs), bru.paramPairs), timeoutMs: 30000, auth: normalizeAuth(bru.auth), extracts: [] }),
+			request: requestSnapshot({ method: bru.method, url: applyParamsToUrl(bru.url, bru.paramPairs), headers: bru.headers, bodyType: bru.bodyType, rawSub: bru.rawSub, formPairs: bru.formPairs ?? [], body: bru.bodyType === "raw" ? bru.body : "", paramPairs: syncParamsFromUrl(applyParamsToUrl(bru.url, bru.paramPairs), bru.paramPairs), timeoutMs: 30000, auth: normalizeAuth(bru.auth), extracts: [], insecureTls: bru.insecureTls === true }),
 		}));
 		setSaved((prev) => {
 			const names = new Set(entries.map((e) => e.name));
@@ -799,6 +825,13 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 						onChange: (e) => setTimeoutMs(Math.max(1000, Math.min(120000, Number(e.target.value) || 30000))),
 					}),
 				),
+				// TLS override, the same posture the RPC panel offers: internal
+				// certificates are not in Node's trust store, and without this
+				// the request dies as an unreadable "fetch failed".
+				h("label", { className: "cea-tmo cea-tls" },
+					h("input", { type: "checkbox", checked: insecureTls, onChange: (e) => setInsecureTls(e.target.checked) }),
+					t("api.insecureTls")),
+				insecureTls ? h("div", { className: "ce-note" }, t("api.insecureTlsOn")) : null,
 				h("label", { className: "cea-tmo" }, t("api.collectionDir"),
 					h("input", {
 						className: "ce-input",
@@ -974,12 +1007,20 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 						} }, responseCopied ? t("api.copied") : t("api.copyResponse")) : null),
 					h("div", { className: "cea-status" },
 						response.error
-							? h("span", { className: "cea-err" }, `${t("api.err")}: ${response.error}`)
+							? h("span", { className: "cea-err" }, `${t("api.err")}: ${errorHeadline(response, t)}`)
 							: h(Fragment, null,
 								h("span", { className: statusClass(response.status) }, `${response.status} ${response.statusText ?? ""}`),
 								h("span", { className: "cea-meta" }, `${response.ms ?? 0}ms · ${prettySize(response.size ?? 0)}${response.truncated ? " · truncated" : ""}`),
 							),
 					),
+					// The reason is a sentence, not a badge: it reads below the
+					// status line, next to the one action that fixes a TLS failure.
+					response.error ? h("div", { className: "cea-errdetail" },
+						h("span", null, response.error),
+						response.errorKind === "tls" && !insecureTls
+							? h("button", { type: "button", className: "ce-link", onClick: () => { setInsecureTls(true); sendWith({ insecureTls: true }); } }, t("api.retryInsecure"))
+							: null,
+					) : null,
 					h("div", { className: "cea-hist-tabs cea-resp-tabs", role: "tablist", "aria-label": t("api.resp") },
 						[["body", t("api.respBody")], ["headers", t("api.respHeaders")], ["timeline", t("api.timeline")], ...(stream ? [["stream", `${t("api.streamTab")} · ${stream.state.events.length}${stream.state.done ? "" : " ●"}`]] : [])].map(([id, label]) =>
 							h("button", { type: "button", role: "tab", key: id, className: `cea-tab${respTab === id ? " cea-tab-on" : ""}`, "aria-selected": respTab === id, onClick: () => setRespTab(id) }, label))),

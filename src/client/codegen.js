@@ -18,6 +18,7 @@ export function resolvedToCurlRequest(resolved) {
 		headers: resolved?.headers ?? [],
 		bodyType: "none",
 	};
+	if (resolved?.insecureTls === true) req.insecureTls = true;
 	if (Array.isArray(resolved?.multipart)) {
 		req.bodyType = "multipart";
 		req.formPairs = resolved.multipart.map((f) => ({ name: f.name, value: f.value, enabled: true }));
@@ -90,6 +91,8 @@ export function toPythonSnippet(resolved) {
 		args.push("data=data");
 	}
 	if (Number.isFinite(req.timeoutMs) && req.timeoutMs > 0) args.push(`timeout=${Math.max(1, Math.round(req.timeoutMs / 1000))}`);
+	// requests' verify=False is the same posture as the panel's TLS override.
+	if (req.insecureTls === true) args.push("verify=False");
 	lines.push("");
 	lines.push(`resp = requests.request(${args.join(", ")})`);
 	lines.push("");

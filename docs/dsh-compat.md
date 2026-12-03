@@ -12,15 +12,14 @@
 
 判定依据不是 `package.json` 的 `peerDependencies` 声明（本包不声明 DSH peer），而是：
 1. 客户端 `dsh.client.inject` 列出的宿主客户端包必须存在（`sidebar-right`、`sidebar-browser`、`sidebar`、`layout`、`shortcuts`、`workspace`）；
-2. Host 侧依赖的 `webServer`、`storageDomain`、`skills`、`connection`、`webTerminals` 服务按存在性降级（`docs/host-contracts.md` §7）。
+2. Host 侧依赖的 `webServer`、`storageDomain`、`skills`、`connection` 服务按存在性降级（`docs/host-contracts.md` §7）。
 
 ## 降级规则
 
 | 缺失能力 | 行为 |
 |---|---|
-| `webTerminals` | 不注册内置终端页签，其余功能不受影响 |
 | `storageDomain` | 浏览器收藏/接口密钥退回内存态并提示，不崩溃 |
-| `skills` | 技能管理页只列文件系统技能 |
+| `skills` | skill 页只列文件系统技能 |
 | `connection` | API 准入退回 loopback Host 校验（§4） |
 | `sidebarRight`/`slots` | 页签不注册，插件其余部分仍可激活 |
 

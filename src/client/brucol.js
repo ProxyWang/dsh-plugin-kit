@@ -88,6 +88,7 @@ export function requestToBru(state) {
 		// block in the grammar) and outdents it again when parsing.
 		push(["", `body:${mode} {`, String(state.body).split("\n").map((line) => (line === "" ? "" : `  ${line}`)).join("\n"), "}"]);
 	}
+	if (state?.insecureTls === true) push(["settings {", "  ignoreSSL: true", "}"]);
 	return `${lines.join("\n")}\n`;
 }
 
@@ -115,6 +116,7 @@ export function parseBru(text) {
 		name: "", method: "GET", url: "", headers: [], paramPairs: [],
 		bodyType: "none", rawSub: "json", body: "", formPairs: [],
 		auth: { mode: "none", token: "", user: "", pass: "" },
+		insecureTls: false,
 	};
 	const lines = String(text ?? "").replace(/\r\n/g, "\n").split("\n");
 	let i = 0;
@@ -221,6 +223,14 @@ export function parseBru(text) {
 					if (row) out.formPairs.push({ name: row.name, value: row.value, enabled: row.enabled, description: "" });
 				}
 			}
+			continue;
+		}
+		if (line === "settings {") {
+			// Bruno's settings block: only the TLS override is ours to keep.
+			readBlock((inner) => {
+				const pair = kv(inner.trim());
+				if (pair?.[0] === "ignoreSSL") out.insecureTls = /^(true|yes|1)$/i.test(pair[1]);
+			});
 			continue;
 		}
 		if (line.endsWith("{")) {

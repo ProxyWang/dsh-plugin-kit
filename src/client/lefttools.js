@@ -8,11 +8,11 @@ import { collectBoxes, makeBrowserOpener } from "./launcher.js";
 
 export const LEFT_TOOL_PREFIX = "dsh-plugin-kit/workspace/";
 /**
- * Host tool kinds the left navigation no longer lists, because Dev Workspace
+ * Host tool kinds the left navigation no longer lists, because the Code pane
  * carries the entry itself. Only kinds whose capability has a workspace entry
- * may be listed here: the product's terminal row stays visible because the
- * workspace now opens the *system* terminal, which is a different thing, while
- * gRPC lives inside the request workbench and no longer needs its own row.
+ * may be listed here — gRPC lives inside the request workbench and no longer
+ * needs its own row. The product's terminal row stays visible because this
+ * workspace no longer has one of its own: the native terminal is the only one.
  */
 export const LEFT_TOOL_HIDDEN_KINDS = ["code-rpc"];
 
@@ -48,6 +48,15 @@ export function ToolGlyph({ size = 16, glyph = "code" }) {
 	);
 }
 
+/**
+ * Host rows keep the host's own title, except the terminal: that bundle names
+ * the row after the action (`新建终端` / `New Terminal`) while every other row in
+ * this list names a place, and this navigation is what renders the label. So the
+ * row says 终端, and the action wording stays inside the terminal page where it
+ * belongs.
+ */
+const HOST_ROW_ALIASES = { terminal: "leftTools.terminal" };
+
 export function collectLeftTools(registry, t) {
 	const definitions = registry.entries();
 	const available = new Set(definitions.map((definition) => definition.kind));
@@ -68,7 +77,7 @@ export function collectLeftTools(registry, t) {
 	}).map(({ kind, entry }) => ({
 		id: `${LEFT_TOOL_PREFIX}${encodeURIComponent(kind)}/${encodeURIComponent(entry.id)}`,
 		kind,
-		label: typeof entry.title === "function" ? entry.title : () => String(entry.id),
+		label: HOST_ROW_ALIASES[kind] !== undefined ? () => t(HOST_ROW_ALIASES[kind]) : (typeof entry.title === "function" ? entry.title : () => String(entry.id)),
 		description: typeof entry.description === "function" ? entry.description : () => "",
 		icon: typeof entry.icon === "function" ? entry.icon : IconCode,
 	}));

@@ -11,9 +11,9 @@ import { useEffect, useRef } from "./react.js";
  */
 export function useNavPersistence(params) {
 	const {
-		persistKey, cwd, doc, cursor, scroll, mode, railW, railVisible, wrapOn, findOpts, tabs, pinned, histTick,
+		persistKey, cwd, doc, cursor, scroll, mode, railW, railVisible, wrapOn, hintsOn, semOn, findOpts, tabs, pinned, histTick,
 		histRef, docRef, codeRef, loadFile,
-		setRailW, setRailVisible, setWrapOn, setFindOpts, setTabs, setPinned, setMode, setHistTick, setScroll,
+		setRailW, setRailVisible, setWrapOn, setFindOpts, setTabs, setPinned, setMode, setHistTick, setScroll, setHintsOn, setSemOn,
 	} = params;
 	const restoredFor = useRef(null);
 	const latestPersistRef = useRef(null);
@@ -31,6 +31,11 @@ export function useNavPersistence(params) {
 		if (Number.isFinite(blob.railW)) setRailW(Math.max(150, Math.min(760, blob.railW)));
 		if (typeof blob.railVisible === "boolean") setRailVisible(blob.railVisible);
 		if (typeof blob.wrapOn === "boolean") setWrapOn(blob.wrapOn);
+		// Hints default off, so only an explicit boolean is honoured: an old blob
+		// without the key must not read as "the user turned them off".
+		if (typeof blob.hintsOn === "boolean" && setHintsOn) setHintsOn(blob.hintsOn);
+		// Semantic colour defaults on, so only an explicit false survives restore.
+		if (typeof blob.semOn === "boolean" && setSemOn) setSemOn(blob.semOn);
 		if (blob.findOpts && typeof blob.findOpts === "object") setFindOpts({ regex: blob.findOpts.regex === true, caseSensitive: blob.findOpts.caseSensitive === true, words: blob.findOpts.words === true });
 		if (Array.isArray(blob.tabs)) setTabs(blob.tabs.filter((p) => typeof p === "string" && p !== "").slice(0, 15));
 		if (Array.isArray(blob.pinned) && setPinned) setPinned(blob.pinned.filter((p) => typeof p === "string" && p !== "").slice(0, 15));
@@ -58,6 +63,8 @@ export function useNavPersistence(params) {
 			railW,
 			railVisible,
 			wrapOn,
+			hintsOn,
+			semOn,
 			findOpts,
 			tabs,
 			pinned,
@@ -71,7 +78,7 @@ export function useNavPersistence(params) {
 				localStorage.setItem(persistKey, JSON.stringify(payload));
 			} catch {}
 		}, 700);
-	}, [persistKey, doc, cursor, scroll, mode, railW, railVisible, wrapOn, findOpts, tabs, pinned, histTick]);
+	}, [persistKey, doc, cursor, scroll, mode, railW, railVisible, wrapOn, hintsOn, semOn, findOpts, tabs, pinned, histTick]);
 
 	useEffect(() => () => {
 		if (saveTimer.current) clearTimeout(saveTimer.current);

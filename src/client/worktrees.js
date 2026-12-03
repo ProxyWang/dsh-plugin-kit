@@ -17,6 +17,7 @@
  */
 
 import { h } from "./react.js";
+import { fuzzyScore } from "./fuzzy.js";
 import { api } from "./api.js";
 
 /** Icon key shared by the menu actions and their `contextMenu.icon` registration. */
@@ -36,39 +37,6 @@ export function worktreeNameError(name) {
 	if (value === "") return "needs-name";
 	if (value.startsWith("-") || value.startsWith(".") || value.includes("..")) return "invalid";
 	return BRANCH_RE.test(value) ? "" : "invalid";
-}
-
-/**
- * Rank a branch against a typed query: case-insensitive subsequence match, so
- * `fads` finds `feat/ads-…` and `rel23` finds `release/2.3`. Word boundaries
- * (start, `/`, `-`, `_`, `.`) and contiguous runs score higher, so an exact
- * prefix always wins over a scattered match.
- *
- * @param query - what the operator typed; empty matches everything equally.
- * @param name - branch name (or any label).
- * @returns a score (higher is better), or null when the query is not a subsequence.
- */
-export function branchScore(query, name) {
-	const needle = String(query ?? "").trim().toLowerCase();
-	const haystack = String(name ?? "").toLowerCase();
-	if (needle === "") return 0;
-	let index = 0;
-	let last = -1;
-	let score = 0;
-	for (let i = 0; i < haystack.length && index < needle.length; i += 1) {
-		if (haystack[i] !== needle[index]) continue;
-		let bonus = 1;
-		if (index === 0) bonus += 3;
-		if (i === 0) bonus += 6;
-		if (i > 0 && "/-_.".includes(haystack[i - 1])) bonus += 4;
-		if (last >= 0 && i === last + 1) bonus += 2;
-		score += bonus;
-		last = i;
-		index += 1;
-	}
-	if (index !== needle.length) return null;
-	// Shorter names break ties: `master` before `master-backup` for query `master`.
-	return score - haystack.length * 0.01;
 }
 
 /**
@@ -404,7 +372,7 @@ function createPicker(t, placeholder, onChange, emptyHint = "", onReuse = null) 
 		const query = input.value;
 		const scored = [];
 		for (const row of state.rows) {
-			const score = branchScore(query, row.label ?? row.name);
+			const score = fuzzyScore(query, row.label ?? row.name);
 			if (score === null) continue;
 			scored.push({ row, score });
 		}

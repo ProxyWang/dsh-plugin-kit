@@ -156,3 +156,64 @@ function expandReplacement(replacement, matched, isRegex) {
 	// we fall back to returning the replacement as-is when groups are needed.
 	return replacement.replace(/\$&/g, matched);
 }
+/* ---------------- caret ↔ LSP position ----------------
+ *
+ * The language server speaks (line, character) with both counted in UTF-16 code
+ * units, 1-based; a textarea caret is a single flat offset. Translating between
+ * them is the step every semantic feature needs, and getting it wrong is the
+ * quiet kind of wrong: jumps land one glyph off, and only on lines that happen
+ * to contain a CJK character or an emoji.
+ *
+ * `lineStarts` is built once per buffer and passed in, so a hover lookup costs a
+ * binary search instead of a re-scan of the whole file.
+ */
+
+/**
+ * Offset of every line start in a buffer (index 0 is always 0).
+ * @param text - the whole buffer.
+ * @returns ascending offsets, one per line.
+ */
+export function lineStarts(text) {
+	const starts = [0];
+	for (let i = 0; i < text.length; i++) {
+		if (text.charCodeAt(i) === 10) starts.push(i + 1);
+	}
+	return starts;
+}
+
+/**
+ * Caret offset → 1-based line/column, the way the panel addresses documents.
+ * @param starts - {@link lineStarts} for the same buffer.
+ * @param offset - `selectionStart`, a UTF-16 unit index.
+ * @returns `{ line, col }`, both 1-based; clamped into the buffer.
+ */
+export function offsetToPosition(starts, offset) {
+	if (starts.length === 0) return { line: 1, col: 1 };
+	const at = Math.max(0, Math.min(offset, Number.isFinite(offset) ? offset : 0));
+	let lo = 0;
+	let hi = starts.length - 1;
+	while (lo < hi) {
+		const mid = (lo + hi + 1) >> 1;
+		if (starts[mid] <= at) lo = mid;
+		else hi = mid - 1;
+	}
+	return { line: lo + 1, col: at - starts[lo] + 1 };
+}
+
+/**
+ * 1-based line/column → caret offset, clamped to the end of that line (a server
+ * may name a column past the text after an external edit).
+ * @param starts - {@link lineStarts} for the same buffer.
+ * @param text - the buffer, needed to find its end.
+ * @param line - 1-based line.
+ * @param col - 1-based UTF-16 column.
+ * @returns an offset usable as `selectionStart`.
+ */
+export function positionToOffset(starts, text, line, col) {
+	if (starts.length === 0) return 0;
+	const index = Math.max(0, Math.min(Math.trunc(line) - 1, starts.length - 1));
+	const from = starts[index];
+	const to = index + 1 < starts.length ? starts[index + 1] - 1 : text.length;
+	const shift = Math.max(0, Math.trunc(col) - 1);
+	return Math.min(from + shift, to);
+}

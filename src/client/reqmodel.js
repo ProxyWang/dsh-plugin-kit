@@ -370,7 +370,7 @@ function upsertHeader(list, name, value) {
 
 /**
  * Editor state + environment → the exact request the host will send:
- * { method, url, headers, body?, multipart?, timeoutMs? }.
+ * { method, url, headers, body?, multipart?, timeoutMs?, insecureTls? }.
  *
  * `state.url` is expected to already carry the synced query string (see
  * syncParamsFromUrl / applyParamsToUrl); {{var}} placeholders resolve here for
@@ -408,6 +408,9 @@ export function resolveRequest(state, envMap) {
 		...(body !== undefined ? { body } : {}),
 		...(multipart ? { multipart } : {}),
 		...(timeoutMs !== undefined ? { timeoutMs } : {}),
+		// Only the override is written out: an absent key keeps history, drafts
+		// and .bru round-trips byte-identical for the ordinary case.
+		...(state?.insecureTls === true ? { insecureTls: true } : {}),
 	};
 }
 

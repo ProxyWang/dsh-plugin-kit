@@ -117,3 +117,19 @@
 `~/Library/Caches/gopls/33f7eb11` 已 1.5 GB）；`-remote=auto` daemon 在 gopls v0.21/本机不可用
 （`dial … no such file`）。因此插件采用“固定版本 + 首次使用自动安装 + 预热 + 常驻”的等价路线，
 `gopls stats` 可作为后续的显式灌缓存手段。
+
+## 4. P3 实测补记（2026-12-01，gopls v0.22 / 本机）
+
+- **S5 的 `build.directoryFilters` 没有可断言的效果，暂不做。** 在一个 `main.go` 同时 import
+  `keep/`、`skip/` 的最小模块上试了 `-skip`、`-./skip`、`./skip`、`-/skip` 四种写法
+  （每次重启 gopls），`textDocument/definition` 对被"排除"的包**照样返回 s.go**。
+  这与文档一致：directoryFilters 作用在**工作区加载与文件监听范围**，不是请求级闸门——
+  也就是说它能影响冷加载耗时，但没法用"解析不出符号"这种确定性断言钉住。
+  结论：要做就得用**计时**做基准（`scripts/bench-references.mjs` 的口径），而不是加一个
+  无法验证的配置项；因此本轮**没有**引入 `lspDirectoryFilters`，也不留半截实现。
+- **`ui.semanticTokens` 是真开关，已验证。** 同一个模块上，只声明 `textDocument.semanticTokens`
+  能力而不传 `initializationOptions.semanticTokens = true` 时：`initialize` 结果里
+  **没有** `semanticTokensProvider`，`textDocument/semanticTokens/full` 回 `{"data":[]}`；
+  加上该选项后立刻回 12 个 token（60 个整数）。这条是 `lsp.js` Go descriptor 里那句注释的依据。
+- **legend 不需要从注册里读（gopls 静态就给）**，但 `semanticLegendOf()` 仍保留动态注册兜底：
+  这是 LSP 允许的另一条投递路径，代价是一行 map 查找。

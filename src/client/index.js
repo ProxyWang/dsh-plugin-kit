@@ -16,8 +16,6 @@ import { RpcView, RpcTitle } from "./rpc.js";
 import { installLeftTools, WorkspaceGuide } from "./lefttools.js";
 import { registerToolCloseGuard } from "./closeguard.js";
 import { installBrowser } from "./browserregister.js";
-import { createTerminalEntry } from "./terminal.js";
-import { installTerminalTab, TERM_TAB_KIND } from "./termtab.js";
 import { installRightbarWidth } from "./rightbarwidth.js";
 import { pruneOrphanKeys } from "./orphans.js";
 import { SessionBranch, SessionBranchCard, sessionCwd } from "./branchchip.js";
@@ -56,32 +54,6 @@ export default {
 		safe("right sidebar width", () => installRightbarWidth({ layout: ctx.layout }));
 		const bound = ctx.locale.bind(NS);
 		safe("dictionaries", () => ctx.locale.register(NS, { zh, en }));
-		// The workspace's terminal is this plugin's own emulator over DSH's
-		// terminal service: the Host spawns the shell and streams frames, the
-		// plugin owns the screen and its paint schedule. A composition without
-		// the terminal controller simply does not get the tab.
-		let builtinTerminal = false;
-		ctx.inject(["webTerminals"], (terminalCtx) => {
-			terminalCtx.effect(() => {
-				const dispose = installTerminalTab(terminalCtx, bound);
-				builtinTerminal = true;
-				return () => {
-					builtinTerminal = false;
-					dispose();
-				};
-			}, "code-explorer: terminal tab");
-		});
-		// The system terminal stays available for the work a native window does
-		// better; the Host owns the platform probe and the detached launch.
-		const terminal = createTerminalEntry();
-		const openBuiltinTerminal = () => {
-			try {
-				ctx.sidebarRight.openTab(TERM_TAB_KIND, { preferNewPane: true });
-				return true;
-			} catch {
-				return false;
-			}
-		};
 		ctx.inject(["workspaces"], (browserCtx) => {
 			browserCtx.effect(() => installBrowser(browserCtx, bound), "toolbox: enhanced browser");
 		});
@@ -93,7 +65,12 @@ export default {
 			const service = createPluginKitService({ openWorkspace: () => ctx.sidebarRight.openTab(TAB_KIND, {}) });
 			if (typeof ctx.provide === "function") ctx.provide("pluginKit", service);
 		});
-		const Bound = (props) => h(CodeBody, { ...props, t: props.t ?? bound, terminal, openBuiltinTerminal, builtinTerminal: () => builtinTerminal });
+		// `right` is the host's docking service (ISidebarRight: openTab/split/float/
+		// focus/close). The panel needs it for the two things it must not fake:
+		// putting a file in a second pane, and popping itself out as a floating panel.
+		// Passed as a prop rather than injected again per component, so a test (or an
+		// older host build without the service) can run the panel without it.
+		const Bound = (props) => h(CodeBody, { ...props, t: props.t ?? bound, right: ctx.sidebarRight });
 		safe("tab body", () => ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
 			name: "sidebar.right.pane.tab",
 			key: TAB_ID,

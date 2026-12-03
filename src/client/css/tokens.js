@@ -7,7 +7,7 @@
 
 export const TOKENS_CSS = `
 /* ---------- tokens ---------- */
-:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-term,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card){
+:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card){
 	--ce-bg:var(--dsw-alias-bg-base,#111315);
 	--ce-s1:var(--dsw-alias-bg-layer-1,#181b1f);
 	--ce-s2:var(--dsw-alias-bg-layer-2,#20242a);
@@ -110,7 +110,7 @@ input.ce-input,select.ce-input{appearance:none}
 select.ce-input{padding-right:6px}
 textarea.ce-input{height:auto;padding:7px 9px;line-height:1.55;resize:vertical}
 .ce-input::placeholder{color:var(--ce-fg-3)}
-.ce-input,.cea-body,.cedb-sql,.ce-sk-ta,.ce-sk-source,.ce-edit-ta,.ce-term-input{caret-color:var(--ce-accent)}
+.ce-input,.cea-body,.cedb-sql,.ce-sk-ta,.ce-sk-source,.ce-edit-ta{caret-color:var(--ce-accent)}
 .ce-input:hover{border-color:var(--ce-line-strong)}
 .ce-input:focus,.ce-input:focus-visible{border-color:var(--ce-accent);background:var(--ce-bg);box-shadow:0 0 0 3px var(--ce-accent-softer);outline:none}
 .ce-input:disabled{opacity:.5;cursor:default}

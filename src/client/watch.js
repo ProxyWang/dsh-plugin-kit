@@ -1,7 +1,7 @@
 /* ---------------- live workspace changes (watch.poll long-poll) ---------------- */
 
 /**
- * Pure helpers for the Dev Workspace's live-refresh loop: fold the host's
+ * Pure helpers for the Code pane's live-refresh loop: fold the host's
  * debounced change batches into the UI's invalidation targets, and a small
  * state machine for the long-poll cycle (baseline → stream, error → capped
  * backoff, unsupported → slow retry so a transient watcher failure heals).

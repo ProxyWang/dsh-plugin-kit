@@ -202,7 +202,7 @@ export function loadChunk(name) {
 
 **设计分两步**：
 
-1. `Config` 已导出（`formatOnSave` / `liveRefresh` / `lspIdleMs` / `apiTimeoutMs` / `collectionDir` / `terminalApp` / `dbDefaultDriver`）。按更好侧栏的经验，宿主 Settings 会按插件行读 `Config` 生成表单——**先按 V2 验证**。若成立，只做：字段 `.describe()` 文案补全 + 敏感项默认保守 + `docs/` 说明。
+1. `Config` 已导出（`formatOnSave` / `liveRefresh` / `lspIdleMs` / `apiTimeoutMs` / `collectionDir` / `dbDefaultDriver`）。按更好侧栏的经验，宿主 Settings 会按插件行读 `Config` 生成表单——**先按 V2 验证**。若成立，只做：字段 `.describe()` 文案补全 + 敏感项默认保守 + `docs/` 说明。
 2. 若要做「设置 → 侧边卡片」式分区：`ctx.slots.inject("settings.section")` 注册一节，卡片从自有注册表生成（不硬编码行），写入走插件自己的 fenced 路由 + `revision` 守卫 + 乐观回滚；**不直连宿主 settings RPC**。
 
 **验收**：改 `liveRefresh` 关闭后刷新不再触发 watch 请求；设置持久化跨重启；非法值被 schema 拒绝并提示。

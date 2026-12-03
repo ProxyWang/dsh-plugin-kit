@@ -1,14 +1,13 @@
 /* ---------------- Code tab: stateful orchestrator (toolbar, rail, editor, diff, status) ---------------- */
 
 import { Fragment, h, useCallback, useEffect, useMemo, useRef, useState } from "./react.js";
-import { keys, readRaw, writeRaw } from "./storage.js";
+import { keys, readJson, readRaw, writeJson, writeRaw } from "./storage.js";
 import { subscribeActions } from "./actions.js";
 import { ROW, TAB_KIND } from "./constants.js";
 import { useToolCloseGuard } from "./closeguard.js";
 import { api } from "./api.js";
 import { buildLineStates, langFor, wordAt } from "./highlight.js";
-import { IconArrowLeft, IconArrowRight, IconCode, IconRefresh, IconSearch, IconTerminal, IconTextSearch } from "./icons.js";
-import { inertTerminalEntry } from "./terminal.js";
+import { IconArrowLeft, IconArrowRight, IconCode, IconRefresh, IconSearch, IconTextSearch } from "./icons.js";
 import { DiffView, changedNewLines, deletedGroups, changeBlobs } from "./diff.js";
 import { MarkdownView } from "./markdown.js";
 import { BranchPalette } from "./branchpick.js";
@@ -16,16 +15,22 @@ import { RelPath, toAbs } from "./pathtools.js";
 import { TreePanel } from "./tree.js";
 import { ChangesPanel } from "./changes.js";
 import { LocationList, QuickOpen, CommandPalette, RefsPeek, SymbolPalette, WorkspaceSymbolPalette, CompareRefsPalette, TaskPalette, TaskOutputPanel, GotoLinePalette, FileHistoryOverlay, ProblemsPanel } from "./overlays.js";
-import { foldTaskOutput } from "./tasks.js";
+import { enclosingTest, foldTaskOutput, packageDirOf, summarize, taskGroups } from "./tasks.js";
 import { SearchPanel } from "./searchpanel.js";
 import { applyReplace, computeGutter, computeVisible, computeWrapRows, compileFindRe, findRangesInLine, WRAP_LINE_CAP } from "./codeview.js";
-import { closeOtherTabs, closeTabsToRight, excludePinned, pinTab, popClosedTab, pushClosedTab, removedPaths } from "./tabs.js";
+import { closeOtherTabs, closeTabsToRight, excludePinned, pinTab, popClosedTab, pushClosedTab, removedPaths, placePreview, commitPreview, releasePreview } from "./tabs.js";
 import { useGitActions } from "./usegit.js";
 import { useNavPersistence } from "./usepersistence.js";
 import { fileDragProps, hasFileDrag, readFileDrag, dragFilePath, reorderFileTabs } from "./filedrag.js";
 import { createWatchLoop, docAction, parentDirs } from "./watch.js";
 import { draftDiskDiff } from "./draftdiff.js";
-import { buildEditGutter, handleTabIndent, findInText, replaceInText } from "./editmode.js";
+import { buildEditGutter, findInText, handleTabIndent, lineStarts, offsetToPosition, replaceInText } from "./editmode.js";
+import { applyCompletion, rankCompletions } from "./edits.js";
+import { nextStop } from "./snippet.js";
+import { CompletionPopup, mirrorParts, moveSelection, popupPlacement, shouldQuery } from "./complete.js";
+import { RefactorBar, applyToLocal, renameValid, splitTargets } from "./refactor.js";
+import { paneOpenOptions, readNavTarget, sameNavTarget } from "./navparams.js";
+import { chordLabel, chordsFor, resolveKey } from "./keymap.js";
 import { useDismissLayer } from "./dismiss.js";
 
 /** Files that open in rendered preview by default: markdown, html and svg. */
@@ -33,7 +38,9 @@ const PREVIEW_RE = /\.(md|markdown|html?|svg)$/i;
 const MD_RE = /\.(md|markdown)$/i;
 const SVG_RE = /\.svg$/i;
 /** File types with a host-side language server (Go, TS/JS, Python). */
-const LSP_RE = /\.(go|ts|tsx|js|jsx|mjs|cjs|py|pyi)$/i;
+const LSP_RE = /\.(go|rs|ts|tsx|js|jsx|mjs|cjs|py|pyi)$/i;
+/** How many Command Center entries stay pinned to the top of an empty filter. */
+const RECENT_COMMANDS = 6;
 
 /** Append a path to the open-tab list: dedup, oldest dropped past the cap. Exported for tests. */
 export function addTabPath(list, path, cap = 15) {
@@ -83,13 +90,7 @@ function warmLanguage(cwd, path, onState) {
 }
 
 export function CodeBody(props) {
-	const { useTabInfo, sessionId, useSessions, t, terminal, openBuiltinTerminal, builtinTerminal } = props;
-	// Two terminals, both optional: the plugin's own rendered tab when the
-	// terminal service is present, and the system terminal that the Host
-	// launches in the session directory. Each hides when its capability is
-	// absent instead of failing at click time.
-	const terminalEntry = terminal ?? inertTerminalEntry;
-	const builtinAvailable = () => Boolean(builtinTerminal?.()) && typeof openBuiltinTerminal === "function";
+	const { useTabInfo, sessionId, useSessions, t, right } = props;
 	const tabInfo = useTabInfo ? useTabInfo() : null;
 	const tab = tabInfo?.tab;
 	const cwd = useSessions ? useSessions((sessions) => (sessionId ? sessions.byId[sessionId]?.cwd : undefined)) : undefined;
@@ -142,6 +143,26 @@ export function CodeBody(props) {
 	const [blameOn, setBlameOn] = useState(false);
 	const [blame, setBlame] = useState(null);
 	const [wrapOn, setWrapOn] = useState(false);
+	// Inlay hints (ghost type / parameter names) are opt-in per session: they cost a
+	// request per scroll, and some people never want text appearing between their own.
+	const [hintsOn, setHintsOn] = useState(false);
+	const [hintRows, setHintRows] = useState(null); // line → hints[]
+	// Semantic colouring: one decode per buffer version, sliced into the window the
+	// reader can see. On by default because the servers already compute it — the only
+	// cost is shipping the answer — but it must be switchable when a server is slow.
+	const [semOn, setSemOn] = useState(true);
+	const [semRows, setSemRows] = useState(null); // { lines: { n: tokens } }
+	const semWindow = useRef("");
+	const semSeq = useRef(0);
+	const semTimer = useRef(null);
+	// The dedup key used to be only "first-last-version": switching between two files
+	// of equal length left the key unchanged, so the second file kept the first one's
+	// colours AND its in-flight answers could land there. Both are keyed by path now.
+	const semPath = useRef("");
+	const hintSeq = useRef(0);
+	const hintTimer = useRef(null);
+	const hintRange = useRef("");
+	const hintPath = useRef("");
 	const [gotoOpen, setGotoOpen] = useState(false);
 	const [fileHist, setFileHist] = useState(null); // {path, commits?, busy?, error?}
 	const [tabs, setTabs] = useState([]); // open editor tabs, left-to-right
@@ -160,6 +181,21 @@ export function CodeBody(props) {
 		try { return readRaw(keys.formatOnSave()) !== "off"; } catch { return true; }
 	});
 	const [commandOpen, setCommandOpen] = useState(false);
+	// Command Center recents: a global preference — the command list is the same
+	// in every project — most-recent-first and capped, so an empty filter opens
+	// on what this person actually runs rather than on the authored order.
+	const [commandRecents, setCommandRecents] = useState(() => {
+		const stored = readJson(keys.commandRecents());
+		return Array.isArray(stored) ? stored.filter((id) => typeof id === "string").slice(0, RECENT_COMMANDS) : [];
+	});
+	const commandRecentsRef = useRef(commandRecents);
+	const rememberCommand = useCallback((id) => {
+		if (typeof id !== "string" || id === "") return;
+		const next = [id, ...commandRecentsRef.current.filter((value) => value !== id)].slice(0, RECENT_COMMANDS);
+		commandRecentsRef.current = next;
+		writeJson(keys.commandRecents(), next);
+		setCommandRecents(next);
+	}, []);
 	const [fileDropOver, setFileDropOver] = useState(false);
 	const [tabDropOver, setTabDropOver] = useState(null);
 	const [commitsOpen, setCommitsOpen] = useState(false);
@@ -167,7 +203,7 @@ export function CodeBody(props) {
 	const [compareOpen, setCompareOpen] = useState(false);
 	const [compareBranches, setCompareBranches] = useState([]);
 	const [compareBusy, setCompareBusy] = useState(false);
-	const [tasks, setTasks] = useState(null); // palette state {scripts, running, busy, error}
+	const [tasks, setTasks] = useState(null); // palette state {scripts, configs, groups, running, busy, error}
 	const [task, setTask] = useState(null); // output state {id, script, chunks, seq, lineCount, done, code, dropped}
 	const [seqBusy, setSeqBusy] = useState(false);
 	const [tabMenu, setTabMenu] = useState(null); // {path, x, y} — editor-tab context menu
@@ -196,10 +232,205 @@ export function CodeBody(props) {
 	const wrapOnRef = useRef(false);
 	const tabViewRef = useRef({}); // path → {line, col, scroll} restored when switching tabs
 	const autoMarksTimer = useRef(null);
+	// VS Code-style preview tab: one replaceable slot, so clicking
+	// through search hits or reference lists does not stack a tab per stop.
+	const [previewPath, setPreviewPath] = useState("");
+	const previewRef = useRef("");
+	previewRef.current = previewPath;
+	const pinnedRef = useRef([]);
+	pinnedRef.current = pinned ?? [];
+	const previewNext = useRef(false);
 	const tabsRef = useRef(null);
 	const closedTabsRef = useRef([]); // most-recently-closed editor stack for ⌘⇧T (VS Code "Reopen Closed Editor")
 	const dirtyRef = useRef(false);
+	const say = useCallback((text, kind = "info") => {
+		setNotice({ text, kind });
+		if (noticeTimer.current) clearTimeout(noticeTimer.current);
+		if (kind !== "error") noticeTimer.current = setTimeout(() => setNotice({ text: "", kind: "info" }), 3800);
+	}, []);
 	dirtyRef.current = editing && editText !== (doc?.raw ?? "");
+
+	/* ------------- the unsaved buffer, as the language server sees it -------------
+	 *
+	 * A position is only meaningful together with the text it was measured in.
+	 * So while a draft is open, every semantic request carries that draft (the
+	 * Host re-syncs the server when its fingerprint changes) and the position
+	 * comes from the textarea caret rather than the read-only view's cursor.
+	 * `draftSeq` is a monotonic label for debugging; identity is the text itself,
+	 * so a page reload that restarts the numbering cannot trick the Host into
+	 * answering from an older buffer.
+	 */
+	const draftSeq = useRef(0);
+	const editTextRef = useRef("");
+	editTextRef.current = editText;
+	const editLineStarts = useMemo(() => (editing ? lineStarts(editText) : [0]), [editing, editText]);
+	useEffect(() => {
+		if (editing) draftSeq.current += 1;
+	}, [editText, editing]);
+
+	/** Body fields carrying the unsaved buffer, or none when the file is clean. */
+	const draftParams = useCallback(
+		() => (editing && editTextRef.current !== (docRef.current?.raw ?? "") ? { draft: editTextRef.current, draftVersion: draftSeq.current } : {}),
+		[editing],
+	);
+	// Held behind a ref so the diagnostics poller keeps a stable identity (it is
+	// an effect dependency; recreating it on every keystroke would re-poll).
+	const draftParamsRef = useRef(draftParams);
+	draftParamsRef.current = draftParams;
+
+	/** The edit textarea's caret as a 1-based document position. */
+	const editCaret = useCallback(() => {
+		const ta = editTaRef.current;
+		if (!ta) return null;
+		const starts = editLineStarts;
+		const at = offsetToPosition(starts, ta.selectionStart ?? 0);
+		const from = starts[at.line - 1] ?? 0;
+		const to = at.line < starts.length ? starts[at.line] - 1 : editTextRef.current.length;
+		return { line: at.line, col: at.col, word: wordAt(editTextRef.current.slice(from, to), at.col)?.word ?? "" };
+	}, [editLineStarts]);
+
+	/* ------------- completion over the edit textarea -------------
+	 *
+	 * A textarea cannot report where its caret is, so an invisible mirror div —
+	 * same text, same computed styles, same wrapping — measures it, and
+	 * `popupPlacement` turns that point into a box that never covers the line
+	 * being completed. Focus stays in the textarea the whole time: the list is a
+	 * display, not an input, which is what keeps typing-to-filter and Escape
+	 * behaving the way an editor user expects.
+	 */
+	const [comp, setComp] = useState(null); // {raw, items, index, word, at, loading, note}
+	const compRef = useRef(null);
+	compRef.current = comp;
+	const compTimer = useRef(null);
+	const compSeq = useRef(0);
+	const compStops = useRef([]); // snippet tab stops from the last accepted item
+	const mirrorRef = useRef(null);
+
+	/** Dismiss the popup and drop any in-flight request. Never touches the buffer. */
+	const closeCompletions = useCallback(() => {
+		if (compTimer.current) {
+			clearTimeout(compTimer.current);
+			compTimer.current = null;
+		}
+		compSeq.current += 1; // invalidates a reply that is already on its way
+		setComp(null);
+	}, []);
+
+	/** The identifier fragment typed before the caret, which filters the list. */
+	const typedPrefix = (text, offset) => {
+		let start = offset;
+		while (start > 0 && /[\w$.]/.test(text[start - 1] ?? "")) start -= 1;
+		return text.slice(start, offset);
+	};
+
+	/** Caret position in the edit surface's own coordinates, via the mirror. */
+	const measureCaret = useCallback(() => {
+		const ta = editTaRef.current;
+		const mirror = mirrorRef.current;
+		if (!ta || !mirror) return { x: 0, y: 0 };
+		const computed = window.getComputedStyle(ta);
+		for (const prop of ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "tabSize", "whiteSpace", "overflowWrap", "paddingTop", "paddingLeft", "borderLeftWidth", "borderTopWidth"]) {
+			mirror.style[prop] = computed[prop];
+		}
+		mirror.style.width = `${ta.clientWidth}px`;
+		const parts = mirrorParts(ta.value, ta.selectionStart ?? 0);
+		mirror.textContent = "";
+		mirror.append(document.createTextNode(parts.before));
+		const mark = document.createElement("span");
+		mirror.append(mark);
+		mirror.append(document.createTextNode(parts.after));
+		const taBox = ta.getBoundingClientRect();
+		const wrapBox = mirror.parentElement?.getBoundingClientRect() ?? taBox;
+		return {
+			x: taBox.left - wrapBox.left + mark.offsetLeft - ta.scrollLeft,
+			y: taBox.top - wrapBox.top + mark.offsetTop - ta.scrollTop,
+		};
+	}, []);
+
+	/** Ask the server for completions at the caret. */
+	const openCompletions = useCallback(
+		async (triggerKind = 1) => {
+			const ta = editTaRef.current;
+			const path = docRef.current?.path;
+			if (!ta || !editing || !cwd || !path || !LSP_RE.test(path)) return;
+			const starts = lineStarts(ta.value);
+			const at = offsetToPosition(starts, ta.selectionStart ?? 0);
+			const word = triggerKind === 2 ? "" : typedPrefix(ta.value, ta.selectionStart ?? 0);
+			const seq = ++compSeq.current;
+			setComp((prev) => (prev ? { ...prev, loading: true } : { raw: [], items: [], index: 0, word, at: null, loading: true }));
+			const res = await api("lsp.completion", { cwd, path, line: at.line, col: at.col, triggerKind, ...draftParams() });
+			if (compSeq.current !== seq) return; // a newer keystroke owns the popup now
+			if (!res.ok) {
+				setComp(null);
+				say(res.error, "error");
+				return;
+			}
+			const raw = res.value.items ?? [];
+			const ranked = rankCompletions(raw, word);
+			const wrap = mirrorRef.current?.parentElement ?? null;
+			const box = { width: wrap?.clientWidth ?? 480, height: wrap?.clientHeight ?? 320 };
+			setComp({
+				raw,
+				items: ranked.items,
+				index: Math.max(0, ranked.items.findIndex((item) => item.preselect === true)),
+				word,
+				at: ranked.items.length > 0 ? popupPlacement(measureCaret(), ranked.items.length, box) : null,
+				loading: false,
+				note: res.value.note ?? "",
+			});
+		},
+		[cwd, editing, draftParams, measureCaret, say],
+	);
+
+	/** Re-rank the last answer against a longer prefix, without a round trip. */
+	const refreshCompletion = useCallback((text, offset) => {
+		const current = compRef.current;
+		if (!current || !Array.isArray(current.raw) || current.raw.length === 0) return false;
+		const word = typedPrefix(text, offset);
+		const ranked = rankCompletions(current.raw, word);
+		if (ranked.items.length === 0) return true; // caller decides: keep asking, do not blank the list
+		setComp({ ...current, items: ranked.items, word, index: 0 });
+		return true;
+	}, []);
+
+	/** Insert the highlighted item: text, snippet stops and side edits in one pass. */
+	const acceptCompletion = useCallback(
+		(at) => {
+			const current = compRef.current;
+			const ta = editTaRef.current;
+			if (!current || !ta) return;
+			const item = current.items[at ?? current.index];
+			closeCompletions();
+			if (!item) return;
+			const from = ta.selectionStart ?? 0;
+			const to = ta.selectionEnd ?? from;
+			const result = applyCompletion(item, ta.value, from, { TM_SELECTED_TEXT: ta.value.slice(Math.min(from, to), Math.max(from, to)) }, "replace");
+			compStops.current = result.stops ?? [];
+			setEditText(result.text);
+			requestAnimationFrame(() => {
+				const node = editTaRef.current;
+				if (!node) return;
+				node.focus();
+				node.selectionStart = node.selectionEnd = result.caret;
+			});
+		},
+		[closeCompletions],
+	);
+
+	/** Tab walks the snippet's remaining stops before it goes back to indenting. */
+	const advanceStop = useCallback(() => {
+		const ta = editTaRef.current;
+		if (!ta || compStops.current.length === 0) return false;
+		const next = nextStop(compStops.current, ta.selectionStart ?? 0);
+		if (!next) {
+			compStops.current = [];
+			return false;
+		}
+		ta.selectionStart = next.from;
+		ta.selectionEnd = next.to;
+		return true;
+	}, []);
+
 
 	docRef.current = doc;
 	cursorRef.current = cursor;
@@ -208,11 +439,6 @@ export function CodeBody(props) {
 	peekRef.current = peek;
 	wrapOnRef.current = wrapOn;
 
-	const say = useCallback((text, kind = "info") => {
-		setNotice({ text, kind });
-		if (noticeTimer.current) clearTimeout(noticeTimer.current);
-		if (kind !== "error") noticeTimer.current = setTimeout(() => setNotice({ text: "", kind: "info" }), 3800);
-	}, []);
 
 	useToolCloseGuard({ sessionId, kind: TAB_KIND, dirty: dirtyRef.current, onBlocked: () => say(t("editor.dirtyGuard"), "error") });
 
@@ -289,7 +515,9 @@ export function CodeBody(props) {
 		if (!cwd || !LSP_RE.test(path)) return;
 		const pull = () => {
 			if (openSeqRef.current !== seq) return;
-			api("lsp.diagnostics", { cwd, path }).then((res) => {
+			// With an unsaved buffer open, the server needs to see it first; its
+			// re-publish lands on the next poll, which the panel already runs.
+			api("lsp.diagnostics", { cwd, path, ...(draftParamsRef.current?.() ?? {}) }).then((res) => {
 				if (res.ok && openSeqRef.current === seq) setDiagnostics(res.value.items ?? []);
 			});
 		};
@@ -302,6 +530,8 @@ export function CodeBody(props) {
 	// search inputs so reopening search does not discard the user's query.
 	const dismissPanels = useCallback(() => {
 		setSearchOpen(false);
+		closeCompletions();
+		setRefactor(null);
 		setPalette(null);
 		if (paletteTimer.current) clearTimeout(paletteTimer.current);
 		setCommandOpen(false);
@@ -318,7 +548,7 @@ export function CodeBody(props) {
 		setTabMenu(null);
 		setProblemsOpen(false);
 		setCompareOpen(false);
-	}, []);
+	}, [closeCompletions]);
 	useEffect(() => {
 		if (tab?.visible === false) dismissPanels();
 	}, [tab?.visible, dismissPanels]);
@@ -334,6 +564,7 @@ export function CodeBody(props) {
 		const clean = String(path ?? "");
 		if (clean === "") return;
 		setTabs((prev) => prev.filter((p) => p !== clean && !p.startsWith(`${clean}/`)));
+		setPreviewPath((current) => releasePreview(current, [clean]));
 		const open = docRef.current?.path;
 		if (open && (open === clean || open.startsWith(`${clean}/`))) {
 			setDoc(null);
@@ -343,11 +574,142 @@ export function CodeBody(props) {
 		}
 	}, []);
 
+	/**
+	 * Pull the inlay hints for the window the user is looking at.
+	 *
+	 * Scoped to the visible range plus a margin because a hint request costs a
+	 * server round trip and a 4000-line file does not need hints the reader has not
+	 * reached. Replies are sequence-guarded: scrolling fast must not paint the
+	 * previous window onto the current one.
+	 */
+	const pullHints = useCallback((force) => {
+		const path = docRef.current?.path;
+		if (!hintsOn || !cwd || !path || !LSP_RE.test(path) || editing) return;
+		const first = Math.max(1, Math.floor((scroll || 0) / ROW) + 1 - 6);
+		const last = first + Math.ceil((viewport || 480) / ROW) + 12;
+		const range = `${path}\u0000${first}-${last}`;
+		// A different file is a different answer even when the window is identical:
+		// drop the old rows and beat any in-flight response from that file.
+		if (hintPath.current !== path) {
+			hintPath.current = path;
+			hintRange.current = "";
+			hintSeq.current += 1;
+			setHintRows(null);
+		}
+		if (!force && range === hintRange.current) return;
+		hintRange.current = range;
+		const seq = ++hintSeq.current;
+		api("lsp.inlayHints", { cwd, path, startLine: first, endLine: last, ...(draftParamsRef.current?.() ?? {}) }).then((res) => {
+			if (!res.ok || hintSeq.current !== seq) return;
+			const byLine = {};
+			for (const hint of res.value.hints ?? []) {
+				if (!byLine[hint.line]) byLine[hint.line] = [];
+				byLine[hint.line].push(hint);
+			}
+			setHintRows(byLine);
+		}).catch(() => {});
+	}, [cwd, hintsOn, editing, scroll, viewport]);
+
+	useEffect(() => {
+		if (!hintsOn) {
+			hintRange.current = "";
+			setHintRows((prev) => (prev === null ? prev : null));
+			return undefined;
+		}
+		if (hintTimer.current) clearTimeout(hintTimer.current);
+		hintTimer.current = setTimeout(() => {
+			hintTimer.current = null;
+			pullHints(false);
+		}, 240);
+		return () => {
+			if (hintTimer.current) clearTimeout(hintTimer.current);
+		};
+	}, [hintsOn, pullHints, doc?.path, editing]);
+
+	const toggleHints = useCallback(() => {
+		hintRange.current = "";
+		setHintsOn((on) => {
+			if (on) setHintRows(null);
+			return !on;
+		});
+	}, []);
+
+	/**
+	 * Ask for the semantic tokens of the visible window.
+	 *
+	 * The window is what is on screen plus a margin, and a request only goes out when
+	 * the reader has moved outside the last one (or the buffer changed): the Host
+	 * caches the decoded document per version, so scrolling within a fetched range is
+	 * free and a fast scroll cannot queue a request per repaint.
+	 */
+	const pullSemantic = useCallback(() => {
+		const path = docRef.current?.path;
+		if (!semOn || !cwd || !path || !LSP_RE.test(path) || modeRef.current !== "code" || diff) return;
+		const total = docRef.current?.lines?.length ?? 0;
+		const first = Math.max(1, Math.floor((scroll || 0) / ROW) + 1 - 40);
+		const last = Math.min(total || first + 400, first + Math.ceil((viewport || 600) / ROW) + 120);
+		const window = `${path}\u0000${first}-${last}-${editing ? draftSeq.current : 0}`;
+		// A file switch must invalidate both the rows on screen and any answer that
+		// is still in flight: equal-length files produce an equal numeric window.
+		if (semPath.current !== path) {
+			semPath.current = path;
+			semWindow.current = "";
+			semSeq.current += 1;
+			setSemRows(null);
+		}
+		if (window === semWindow.current) return;
+		semWindow.current = window;
+		const seq = ++semSeq.current;
+		api("lsp.semanticTokens", { cwd, path, startLine: first, endLine: last, ...(draftParamsRef.current?.() ?? {}) }).then((res) => {
+			if (!res.ok || semSeq.current !== seq) return;
+			if (res.value.unsupported === true) {
+				setSemRows(null);
+				return;
+			}
+			setSemRows((prev) => {
+				const lines = { ...(prev?.lines ?? {}), ...(res.value.lines ?? {}) };
+				// A stale window must not linger: dropping keys outside the current
+				// fetch keeps a re-edit from showing colours for a previous version.
+				if (res.value.cached !== true) for (const key of Object.keys(lines)) if (Number(key) < first || Number(key) > last) delete lines[key];
+				return { lines };
+			});
+		}).catch(() => {});
+	}, [cwd, semOn, editing, scroll, viewport, diff]);
+
+	useEffect(() => {
+		if (!semOn) {
+			semWindow.current = "";
+			setSemRows((prev) => (prev === null ? prev : null));
+			return undefined;
+		}
+		if (semTimer.current) clearTimeout(semTimer.current);
+		semTimer.current = setTimeout(() => {
+			semTimer.current = null;
+			pullSemantic();
+		}, 180);
+		return () => {
+			if (semTimer.current) clearTimeout(semTimer.current);
+		};
+	}, [semOn, pullSemantic, doc?.path, editing, editText]);
+
+	const toggleSemantic = useCallback(() => {
+		semWindow.current = "";
+		setSemOn((on) => {
+			if (on) setSemRows(null);
+			return !on;
+		});
+	}, []);
+
 	const loadFile = useCallback(
 		async (path, line, col, mark, opts) => {
 			if (!cwd || (!opts?.background && !canNavigate())) return null;
+			// Claim the load slot BEFORE the await: a slow earlier read must not
+			// overwrite a newer one that already landed (clicking through references
+			// or peeking a second pane does exactly this).
+			const seq = ++openSeqRef.current;
 			if (!opts?.background) dismissPanels();
 			const res = await api("fs.read", { cwd, path });
+			if (openSeqRef.current !== seq) return null; // a newer navigation won
 			if (!res.ok) {
 				// Watch-triggered check: deleted/unreadable keeps the buffer.
 				if (opts?.checkExternal) say(t("watch.fileGone"), "error");
@@ -370,8 +732,7 @@ export function CodeBody(props) {
 			}
 			if (res.value.kind === "image") {
 				// Raster image: no text lines, rendered as <img> from base64.
-				// Bumping openSeq invalidates any in-flight diagnostics pulls.
-				openSeqRef.current++;
+				// `seq` was claimed at entry; it already invalidated older pulls.
 				peekNonce.current++;
 				const entry = {
 					path,
@@ -418,7 +779,6 @@ export function CodeBody(props) {
 			const lines = text.split("\n");
 			if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
 			const entry = { path, lines, states: buildLineStates(lines, langFor(path)), truncated: res.value.truncated, raw: text, mtimeMs: res.value.mtimeMs };
-			const seq = ++openSeqRef.current;
 			peekNonce.current++;
 			setPeek(null);
 			setEditing(false);
@@ -499,6 +859,9 @@ export function CodeBody(props) {
 	const openFile = useCallback(
 		async (path, line, col, record = true, mark) => {
 			if (!canNavigate()) return;
+			// A preview open claims the single replaceable slot instead of stacking a
+			// tab per stop while walking a reference list.
+			previewNext.current = mark?.preview === true;
 			const current = docRef.current;
 			if (record && current && modeRef.current === "code") {
 				const cur = cursorRef.current;
@@ -543,6 +906,253 @@ export function CodeBody(props) {
 		const summary = files.length <= 3 ? files.join(", ") : `${files.length} files`;
 		return `chore: update ${summary} (+${adds} -${dels})`;
 	}, [cwd]);
+
+	/* ------------- rename / quick fix: preview, confirm, then write ------------- */
+	const [refactor, setRefactor] = useState(null); // {mode, step, value, files, unsupported, actions, token, error, busy}
+	const refactorRef = useRef(null);
+	refactorRef.current = refactor;
+
+	/** The position a refactor applies to: the textarea caret while editing. */
+	const editPosition = useCallback(() => (editing ? editCaret() : cursorRef.current), [editing, editCaret]);
+
+	const startRename = useCallback(() => {
+		const path = docRef.current?.path;
+		if (!cwd || !path || !LSP_RE.test(path)) {
+			say(t("jump.unsupportedFile"), "error");
+			return;
+		}
+		const pos = editPosition();
+		if (!pos) {
+			say(t("jump.noCursor"));
+			return;
+		}
+		closeCompletions();
+		setRefactor({ mode: "rename", step: "input", value: pos.word ?? "", files: [], unsupported: [], error: "", busy: false });
+	}, [cwd, editPosition, say, t, closeCompletions]);
+
+	const previewRename = useCallback(async () => {
+		const current = refactorRef.current;
+		if (!current || current.mode !== "rename") return;
+		const name = String(current.value ?? "").trim();
+		if (!renameValid(name)) {
+			setRefactor({ ...current, error: t("rename.badName") });
+			return;
+		}
+		const pos = editPosition();
+		const path = docRef.current?.path;
+		if (!path || !pos) return;
+		setRefactor({ ...current, busy: true, error: "" });
+		const res = await api("lsp.edit", { cwd, path, kind: "rename", line: pos.line, col: pos.col, newName: name, ...draftParams() });
+		if (!res.ok) {
+			setRefactor({ ...current, busy: false, error: res.error });
+			return;
+		}
+		const value = res.value;
+		if (value.notRenameable === true) {
+			setRefactor(null);
+			say(t("rename.none"), "error");
+			return;
+		}
+		if (!value.files?.length) {
+			setRefactor({ ...current, busy: false, error: value.note || t("rename.none") });
+			return;
+		}
+		setRefactor({ ...current, busy: false, step: "preview", files: value.files, unsupported: value.unsupported ?? [] });
+	}, [cwd, draftParams, editPosition, say, t]);
+
+	const openQuickFixes = useCallback(async () => {
+		const path = docRef.current?.path;
+		const pos = editPosition();
+		if (!cwd || !path || !LSP_RE.test(path)) {
+			say(t("jump.unsupportedFile"), "error");
+			return;
+		}
+		if (!pos) {
+			say(t("jump.noCursor"));
+			return;
+		}
+		closeCompletions();
+		setRefactor({ mode: "fix", step: "menu", value: "", actions: [], actionIndex: 0, files: [], unsupported: [], error: "", busy: true });
+		const res = await api("lsp.codeActions", { cwd, path, line: pos.line, col: pos.col, ...draftParams() });
+		if (!res.ok) {
+			setRefactor(null);
+			say(res.error, "error");
+			return;
+		}
+		const actions = res.value.actions ?? [];
+		if (actions.length === 0) {
+			setRefactor(null);
+			say(t("fix.none"));
+			return;
+		}
+		setRefactor((prev) => (prev ? { ...prev, busy: false, actions, token: res.value.token } : prev));
+	}, [cwd, draftParams, editPosition, say, t, closeCompletions]);
+
+	const pickFix = useCallback(
+		async (index) => {
+			const current = refactorRef.current;
+			if (!current?.token) return;
+			const path = docRef.current?.path;
+			setRefactor({ ...current, actionIndex: index, busy: true, error: "" });
+			const res = await api("lsp.edit", { cwd, path, kind: "codeAction", token: current.token, index, ...draftParams() });
+			if (!res.ok) {
+				setRefactor({ ...current, busy: false, error: res.error });
+				return;
+			}
+			const files = res.value.files ?? [];
+			if (files.length === 0) {
+				setRefactor({ ...current, busy: false, step: "menu", error: res.value.note ?? t("fix.none") });
+				return;
+			}
+			setRefactor({ ...current, busy: false, step: "preview", files, unsupported: res.value.unsupported ?? [] });
+		},
+		[cwd, draftParams, t],
+	);
+
+	/**
+	 * Confirm the preview. The file being edited is rewritten in the buffer (so the
+	 * dirty state and the ⌘S guard keep owning it); everything else goes through the
+	 * batch route, which aborts the entire write if one file moved on disk.
+	 */
+	const applyRefactor = useCallback(async () => {
+		const current = refactorRef.current;
+		if (!current?.files?.length) return;
+		const path = docRef.current?.path ?? "";
+		const { local, remote } = splitTargets(current.files, path, dirtyRef.current);
+		setRefactor({ ...current, busy: true, error: "" });
+		// The remote batch goes FIRST. Applying the local buffer edit and then
+		// failing on disk left a half-renamed file: a second Apply replayed the same
+		// 1-based ranges over text that had already changed.
+		if (remote.length > 0) {
+			const res = await api("fs.applyEdits", { cwd, files: remote.map((file) => ({ path: file.path, textEdits: file.textEdits })) });
+			const value = res.ok ? res.value : null;
+			if (!res.ok || value.conflict || value.error) {
+				const reason = !res.ok ? res.error : value.error ?? `${value.conflict.path}: ${value.conflict.reason}`;
+				// Invalidate the preview: a retry must not replay stale ranges.
+				setRefactor(null);
+				say(reason, "error");
+				return;
+			}
+			// Reload every changed tab in the background: the editor must not keep
+			// showing text that is no longer on disk.
+			for (const row of value.applied ?? []) {
+				if (row.path !== path && tabs.includes(row.path)) void loadFile(row.path, 1, 1, false, { background: true, force: true });
+			}
+		}
+		// Only now that every disk write succeeded, touch the open buffer.
+		if (local) {
+			const ta = editTaRef.current;
+			const done = applyToLocal(ta?.value ?? editTextRef.current, local.textEdits, ta?.selectionStart ?? 0);
+			setEditText(done.text);
+			requestAnimationFrame(() => {
+				const node = editTaRef.current;
+				if (!node) return;
+				node.selectionStart = node.selectionEnd = done.caret;
+			});
+		}
+		setRefactor(null);
+		say(t("rename.applied", { n: current.files.length }));
+	}, [cwd, loadFile, say, t, tabs]);
+
+	const cancelRefactor = useCallback(() => setRefactor(null), []);
+
+	/**
+	 * Apply an edit list handed over by `ctx.pluginKit` (another plugin, or the
+	 * model through a tool).
+	 *
+	 * Same rules as the panel's own rename: the open dirty buffer is edited in place
+	 * so its unsaved work survives, everything else goes through the batch route
+	 * which aborts the whole write when one file moved on disk. The caller cannot
+	 * bypass that by calling the API itself — which is the reason this service
+	 * exists instead of exposing `fs.applyEdits`.
+	 */
+	const applyExternalEdit = useCallback(
+		async (files) => {
+			const list = Array.isArray(files) ? files : [];
+			if (list.length === 0 || !cwd) return;
+			const path = docRef.current?.path ?? "";
+			const { local, remote } = splitTargets(list, path, dirtyRef.current);
+			// Disk first, buffer second: a failed batch must not leave the caller
+			// believing an edit happened that did not.
+			if (remote.length > 0) {
+				const res = await api("fs.applyEdits", { cwd, files: remote.map((file) => ({ path: file.path, textEdits: file.textEdits })) });
+				const value = res.ok ? res.value : null;
+				if (!res.ok || value.conflict || value.error) {
+					say(!res.ok ? res.error : value.error ?? `${value.conflict.path}: ${value.conflict.reason}`, "error");
+					return;
+				}
+				for (const row of value.applied ?? []) {
+					if (row.path !== path && tabs.includes(row.path)) void loadFile(row.path, 1, 1, false, { background: true, force: true });
+				}
+			}
+			if (local) {
+				const ta = editTaRef.current;
+				const done = applyToLocal(ta?.value ?? editTextRef.current, local.textEdits, ta?.selectionStart ?? 0);
+				setEditText(done.text);
+				requestAnimationFrame(() => {
+					const node = editTaRef.current;
+					if (!node) return;
+					node.selectionStart = node.selectionEnd = done.caret;
+				});
+			}
+			say(t("split.applied", { n: list.length }));
+		},
+		[cwd, loadFile, say, t, tabs],
+	);
+
+	/* ---------- host docking: a second pane, or this tab floated ----------
+	 *
+	 * The panel does not draw its own split tree. The host already owns panes,
+	 * their budget and the room rules, and a second hand-rolled layout would be a
+	 * second thing to keep in sync with the sidebar. So a split asks the host for a
+	 * pane and then opens *this* page type inside it, naming the file through
+	 * navigation params — which is also how the receiver below learns what to show.
+	 */
+	const navApplied = useRef(null);
+
+	useEffect(() => {
+		const navigation = tab?.navigation;
+		const target = readNavTarget(navigation?.params);
+		if (!cwd || target === null) return;
+		// Apply once per (revision, params). A re-navigation to the same path still
+		// moves the cursor; the revision is what distinguishes it from a re-render.
+		const seen = navApplied.current;
+		if (seen !== null && seen.__rev === navigation.revision && sameNavTarget(seen, navigation.params)) return;
+		navApplied.current = { ...navigation.params, __rev: navigation.revision };
+		void openFile(target.path, target.line ?? 1, target.col ?? 1, true, target.line ? { line: target.line, col: target.col ?? 1 } : null);
+	}, [tab?.navigation, cwd, openFile]);
+
+	/** Open the file on screen in a new pane beside this one. */
+	const openInSplit = useCallback(() => {
+		const path = docRef.current?.path;
+		if (!path) {
+			say(t("split.noFile"), "error");
+			return;
+		}
+		if (typeof right?.split !== "function" || typeof right?.openTab !== "function") {
+			say(t("split.unsupported"), "error");
+			return;
+		}
+		const pos = editing ? editCaret() : cursorRef.current;
+		const pane = right.split(tabInfo?.panel?.id);
+		const options = paneOpenOptions(pane, { path, line: pos?.line ?? 1, col: pos?.col ?? 1 });
+		if (options === null) {
+			// No new pane: the budget is spent or two halves will not fit. Saying so
+			// beats opening a duplicate in the same pane.
+			say(t("split.noRoom"), "error");
+			return;
+		}
+		right.openTab(TAB_KIND, options);
+	}, [right, tabInfo, editing, editCaret, say, t]);
+
+	/** Lift this tab into a floating panel (host-managed window). */
+	const floatThisTab = useCallback(() => {
+		if (typeof right?.float !== "function" || !tab?.id) {
+			say(t("split.unsupported"), "error");
+			return;
+		}
+		right.float(tab.id);
+	}, [right, tab, say, t]);
 
 	// A repo selection re-fetches that repo's full status.
 	useEffect(() => {
@@ -594,7 +1204,18 @@ export function CodeBody(props) {
 	useEffect(() => {
 		const p = doc?.path;
 		if (typeof p !== "string" || p === "") return;
-		setTabs((prev) => addTabPath(prev, p));
+		setTabs((prev) => {
+			if (previewNext.current) {
+				const placed = placePreview(prev, pinnedRef.current, previewRef.current, p);
+				if (placed.previewPath !== previewRef.current) setPreviewPath(placed.previewPath);
+				// One-shot: later background reloads / change-source opens are ordinary tabs.
+				previewNext.current = false;
+				return placed.tabs;
+			}
+			// An ordinary open of the file that holds the slot adopts it as a real tab.
+			if (p === previewRef.current) setPreviewPath(commitPreview(previewRef.current, p));
+			return addTabPath(prev, p);
+		});
 	}, [doc]);
 	useEffect(() => {
 		const p = doc?.path;
@@ -648,6 +1269,9 @@ export function CodeBody(props) {
 		closedTabsRef.current = stack;
 		const next = tabs.filter((p) => !remove.has(p));
 		setTabs(next);
+		// Closing the preview tab must release the slot; otherwise state still names a
+		// path that is no longer on the strip and later comparisons act on a ghost.
+		setPreviewPath((cur) => releasePreview(cur, [...remove]));
 		setPinned((prev) => prev.filter((p) => !remove.has(p)));
 		setTabMenu(null);
 		if (current && remove.has(current.path)) {
@@ -702,9 +1326,9 @@ export function CodeBody(props) {
 
 	/* P0-1: per-session navigation state survives tab churn (usepersistence.js) */
 	useNavPersistence({
-		persistKey, cwd, doc, cursor, scroll, mode, railW, railVisible, wrapOn, findOpts, tabs, pinned, histTick,
+		persistKey, cwd, doc, cursor, scroll, mode, railW, railVisible, wrapOn, hintsOn, findOpts, tabs, pinned, histTick,
 		histRef, docRef, codeRef, loadFile,
-		setRailW, setRailVisible, setWrapOn, setFindOpts, setTabs, setPinned, setMode, setHistTick, setScroll,
+		setRailW, setRailVisible, setWrapOn, setHintsOn, setSemOn, setFindOpts, setTabs, setPinned, setMode, setHistTick, setScroll,
 	});
 
 	const revealPosition = useCallback((line, col, word) => {
@@ -718,8 +1342,11 @@ export function CodeBody(props) {
 		if (histRef.current.back.length > 80) histRef.current.back.shift();
 		histRef.current.forward = [];
 		setHistTick((v) => v + 1);
-		setCursor({ line, col, word: word ?? wordAt(current.lines[line - 1] ?? "", col)?.word ?? "" });
-		setFlash({ line, col, word });
+		const landed = { line, col, word: word ?? wordAt(current.lines[line - 1] ?? "", col)?.word ?? "" };
+		// Cursor and flash resolve the word the same way: a caller that only names a
+		// position still gets the token underlined, not just the line.
+		setCursor(landed);
+		setFlash(landed);
 		setTimeout(() => setFlash((f) => (f && f.line === line ? null : f)), 1800);
 		scrollAreaToLine(line);
 		codeRef.current?.focus({ preventScroll: true });
@@ -751,11 +1378,16 @@ export function CodeBody(props) {
 	useEffect(() => subscribeActions((action) => {
 		if (action.type === "open-file") {
 			setMode("files");
-			void loadFile(action.path, action.line ?? 1, action.column ?? 1, null);
+			// `preview` rides along in the position mark so a caller can ask for the
+			// replaceable tab without a second protocol verb.
+			previewNext.current = action.preview === true;
+			void loadFile(action.path, action.line ?? 1, action.column ?? 1);
 		} else if (action.type === "open-diff") {
 			void openDiff(action.path, action.scope ?? "working");
+		} else if (action.type === "apply-workspace-edit") {
+			applyExternalEdit(action.files);
 		}
-	}), [loadFile, openDiff]);
+	}), [loadFile, openDiff, applyExternalEdit]);
 	// Whole-file presentation: load the current file and mark the changed
 	// new-side lines, keeping gopls jumps and edit mode available on top.
 	const openChangeSource = useCallback(async (path, scope) => {
@@ -949,26 +1581,54 @@ export function CodeBody(props) {
 	const openTasks = useCallback(async () => {
 		if (!cwd) return;
 		dismissPanels();
-		setTasks({ scripts: {}, running: {}, busy: true, error: "" });
+		setTasks({ scripts: {}, configs: [], groups: [], running: {}, busy: true, error: "" });
 		const res = await api("task.scripts", { cwd });
 		setTasks((cur) => (cur === null ? cur : res.ok && !res.value.error
-			? { scripts: res.value.scripts ?? {}, running: res.value.running ?? {}, busy: false, error: "" }
-			: { scripts: {}, running: {}, busy: false, error: res.value?.error ?? res.error ?? t("error") }));
+			? {
+				scripts: res.value.scripts ?? {},
+				configs: res.value.configs ?? [],
+				groups: taskGroups(res.value.configs ?? [], res.value.scripts ?? {}),
+				tools: res.value.tools ?? {},
+				missing: res.value.missing ?? [],
+				note: res.value.note ?? "",
+				running: res.value.running ?? {},
+				busy: false,
+				error: "",
+			}
+			: { scripts: {}, configs: [], groups: [], running: {}, busy: false, error: res.value?.error ?? res.error ?? t("error") }));
 	}, [cwd, dismissPanels, t]);
 	const startTask = useCallback(
-		async (script) => {
+		async (script, options = {}) => {
 			if (!cwd) return;
-			const res = await api("task.start", { cwd, script });
+			const res = await api("task.start", { cwd, script, ...(options.arg !== undefined ? { arg: options.arg } : {}), ...(options.dir ? { dir: options.dir } : {}) });
 			if (!res.ok || res.value.error) {
 				say(`${t("error")}: ${res.value?.error ?? res.error}`, "error");
 				return;
 			}
 			setTasks(null);
 			taskSeq.current += 1;
-			setTask({ id: res.value.id, script, chunks: [], seq: 0, baseSeq: 0, lineCount: 1, done: false, code: null, dropped: false, pollSeq: taskSeq.current });
+			setTask({ id: res.value.id, script, label: options.label ?? script, dir: options.dir ?? "", chunks: [], seq: 0, baseSeq: 0, lineCount: 1, done: false, code: null, dropped: false, pollSeq: taskSeq.current });
 		},
 		[cwd, say, t],
 	);
+
+	/**
+	 * Run the test the caret is in. The name comes from the buffer (so an unsaved
+	 * test is still runnable), the package from the file path — Go scopes by working
+	 * directory, Cargo takes the name as a filter at the workspace root.
+	 */
+	const runTestHere = useCallback(async () => {
+		const path = docRef.current?.path;
+		if (!cwd || !path) return;
+		const lines = editing ? editTextRef.current.split("\n") : docRef.current?.lines ?? [];
+		const found = enclosingTest(lines, (editing ? editCaret()?.line : cursorRef.current?.line) ?? 1);
+		if (found === null) {
+			say(t("task.noTest"), "error");
+			return;
+		}
+		if (found.kind === "go") await startTask("go.test.verbose", { arg: found.name, dir: packageDirOf(path), label: `go test -run ${found.name}` });
+		else await startTask("cargo.test.filter", { arg: found.name, label: `cargo test ${found.name}` });
+	}, [cwd, editing, editCaret, startTask, say, t]);
 	const stopTask = useCallback(async () => {
 		if (!task) return;
 		const res = await api("task.kill", { id: task.id });
@@ -1108,7 +1768,9 @@ export function CodeBody(props) {
 
 	const onPaletteQuery = useCallback(
 		(query) => {
-			setPalette((p) => (p ? { ...p, query, busy: true } : p));
+			// The unified box types into this feed without opening Quick Open first,
+			// so a missing state is created here rather than ignored.
+			setPalette((p) => (p ? { ...p, query, busy: true } : { query, results: [], busy: true }));
 			if (paletteTimer.current) clearTimeout(paletteTimer.current);
 			paletteTimer.current = setTimeout(() => {
 				if (!cwd) return;
@@ -1124,6 +1786,17 @@ export function CodeBody(props) {
 		if (paletteTimer.current) clearTimeout(paletteTimer.current);
 		setPalette(null);
 	}, []);
+
+	// The workspace-symbol feed, shared by the ⌘⇧# box and the unified box: the
+	// seq bump is what the fetch effect keys on, so both paths must take it.
+	const wsymQuery = useCallback((query) => setWsym((cur) => (cur === null
+		? { query, results: [], busy: query.trim() !== "", error: "", seq: 1 }
+		: { ...cur, query, busy: query.trim() !== "", seq: cur.seq + 1 })), []);
+	const wsymPick = useCallback((symbol) => {
+		setWsym(null);
+		if (typeof symbol.path === "string" && symbol.path !== "") void openFile(symbol.path, symbol.line, symbol.col, true, { line: symbol.line, col: symbol.col, word: symbol.name });
+	}, [openFile]);
+	const symbolPick = useCallback((symbol) => { setSymPalette(null); revealPosition(symbol.line, symbol.col, symbol.name); }, [revealPosition]);
 
 	const onPalettePick = useCallback(
 		(path) => {
@@ -1204,8 +1877,8 @@ export function CodeBody(props) {
 			// must leave the caret where it is, or typing would go to the panel.
 			setPeek({ symbol, anchorLine: line, busy: true, def: [], refs: [], focus: options.focus !== false });
 			const [dres, rres] = await Promise.all([
-				api("lsp.request", { cwd, path, kind: "definition", line, col }),
-				api("lsp.request", { cwd, path, kind: "references", line, col }),
+				api("lsp.request", { cwd, path, kind: "definition", line, col, ...(draftParamsRef.current?.() ?? {}) }),
+				api("lsp.request", { cwd, path, kind: "references", line, col, ...(draftParamsRef.current?.() ?? {}) }),
 			]);
 			if (peekNonce.current !== nonce) return;
 			if (dres.ok && dres.value.status) setStatus(dres.value.status);
@@ -1324,6 +1997,8 @@ export function CodeBody(props) {
 		}
 		setEditText(doc.raw);
 		setEditing(true);
+		// Touching a file deliberately ends its life as a preview slot.
+		setPreviewPath((current) => commitPreview(current, doc.path));
 	}, [doc, say, t]);
 	const saveEdit = useCallback((opts) => {
 		if (!doc || !editing) return;
@@ -1533,6 +2208,23 @@ export function CodeBody(props) {
 				}
 				return;
 			}
+			// These three are advertised in the palette (via chordLabel) and in the
+			// docs; without handlers here a click on the hint pressed a dead key.
+			if (event.altKey && event.metaKey && event.code === "KeyH" && !event.shiftKey) {
+				if (LSP_RE.test(docRef.current?.path ?? "")) { event.preventDefault(); toggleHints(); }
+				return;
+			}
+			if (event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey && event.code === "KeyF") {
+				// Same action as the "format" command row: toggle format-on-save.
+				event.preventDefault();
+				setFormatOnSave((on) => {
+					const next = !on;
+					try { writeRaw(keys.formatOnSave(), next ? "on" : "off"); } catch { /* storage may be denied */ }
+					say(t(next ? "editor.formatOn" : "editor.formatOff"));
+					return next;
+				});
+				return;
+			}
 			if (event.key === "Escape") {
 				if (searchOpen || palette || commandOpen || branchPickOpen || fileHist || gotoOpen || symPalette || wsym || compareOpen || peek || overlay || problemsOpen || tabMenu) {
 					event.preventDefault();
@@ -1581,13 +2273,13 @@ export function CodeBody(props) {
 			if (!cwd) { say(t("editor.noSession"), "error"); return; }
 			if (!docRef.current) return;
 			if (!LSP_RE.test(docRef.current.path)) { say(t("jump.unsupportedFile"), "error"); return; }
-			const cur = pos ?? cursorRef.current;
+			const cur = pos ?? (editing ? editCaret() : cursorRef.current);
 			if (!cur) {
 				say(t("jump.noCursor"));
 				return;
 			}
 			say(t("status.starting"));
-			const res = await api("lsp.request", { cwd, path: docRef.current.path, kind, line: cur.line, col: cur.col });
+			const res = await api("lsp.request", { cwd, path: docRef.current.path, kind, line: cur.line, col: cur.col, ...draftParams() });
 			setNotice({ text: "", kind: "info" });
 			if (!res.ok) {
 				say(res.error, "error");
@@ -1612,26 +2304,31 @@ export function CodeBody(props) {
 			const title = kind === "references" ? t("jump.refsTitle") : kind === "implementation" ? t("jump.implTitle") : kind === "typeDefinition" ? t("jump.typeTitle") : t("jump.peekTitle");
 			setOverlay({ title, items: targets });
 		},
-		[cwd, openFile, say, t],
+		[cwd, openFile, say, t, editing, editCaret, draftParams],
 	);
+
+	// Chord id → what it does on this surface. `go-definition` and `peek-references`
+	// share F12 with a shift, and the table (not an if-chain) is what decides which
+	// one a keystroke is, so ⇧ can no longer be forgotten in one branch.
+	const viewKeys = {
+		"go-definition": () => void doJump("definition"),
+		"peek-references": () => findReferences(),
+		"go-implementation": () => void doJump("implementation"),
+		"rename-symbol": () => startRename(),
+		"quick-fix": () => void openQuickFixes(),
+		"nav-back": () => goBack(),
+		"nav-forward": () => goForward(),
+	};
+	const viewKeysRef = useRef(viewKeys);
+	viewKeysRef.current = viewKeys;
 
 	const onKeyDown = useCallback(
 		(event) => {
-			const mod = event.metaKey || event.ctrlKey;
-			if (event.key === "F12") {
+			// Escape stays hand-written: it unwinds layers in a specific order
+			// (refactor bar, then overlay, then hover), which no chord table expresses.
+			if (event.key === "Escape" && refactorRef.current) {
 				event.preventDefault();
-				if (event.shiftKey) findReferences();
-				else void doJump("definition");
-				return;
-			}
-			if (event.altKey && event.key === "ArrowLeft") {
-				event.preventDefault();
-				goBack();
-				return;
-			}
-			if (event.altKey && event.key === "ArrowRight") {
-				event.preventDefault();
-				goForward();
+				setRefactor(null);
 				return;
 			}
 			if (event.key === "Escape") {
@@ -1639,13 +2336,17 @@ export function CodeBody(props) {
 				else if (hover) setHover(null);
 				return;
 			}
-			if ((event.key === "i" || event.key === "I") && mod && event.altKey) {
-				event.preventDefault();
-				void doJump("implementation");
-				return;
-			}
+			// Everything else is resolved from EDITOR_CHORDS, the same table the palette
+			// prints its hints from: a key can no longer be advertised without being
+			// handled, or handled without being shown.
+			const id = resolveKey(chordsFor("view"), event);
+			if (id === null) return;
+			const run = viewKeysRef.current[id];
+			if (run === undefined) return;
+			event.preventDefault();
+			run();
 		},
-		[doJump, openPeek, findReferences, say, t, goBack, goForward, hover, overlay],
+		[doJump, openPeek, findReferences, say, t, goBack, goForward, hover, overlay, startRename, openQuickFixes],
 	);
 
 	/** Cancel any pending hover request and hide the tooltip. */
@@ -1794,7 +2495,7 @@ export function CodeBody(props) {
 	// state. Word-wrap mode swaps the virtual-scroll builders for the flow
 	// builder and skips them entirely.
 	const visible = useMemo(
-		() => (wrapOn ? null : computeVisible({ doc, scroll, viewport, diagByLine, flash, current: currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview: setDelPreview })),
+		() => (wrapOn ? null : computeVisible({ doc, scroll, viewport, diagByLine, flash, current: currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null })),
 		[wrapOn, doc, scroll, viewport, diagByLine, flash, currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit],
 	);
 
@@ -1804,7 +2505,7 @@ export function CodeBody(props) {
 	);
 
 	const wrapDoc = useMemo(
-		() => (wrapOn ? computeWrapRows({ doc, flash, current: currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview: setDelPreview }) : null),
+		() => (wrapOn ? computeWrapRows({ doc, flash, current: currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null }) : null),
 		[wrapOn, doc, flash, currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t],
 	);
 
@@ -1825,62 +2526,52 @@ export function CodeBody(props) {
 		return best;
 	}, [symbols, cursor]);
 
-	// The built-in entry opens the plugin's own terminal tab: DSH runs the shell,
-	// the plugin paints the screen. A refused open (no session, or the kind went
-	// away with its plugin) falls back to the system terminal.
-	const openBuiltin = useCallback(() => {
-		if (builtinAvailable() && openBuiltinTerminal()) { say(""); return true; }
-		return false;
-	}, [say, openBuiltinTerminal, builtinTerminal]);
 
-	// The External Terminal entry launches the operating system's terminal in the
-	// Session directory, so a full-screen TUI runs in a native window instead of
-	// inside the Web UI's cell grid. Every failure mode has its own sentence:
-	// no Session on screen, a runtime without a shared desktop, a double-click
-	// inside the debounce window, or the Host naming the launchers it tried.
-	const openTerminal = useCallback(async () => {
-		const res = await terminalEntry.open(cwd);
-		// Success is its own feedback: the OS window appears in front. Clearing
-		// the banner matters because an earlier failure never expires on its own.
-		if (res.ok) { say(""); return; }
-		if (res.reason === "busy") return;
-		const key = res.reason === "noSession" ? "terminal.fail.noSession" : res.reason === "unavailable" ? "terminal.fail.unavailable" : "terminal.fail.failed";
-		say(res.error ? `${t(key)}: ${res.error}` : t(key), "error");
-	}, [say, t, terminalEntry, cwd]);
 
+	// `keywords` are search aliases, never shown: the labels are localized, and
+	// typing `git` or `term` in a Chinese interface must still find the command.
+	// Opening Explorer / Source Control is deliberately not here — those are the
+	// two tabs one keystroke above, and they pushed the commands that have no
+	// other entry point off the visible part of the list.
 	const commands = useMemo(() => [
-		{ id: "files", icon: "▱", label: t("command.files"), run: () => { setMode("files"); dismissPanels(); setRailVisible(true); setMobileView("files"); } },
-		{ id: "changes", icon: "⑂", label: t("command.changes"), run: () => { setMode("changes"); dismissPanels(); setRailVisible(true); setMobileView("files"); refreshGit(); } },
-		{ id: "search", icon: "⌕", label: t("command.search"), hint: "⇧⌘F", run: () => openSearch() },
-		{ id: "compare", icon: "≷", label: t("command.compare"), run: () => void openCompare() },
-		{ id: "tasks", icon: "▶", label: t("command.tasks"), run: () => void openTasks() },
-		{ id: "quick-open", icon: "↗", label: t("command.quickOpen"), hint: "⌘P", run: () => openPalette() },
-		{ id: "outline", icon: "☷", label: t("command.outline"), hint: "⌘⇧O", run: () => { if (LSP_RE.test(docRef.current?.path ?? "")) setSymPalette({}); else say(t("command.outlineUnavailable"), "error"); } },
-		{ id: "definition", icon: "⇢", label: t("command.definition"), hint: "F12", run: () => void doJump("definition") },
-		{ id: "references", icon: "⌖", label: t("command.references"), hint: "⇧F12", run: () => findReferences() },
-		{ id: "wsym", icon: "#", label: t("command.wsym"), hint: "⌘⇧#", run: () => { if (!cwd) return; dismissPanels(); setWsym({ query: "", results: [], busy: false, error: "", seq: 0 }); } },
-		{ id: "replace", icon: "⇄", label: t("command.replace"), hint: "⌘⌥F", run: () => { if (modeRef.current === "code" && docRef.current && !editing && !docRef.current.image) { setFindOpen(true); setReplaceOpen(true); } else say(t("command.replaceUnavailable"), "error"); } },
-		{ id: "problems", icon: "⚠", label: t("command.problems"), hint: "⇧⌘M", run: toggleProblems },
-		{ id: "reopen-tab", icon: "↺", label: t("command.reopenTab"), hint: "⌘⇧T", run: reopenClosedTab },
-		{ id: "close-all-tabs", icon: "✕", label: t("command.closeAllTabs"), run: () => closeTabs(tabs, { respectPins: true }) },
-		{ id: "wrap", icon: "↩", label: t("command.wrap"), hint: "⌥Z", run: () => toggleWrap() },
-		{ id: "toggle-rail", icon: "◧", label: t("command.toggleRail"), hint: "⌘B", run: () => setRailVisible((value) => !value) },
-		{ id: "refresh", icon: "⟳", label: t("command.refresh"), run: () => { refreshGit(); setTreeKey((key) => key + 1); if (docRef.current) void loadFile(docRef.current.path, cursorRef.current?.line ?? 1, cursorRef.current?.col ?? 1); } },
-		{ id: "live", icon: liveOn ? "◉" : "○", label: `${t("command.live")} — ${t(liveOn ? "watch.state.on" : "watch.state.off")}`, run: () => {
+		{ id: "search", icon: "⌕", label: t("command.search"), chord: "workspace-search", hint: "", keywords: "search find grep text workspace 全文", run: () => openSearch() },
+		{ id: "compare", icon: "≷", label: t("command.compare"), keywords: "compare diff refs refs/heads branch release mr 对比 比较", run: () => void openCompare() },
+		{ id: "tasks", icon: "▶", label: t("command.tasks"), keywords: "task tasks run script npm make build 运行 任务 脚本", run: () => void openTasks() },
+		{ id: "quick-open", icon: "↗", label: t("command.quickOpen"), chord: "quick-open", hint: "", keywords: "open file goto find file buffer 打开 文件", run: () => openPalette() },
+		{ id: "outline", icon: "☷", label: t("command.outline"), chord: "outline", hint: "", keywords: "outline symbols structure method function class file 大纲 结构", run: () => { if (LSP_RE.test(docRef.current?.path ?? "")) setSymPalette({}); else say(t("command.outlineUnavailable"), "error"); } },
+		{ id: "definition", icon: "⇢", label: t("command.definition"), chord: "go-definition", hint: "", keywords: "jump definition go to declaration lsp 跳转", run: () => void doJump("definition") },
+		{ id: "references", icon: "⌖", label: t("command.references"), chord: "peek-references", hint: "", keywords: "references usages find usages lsp 被谁用", run: () => findReferences() },
+		{ id: "wsym", icon: "#", label: t("command.wsym"), chord: "workspace-symbol", hint: "", keywords: "workspace symbol symbols search lsp type 工作区 符号", run: () => { if (!cwd) return; dismissPanels(); setWsym({ query: "", results: [], busy: false, error: "", seq: 0 }); } },
+		{ id: "replace", icon: "⇄", label: t("command.replace"), chord: "replace-in-file", hint: "", keywords: "replace substitute regex refactor rename 替换", run: () => { if (modeRef.current === "code" && docRef.current && !editing && !docRef.current.image) { setFindOpen(true); setReplaceOpen(true); } else say(t("command.replaceUnavailable"), "error"); } },
+		{ id: "runtest", icon: "▶", label: t("task.runTest"), chord: "", hint: "", keywords: "run test go test cargo test 运行测试 测试", run: () => void runTestHere() },
+		{ id: "problems", icon: "⚠", label: t("command.problems"), chord: "problems", hint: "", keywords: "problems diagnostics errors warnings linter build 诊断 报错", run: toggleProblems },
+		{ id: "completion", icon: "◈", label: t("comp.command"), chord: "trigger-completion", hint: "", keywords: "complete completion intellisense suggest 补全 自动", run: () => { if (!editing) { setEditing(true); setEditText(doc?.raw ?? ""); } requestAnimationFrame(() => void openCompletions(2)); } },
+		{ id: "rename", icon: "✎", label: t("rename.command"), chord: "rename-symbol", hint: "", keywords: "rename symbol refactor 重命名 改名", run: startRename },
+		{ id: "quickfix", icon: "⚡", label: t("fix.command"), chord: "quick-fix", hint: "", keywords: "quick fix code action lightbulb source organize imports 修复 快速操作", run: () => void openQuickFixes() },
+		{ id: "reopen-tab", icon: "↺", label: t("command.reopenTab"), chord: "reopen-tab", hint: "", keywords: "reopen closed tab undo close editor 恢复 关闭", run: reopenClosedTab },
+		{ id: "close-all-tabs", icon: "✕", label: t("command.closeAllTabs"), keywords: "close all tabs clear editors 全部关闭", run: () => closeTabs(tabs, { respectPins: true }) },
+		{ id: "wrap", icon: "↩", label: t("command.wrap"), chord: "toggle-wrap", hint: "", keywords: "word wrap line soft 折行", run: () => toggleWrap() },
+				{ id: "split", icon: "⧉", label: t("split.command"), chord: "", hint: "", keywords: "split pane side by side compare second editor 分屏 并排 新分栏", run: openInSplit },
+		{ id: "float", icon: "⧈", label: t("split.floatCommand"), chord: "", hint: "", keywords: "float window pop out detach 浮窗 独立窗口", run: floatThisTab },
+		{ id: "semantic", icon: "◐", label: t("sem.command"), chord: "", hint: "", keywords: "semantic tokens colour syntax highlight 语义 着色", run: () => toggleSemantic() },
+		{ id: "hints", icon: "ℹ", label: t("hints.title"), chord: "toggle-hints", hint: "", keywords: "inlay hints type hints parameter 类型 提示 内联", run: () => toggleHints() },
+		{ id: "toggle-rail", icon: "◧", label: t("command.toggleRail"), chord: "toggle-rail", hint: "", keywords: "sidebar rail toggle show hide file tree 隐藏 显示", run: () => setRailVisible((value) => !value) },
+		{ id: "refresh", icon: "⟳", label: t("command.refresh"), keywords: "refresh reload rescan status git tree 重载", run: () => { refreshGit(); setTreeKey((key) => key + 1); if (docRef.current) void loadFile(docRef.current.path, cursorRef.current?.line ?? 1, cursorRef.current?.col ?? 1); } },
+		{ id: "live", icon: liveOn ? "◉" : "○", label: `${t("command.live")} — ${t(liveOn ? "watch.state.on" : "watch.state.off")}`, keywords: "live refresh watch auto reload agent writes 监听 自动同步", run: () => {
 			const next = !liveOn;
 			setLiveOn(next);
 			try { writeRaw(keys.liveRefresh(), next ? "on" : "off"); } catch { /* storage may be denied */ }
 			say(t(next ? "watch.on" : "watch.off"));
 		} },
-		{ id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, hint: "⌥⇧F", run: () => {
+		{ id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, chord: "format-document", hint: "", keywords: "format on save prettier gofmt eslint tidy 格式化", run: () => {
 			const next = !formatOnSave;
 			setFormatOnSave(next);
 			try { writeRaw(keys.formatOnSave(), next ? "on" : "off"); } catch { /* storage may be denied */ }
 			say(t(next ? "editor.formatOn" : "editor.formatOff"));
-		} },
-		...(builtinAvailable() ? [{ id: "terminal", icon: "‣", label: t("command.terminal"), run: () => { if (!openBuiltin()) void openTerminal(); } }] : []),
-		...(terminalEntry.available() ? [{ id: "terminal-external", icon: "↗", label: t("command.externalTerminal"), run: () => void openTerminal() }] : []),
-	], [t, refreshGit, openSearch, openPalette, toggleWrap, say, loadFile, dismissPanels, openTerminal, openBuiltin, terminalEntry, builtinTerminal, openBuiltinTerminal, editing, toggleProblems, reopenClosedTab, closeTabs, tabs, liveOn, cwd, formatOnSave, openCompare, openTasks, findReferences, doJump]);
+		// one source for the hint: the chord table formats it, so a palette row can
+		// no longer advertise a key that a handler somewhere else does differently
+		} }].map((row) => (row.chord ? { ...row, hint: chordLabel(row.chord) } : row)),
+		[t, refreshGit, openSearch, openPalette, toggleWrap, toggleHints, toggleSemantic, runTestHere, openInSplit, floatThisTab, say, loadFile, dismissPanels, editing, toggleProblems, reopenClosedTab, closeTabs, tabs, liveOn, cwd, formatOnSave, openCompare, openTasks, findReferences, doJump]);
 
 	const startRailDrag = useCallback((event) => {
 		event.preventDefault();
@@ -1967,7 +2658,6 @@ export function CodeBody(props) {
 				h("button", { type: "button", className: `ce-seg-btn${mode === "changes" ? " ce-seg-on" : ""}`, onClick: () => { setMode("changes"); dismissPanels(); setRailVisible(true); setMobileView("files"); refreshGit(); } }, `${t("toolbar.changes")}${git?.repo ? ` · ${git.working.length}` : ""}`),
 			),
 			h("span", { className: "ce-toolbar-rule", "aria-hidden": true }),
-			 h("button", { type: "button", className: `ce-command-trigger${commandOpen ? " ce-tool-on" : ""}`, title: `${t("command.title")} (⌘⇧P / Ctrl+Shift+P)`, "aria-expanded": commandOpen, onClick: toggleCommand }, h("span", { className: "ce-command-mark", "aria-hidden": true }, ">_"), h("span", null, t("command.title")), h("kbd", null, "⌘⇧P")),
 			(doc || diff) ? h("button", { type: "button", className: "ce-mobile-open-editor ce-link", onClick: () => { dismissPanels(); setMobileView("editor"); } }, t("layout.backEditor")) : null,
 
 			git?.repo
@@ -1989,19 +2679,6 @@ export function CodeBody(props) {
 			h("span", { className: "ce-spacer" }),
 			!railVisible ? h("button", { type: "button", className: "ce-tool", title: `${t("quickopen.placeholder")} (⌘P / Ctrl+P)`, onClick: () => palette ? closePalette() : openPalette() }, h(IconSearch)) : null,
 			!railVisible ? h("button", { type: "button", className: "ce-tool ce-workspace-search", title: `${t(mode === "changes" ? "search.changesHint" : "search.workspaceHint")} (⇧⌘F / Ctrl+Shift+F)`, "aria-label": t(mode === "changes" ? "search.changesHint" : "search.workspaceHint"), onClick: openSearch }, h(IconTextSearch), h("span", null, t(mode === "changes" ? "search.changesAction" : "changes.searchWorkspace"))) : null,
-			// The terminal sits with the tool icons: the command centre trigger
-			// already reads as ">_", which would double the glyph. The built-in
-			// tab is preferred; the system terminal is the fallback and its own
-			// command entry.
-			builtinAvailable() || terminalEntry.available()
-				? h("button", {
-					type: "button",
-					className: "ce-tool",
-					title: builtinAvailable() ? t("toolbar.terminalHint") : t("toolbar.externalTerminalHint"),
-					"aria-label": builtinAvailable() ? t("toolbar.terminal") : t("toolbar.externalTerminal"),
-					onClick: () => { if (!openBuiltin()) void openTerminal(); },
-				}, h(IconTerminal))
-				: null,
 			h("button", { type: "button", className: "ce-tool", title: `${statusTitle}`, onClick: () => { refreshGit(); setTreeKey((k) => k + 1); if (docRef.current) void loadFile(docRef.current.path, cursorRef.current?.line ?? 1, cursorRef.current?.col ?? 1); } }, h(IconRefresh)),
 			h("span", { className: `ce-dot ce-dot-${status.state}`, title: statusTitle }),
 		),
@@ -2214,6 +2891,10 @@ export function CodeBody(props) {
 							editing && editText !== (doc?.raw ?? "") ? h("span", { className: "ce-chip ce-chip-warn" }, t("editor.dirty")) : null,
 							doc && !diff && !doc.image ? h("button", { type: "button", className: `ce-tool ce-tiny${findOpen ? " ce-tool-on" : ""}`, title: `${t("editor.find")} (⌘F / Ctrl+F)`, onClick: () => setFindOpen((v) => !v) }, "⌕") : null,
 							doc && !diff && !doc.image ? h("button", { type: "button", className: `ce-tool ce-tiny${wrapOn ? " ce-tool-on" : ""}`, title: `${t("editor.wrap")} (⌥Z / Alt+Z)`, onClick: toggleWrap }, "↩") : null,
+							doc && !diff && !doc.image && LSP_RE.test(doc.path) ? h("button", { type: "button", className: `ce-tool ce-tiny${hintsOn ? " ce-tool-on" : ""}`, title: `${t("hints.title")} (⌥⌘H)`, onClick: toggleHints }, "ℹ") : null,
+							doc && !diff && !doc.image && LSP_RE.test(doc.path) ? h("button", { type: "button", className: `ce-tool ce-tiny${semOn ? " ce-tool-on" : ""}`, title: `${t("sem.title")}`, onClick: toggleSemantic }, "◐") : null,
+							right && doc && !diff ? h("button", { type: "button", className: "ce-tool ce-tiny", title: t("split.title"), onClick: openInSplit }, "⧉") : null,
+							right && doc ? h("button", { type: "button", className: "ce-tool ce-tiny", title: t("split.floatTitle"), onClick: floatThisTab }, "⧈") : null,
 							doc && !diff && !doc.image ? h("button", { type: "button", className: `ce-tool ce-tiny${blameOn ? " ce-tool-on" : ""}`, title: t("blame.toggle"), disabled: wrapOn, onClick: () => { setBlameOn((v) => !v); setBlame(null); } }, "B") : null,
 							doc && !diff && !doc.image && LSP_RE.test(doc.path) ? h("button", { type: "button", className: "ce-tool ce-tiny", title: `${t("jump.refsTitle")} (⇧F12)`, "aria-label": t("jump.refsTitle"), onClick: () => findReferences() }, "⌖") : null,
 							doc && !diff && !doc.image ? h("button", { type: "button", className: `ce-tool ce-tiny${fileHist ? " ce-tool-on" : ""}`, title: t("history.title"), onClick: openFileHistory }, "🕘") : null,
@@ -2283,12 +2964,97 @@ export function CodeBody(props) {
 										className: `ce-edit-ta${wrapOn ? " ce-edit-ta-wrap" : ""}`,
 										value: editText,
 										spellcheck: false,
-										onChange: (e) => setEditText(e.target.value),
-										onScroll: (e) => { if (editGutter) { const g = e.currentTarget.parentElement?.querySelector(".ce-edit-gutter"); if (g) g.scrollTop = e.currentTarget.scrollTop; } },
+										onChange: (e) => {
+											// `currentTarget` is the textarea under React; a hand-built event in a
+											// test may only carry `target`, and the buffer is worth keeping then.
+											const ta = e.currentTarget ?? e.target;
+											const next = ta.value;
+											const added = next.length > editText.length ? next[(ta.selectionStart ?? 1) - 1] ?? "" : "";
+											setEditText(next);
+											compStops.current = []; // any edit invalidates the snippet stops
+											// A still-open list is re-filtered locally; only a
+											// keystroke that could start a new request costs a round trip.
+											if (compRef.current && !refreshCompletion(next, ta.selectionStart ?? 0)) closeCompletions();
+											if (shouldQuery(added, Boolean(compRef.current))) {
+												if (compTimer.current) clearTimeout(compTimer.current);
+												compTimer.current = setTimeout(() => {
+													compTimer.current = null;
+													void openCompletions(1);
+												}, 220);
+											}
+										},
+										onBlur: (e) => {
+											// A click inside the popup moves focus; only a real
+											// leave (outside the edit surface) closes it.
+											if (!e.currentTarget.parentElement?.contains(e.relatedTarget ?? null)) closeCompletions();
+										},
+										onScroll: (e) => {
+											const wrap = e.currentTarget.parentElement;
+											if (editGutter && wrap) {
+												const g = wrap.querySelector(".ce-edit-gutter");
+												if (g) g.scrollTop = e.currentTarget.scrollTop;
+											}
+											// The popup lives in the wrap's coordinates, so it moves with the text.
+											if (compRef.current?.items?.length) {
+												const box = { width: wrap?.clientWidth ?? 480, height: wrap?.clientHeight ?? 320 };
+												setComp((c) => (c ? { ...c, at: popupPlacement(measureCaret(), c.items.length, box) } : c));
+											}
+										},
 										onKeyDown: (e) => {
+											// Popup keys first: they own Enter/Tab/Esc while it is open.
+											if (compRef.current?.items?.length) {
+												if (e.key === "ArrowDown") {
+													e.preventDefault();
+													setComp((c) => (c ? { ...c, index: moveSelection(c.index, 1, c.items.length) } : c));
+													return;
+												}
+												if (e.key === "ArrowUp") {
+													e.preventDefault();
+													setComp((c) => (c ? { ...c, index: moveSelection(c.index, -1, c.items.length) } : c));
+													return;
+												}
+												if (e.key === "Enter" || e.key === "Tab") {
+													e.preventDefault();
+													acceptCompletion();
+													return;
+												}
+												if (e.key === "Escape") {
+													e.preventDefault();
+													e.stopPropagation();
+													closeCompletions();
+													return;
+												}
+											}
+											if ((e.ctrlKey || e.metaKey) && e.code === "Space") {
+												e.preventDefault();
+												void openCompletions(2);
+												return;
+											}
+											// F2 rename, ⌥↵ quick fixes — both preview before they write.
+											if (e.key === "F2") {
+												e.preventDefault();
+												void startRename();
+												return;
+											}
+											if (e.key === "Enter" && e.altKey) {
+												e.preventDefault();
+												void openQuickFixes();
+												return;
+											}
+											if (e.key === "Tab" && !e.shiftKey && advanceStop()) {
+												e.preventDefault();
+												return;
+											}
+											// Semantic jumps work from the editor too: the caret in the textarea is the
+											// position, the unsaved buffer is the document (doJump takes both from here).
+											if (e.key === "F12") {
+												e.preventDefault();
+												void doJump(e.shiftKey ? "references" : "definition");
+												return;
+											}
 											if (e.key === "Tab") {
 												e.preventDefault();
-												const ta = e.currentTarget;
+											const ta = e.currentTarget ?? e.target;
 												const res = handleTabIndent(editText, ta.selectionStart, ta.selectionEnd, e.shiftKey);
 												setEditText(res.text);
 												requestAnimationFrame(() => { ta.selectionStart = res.start; ta.selectionEnd = res.end; });
@@ -2306,6 +3072,19 @@ export function CodeBody(props) {
 											}
 										},
 									}),
+									// The mirror exists only to measure the caret: same text,
+									// same computed styles, so wrapping cannot disagree.
+									h("div", { ref: mirrorRef, className: "ce-mirror", "aria-hidden": "true" }),
+									comp && comp.items.length > 0
+										? h(CompletionPopup, {
+											items: comp.items,
+											index: comp.index,
+											placement: comp.at,
+											t,
+											onHover: (at) => setComp((c) => (c ? { ...c, index: at } : c)),
+											onPick: (at) => acceptCompletion(at),
+										})
+										: null,
 									editFindOpen ? h("div", { className: "ce-edit-find" },
 										h("input", { className: "ce-input ce-edit-find-input", value: editFindQuery, placeholder: t("editor.find"), onChange: (e) => { setEditFindQuery(e.target.value); setEditFindIdx(0); }, onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); setEditFindIdx((i) => (i + 1) % Math.max(1, editFindMatches.length)); } if (e.key === "Escape") { e.preventDefault(); setEditFindOpen(false); } } }),
 										h("span", { className: "ce-edit-find-count" }, editFindMatches.length > 0 ? `${editFindIdx + 1}/${editFindMatches.length}` : t("editor.noMatch")),
@@ -2367,16 +3146,13 @@ export function CodeBody(props) {
 									style: { top: Math.max(4, hover.y * ROW - scroll + ROW + 4), left: 12 },
 								}, hover.text)
 								: null,
-							symPalette ? h(SymbolPalette, { t, symbols, onPick: (s) => { setSymPalette(null); revealPosition(s.line, s.col, s.name); }, onClose: () => setSymPalette(null) }) : null,
-							wsym ? h(WorkspaceSymbolPalette, {
+							symPalette ? h(SymbolPalette, { t, symbols, onPick: symbolPick, onClose: () => setSymPalette(null) }) : null,
+							wsym && !commandOpen ? h(WorkspaceSymbolPalette, {
 								t,
 								cwd,
 								state: wsym,
-								onQuery: (query) => setWsym((cur) => (cur === null ? cur : { ...cur, query, busy: query.trim() !== "", seq: cur.seq + 1 })),
-								onPick: (s) => {
-									setWsym(null);
-									if (typeof s.path === "string" && s.path !== "") void openFile(s.path, s.line, s.col, true, { line: s.line, col: s.col, word: s.name });
-								},
+								onQuery: wsymQuery,
+								onPick: wsymPick,
 								onClose: () => setWsym(null),
 							}) : null,
 							compareOpen ? h(CompareRefsPalette, {
@@ -2389,7 +3165,7 @@ export function CodeBody(props) {
 							tasks ? h(TaskPalette, {
 								t,
 								state: tasks,
-								onRun: (script) => void startTask(script),
+								onRun: (script, meta) => void startTask(script, { label: meta?.label ?? script, dir: meta?.dir === true ? packageDirOf(docRef.current?.path ?? "") : "" }),
 								onClose: () => setTasks(null),
 							}) : null,
 							task ? h(TaskOutputPanel, {
@@ -2412,8 +3188,25 @@ export function CodeBody(props) {
 						),
 					)
 						: h("div", { className: "ce-empty" }, h("span", { className: "ce-empty-icon", "aria-hidden": "true" }, h(IconCode, { size: 20 })), h("strong", null, t("editor.placeholder"))),
+				refactor ? h(RefactorBar, {
+					mode: refactor.mode,
+					step: refactor.step,
+					value: refactor.value,
+					files: refactor.files,
+					unsupported: refactor.unsupported,
+					actions: refactor.actions,
+					actionIndex: refactor.actionIndex,
+					busy: refactor.busy,
+					error: refactor.error,
+					t,
+					onChange: (value) => setRefactor((prev) => (prev ? { ...prev, value } : prev)),
+					onApply: () => (refactor.mode === "rename" && refactor.step === "input" ? previewRename() : applyRefactor()),
+					onCancel: cancelRefactor,
+					onPickAction: (index) => void pickFix(index),
+					onOpen: (path) => void openFile(path, 1, 1, true),
+				}) : null,
 				overlay ? h(LocationList, { t, overlay, cwd, onPick: (item) => { const word = cursorRef.current?.word; setOverlay(null); void openFile(item.path, item.line, item.col, true, word ? { line: item.line, col: item.col, word } : null); }, onClose: () => setOverlay(null) }) : null,
-				palette ? h(QuickOpen, { t, state: palette, onQuery: onPaletteQuery, onPick: onPalettePick, onClose: closePalette }) : null,
+				palette && !commandOpen ? h(QuickOpen, { t, state: palette, onQuery: onPaletteQuery, onPick: onPalettePick, onClose: closePalette }) : null,
 				gotoOpen && doc && !doc.image
 					? h(GotoLinePalette, { t, totalLines: wrapOn ? Math.min(doc.lines.length, WRAP_LINE_CAP) : doc.lines.length, initial: cursor?.line ?? 1, onGo: jumpToLine, onClose: () => setGotoOpen(false) })
 					: null,
@@ -2445,7 +3238,18 @@ export function CodeBody(props) {
 				}) : null,
 			),
 		),
-		commandOpen ? h(CommandPalette, { t, commands, onClose: () => setCommandOpen(false) }) : null,
+		commandOpen ? h(CommandPalette, {
+			t,
+			commands,
+			recents: commandRecents,
+			onUse: rememberCommand,
+			initial: ">",
+			files: { state: palette ?? { query: "", results: [], busy: false }, onQuery: onPaletteQuery, onPick: onPalettePick },
+			symbols: { items: symbols, onPick: symbolPick },
+			wsymbols: { cwd, state: wsym ?? { query: "", results: [], busy: false, error: "" }, onQuery: wsymQuery, onPick: wsymPick },
+			gotoLine: { totalLines: doc && !doc.image ? (wrapOn ? Math.min(doc.lines.length, WRAP_LINE_CAP) : doc.lines.length) : 0, onGo: jumpToLine },
+			onClose: () => { setCommandOpen(false); closePalette(); setWsym(null); },
+		}) : null,
 		branchPickOpen && git?.repo
 			? h(BranchPalette, {
 				cwd,

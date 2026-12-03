@@ -19,6 +19,7 @@
 | `package.json`、`cordis.patch.yml`、`locale/*.json`、`exports`/`files` | `node scripts/check-manifest.mjs` |
 | `lib/host/constants.js`、`src/client/constants.js`、`lib/host/errors.js`、`routes.js` | `node scripts/check-contract.mjs` |
 | `lib/host/fence.js` | `node test-host.mjs`（含 fence / 原子写 / 冲突用例） |
+| `lib/host/**` 的新路由要上真机 | `node scripts/serve-api.mjs --port 49999` + `node scripts/smoke-editing.mjs --base http://127.0.0.1:49999`（活 HTTP、真 gopls、真 `go test`；宿主未重启前用它验，别用旧进程下结论） |
 | 任何提交前 | `pnpm check && pnpm test` |
 | 发版前 / 改 `package.json` 的 `files`、`exports` | `pnpm smoke`（打包 → 临时 profile 安装 → 组合校验） |
 

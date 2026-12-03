@@ -66,5 +66,104 @@ for (const name of ["DbView", "DbTitle", "dbDefinition", "ResultGrid", "AddRowDi
 	check(`db.js still exports ${name}`, new RegExp(`\\b${name}\\b`).test(facade), null);
 }
 
+// 7. The editor's unsaved buffer is the document the language server sees.
+//    This is the one invariant every semantic feature stands on, and it is
+//    exactly the kind of thing a later refactor drops silently: a jump call
+//    site that stops sending its draft starts answering from the disk file.
+{
+	const code = read("src/client/code.js");
+	// Argument objects are located by brace matching, not a [^}]* regex: these
+	// bodies contain `?? {}` spreads, which a naive pattern truncates at — and a
+	// check that matched nothing looks exactly like a check that passed.
+	const callsOf = (source, name) => {
+		const needle = `api("${name}",`;
+		const found = [];
+		let at = source.indexOf(needle);
+		while (at !== -1) {
+			const open = source.indexOf("{", at + needle.length);
+			if (open < 0) break;
+			let depth = 0;
+			let i = open;
+			for (; i < source.length; i++) {
+				if (source[i] === "{") depth += 1;
+				else if (source[i] === "}") {
+					depth -= 1;
+					if (depth === 0) break;
+				}
+			}
+			found.push(source.slice(open, i + 1).replace(/\s+/g, " "));
+			at = source.indexOf(needle, i);
+		}
+		return found;
+	};
+	const jumpCalls = callsOf(code, "lsp.request").filter((call) => /\bline\b/.test(call));
+	check("the panel makes position-bearing lsp requests", jumpCalls.length >= 4, jumpCalls.length);
+	const kindOf = (call) => /kind: "([a-zA-Z]+)"/.exec(call)?.[1] ?? "";
+	// `kind,` (a variable) is a jump too: that is the doJump path the toolbar,
+	// palette and F12 all funnel through.
+	const isJump = (call) => ["definition", "references", "implementation", "typeDefinition"].includes(kindOf(call)) || /\bkind,/.test(call);
+	const jumps = jumpCalls.filter(isJump);
+	const missing = jumps.filter((call) => !call.includes("draft"));
+	check("every jump request carries the unsaved draft", jumps.length >= 3 && missing.length === 0, { jumps: jumps.length, missing });
+	// Hover is the deliberate exception: the two hover calls are the open-time
+	// server probe and the read-only view's hover card, neither of which exists
+	// with an unsaved buffer (the textarea replaces the view while editing).
+	check("hover calls stay disk-only and say why", jumpCalls.filter((call) => kindOf(call) === "hover").length === 2, jumpCalls.filter((call) => kindOf(call) === "hover"));
+	check("diagnostics are pulled against the buffer too", /api\("lsp\.diagnostics",\s*\{[^}]*draftParamsRef/.test(code), null);
+	// The textarea's own handler must keep the editor keys. A character-distance
+	// regex broke the moment the popup keys were added in front of them, so the
+	// region is taken by anchor instead: from the ref to the end of that element.
+	const taRegion = (() => {
+		const at = code.indexOf("ref: editTaRef,");
+		return at < 0 ? "" : code.slice(at, at + 4000);
+	})();
+	check("the edit textarea is wired up at all", taRegion.length > 0, null);
+	check("the edit textarea keeps semantic jumps working", taRegion.includes('e.key === "F12"'), null);
+	check("the edit textarea owns rename and quick fixes", taRegion.includes('e.key === "F2"') && taRegion.includes("startRename()") && taRegion.includes("openQuickFixes()"), null);
+	check("the edit textarea drives the completion popup", taRegion.includes("acceptCompletion()") && taRegion.includes("closeCompletions()") && taRegion.includes("openCompletions(2)"), null);
+	check("typing re-filters without a round trip", taRegion.includes("refreshCompletion(next"), null);
+	check("the popup and the caret mirror are rendered", code.includes("h(CompletionPopup,") && code.includes('className: "ce-mirror"'), null);
+	check("a refactor previews before writing", /applyRefactor[\s\S]{0,900}fs\.applyEdits/.test(code) && code.includes("splitTargets("), null);
+	check("caret positions come from the shared UTF-16 helpers", code.includes("offsetToPosition") && code.includes("lineStarts"), null);
+	// The Host half: a request without a draft must keep the old behaviour, so
+	// the parsing helper has to be the single place that reads it.
+	const routes = read("lib/host/routes.js");
+	check("routes read the draft through one helper", (routes.match(/draftOf\(body\)/g) ?? []).length >= 2, (routes.match(/draftOf\(body\)/g) ?? []).length);
+	check("no route re-implements draft parsing inline", !/body\.draft\b/.test(routes.replace(/if \(typeof body\.draft !== "string"\) return null;[\s\S]*?\n\}/, "")), null);
+	const editmode = read("src/client/editmode.js");
+	for (const name of ["lineStarts", "offsetToPosition", "positionToOffset"]) {
+		check(`editmode.js exports ${name}`, new RegExp(`export function ${name}\\(`).test(editmode), null);
+	}
+}
+
+// 8. Command hints come from the chord table, never from a typed string.
+//    The failure this prevents is silent: a label says ⇧⌘M while the handler
+//    moved, and the user presses the advertised keys and gets nothing.
+{
+	const code = read("src/client/code.js");
+	const paletteRows = [...code.matchAll(/\{\s*id: "([a-z-]+)",[^\n]*?\bhint: "([^"]*)"/g)];
+	const hardcoded = paletteRows.filter(([, , hint]) => hint !== "");
+	check("no palette row carries a hand-written hint", hardcoded.length === 0, hardcoded.map(([id, , hint]) => `${id}=${hint}`));
+	const declared = [...code.matchAll(/\bchord: "([a-z-]+)"/g)].map((match) => match[1]).filter((id) => id !== "");
+	const keymap = await import("./src/client/keymap.js");
+	const known = new Set(keymap.EDITOR_CHORDS.map((entry) => entry.id));
+	check("every chord a row claims exists in the table", declared.every((id) => known.has(id)), declared.filter((id) => !known.has(id)));
+	check("every table chord renders a hint the palette can print", keymap.EDITOR_CHORDS.every((entry) => keymap.chordLabel(entry.id) !== ""), keymap.EDITOR_CHORDS.filter((entry) => keymap.chordLabel(entry.id) === ""));
+	// The view surface must be backed by handlers, or pressing the key does nothing.
+	const viewIds = keymap.chordsFor("view").map((entry) => entry.id);
+	check("every view-surface chord has a handler in the panel", viewIds.every((id) => code.includes(`"${id}":`)), viewIds.filter((id) => !code.includes(`"${id}":`)));
+	// Root chords are still hand-written branches; each must leave its key/code trace
+	// in the handler, or the palette advertises a shortcut that does nothing.
+	const keyFor = (entry) => {
+		const parsed = keymap.parseCombo(entry.chord);
+		return parsed.key.length === 1 ? `Key${parsed.key}` : parsed.key;
+	};
+	const rootMissing = keymap.chordsFor("root").filter((entry) => {
+		const needle = keyFor(entry);
+		return !code.includes(`"${needle}"`) && !code.includes(`"${entry.chord}"`);
+	});
+	check("every root-surface chord has a matching handler branch", rootMissing.length === 0, rootMissing.map((entry) => `${entry.chord} → ${keyFor(entry)}`));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

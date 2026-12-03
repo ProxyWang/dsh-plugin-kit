@@ -10,7 +10,7 @@ export const definition = (t) => ({
 	keepMounted: true,
 	// The host snapshots `title(address)` when a tab is created, so a locale that
 	// has not loaded yet would store an empty title for the tab's whole life.
-	title: () => t("type.label") || "开发工作台",
+	title: () => t("type.label") || "代码",
 	guide: [],
 });
 
@@ -19,7 +19,7 @@ export const skillsDefinition = (t) => ({
 	kind: SKILLS_TAB_KIND,
 	priority: "extension",
 	keepMounted: true,
-	title: () => t("skillsTab.label") || "技能",
+	title: () => t("skillsTab.label") || "skill",
 	guide: [],
 });
 
@@ -32,7 +32,7 @@ export const apiDefinition = (t) => ({
 	kind: API_TAB_KIND,
 	priority: "extension",
 	keepMounted: true,
-	title: () => t("workbench.title") || "接口调试",
+	title: () => t("workbench.title") || "接口",
 	guide: [],
 });
 

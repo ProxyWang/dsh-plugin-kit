@@ -1,6 +1,381 @@
 # Changelog
 
-## Unreleased — visual system, branch conversations, self-provisioning language servers
+## Unreleased — visual system, branch conversations, self-provisioning language servers, readable API-client failures, shorter labels, no in-workspace terminal, buffer-aware language servers, Rust discovery, editing round trip (completion, rename, quick fixes, hints), run configurations for Go and Rust, semantic colouring, host-paned layout, one chord table, pluginKit v2, agent code tools
+
+- **Full audit pass: 18 findings, all confirmed ones fixed.** Three independent reviews
+  (Host, Client, cross-layer contracts) over the whole uncommitted tree. The ones that
+  mattered most were silent or user-visible: `useNavPersistence` read `setSemOn` without
+  destructuring it, so restoring **any** saved session threw `ReferenceError` and dropped
+  the whole navigation restore; semantic tokens and inlay hints deduped on a window key
+  that omitted the path, so switching between two equal-length files showed the first
+  file's colours on the second one; `loadFile` bumped its sequence *after* awaiting the
+  read, letting a slow earlier navigation overwrite a newer one; and rename / external
+  WorkspaceEdit applied the local buffer first, so a rejected remote batch left a
+  half-applied file that a retry replayed against stale ranges. All four now have tests.
+- **Fence and contract hardening.** `task.start` now realpaths its `dir` (a symlink
+  pointing outside could previously run `cargo fmt` beyond the workspace); `fs.applyEdits`
+  rejects duplicate paths by resolved filename and throws on unusable edits instead of
+  returning `ok:true` with an `error` field the caller ignored; jump targets from
+  `lsp.workspaceSymbol` are localized like the other routes; a cached lookup result is no
+  longer mutated in place; and the TLS override transport drops Authorization/Cookie on
+  a cross-origin redirect. `api_request` now turns bearer/basic auth and form/multipart
+  bodies into the wire shape the panel uses — previously a model-sent bearer token was
+  silently never sent.
+- **Smaller correctness fixes.** The three shortcuts the palette advertised but nothing
+  handled (⌥⌘H hints, ⌥⇧F format-on-save, and the ⌥⌘O workspace-symbol chord which the
+  table had as ⌘⇧#) now have handlers; the structural guard covers root-surface chords,
+  not just view ones. Oversized-draft notes now propagate through codeActions/rename/
+  hints/signatures; completion honours InsertReplaceEdit's replace half on explicit
+  commits and maps offsets from only the edits that actually applied; preview tabs release
+  their slot on bulk close and the one-shot preview flag no longer leaks into background
+  reloads. Docs corrected: pluginKit is v2, atomic-write claims distinguish pre-check
+  from write-stage races, and stale `fs.writeBatch` references are gone.
+- **Verification:** `node test-host.mjs` (**638**, +3: bearer/form tool conversion,
+  dropped-draft notes), `node test-client.mjs` (**1386**, +1: explicit replace commit),
+  `node test-structure.mjs` (**65**, +1: root-chord handler guard); browser 35, search 30,
+  nested 3, parent 9, remote 18, manifest 28, contract 11. Live HTTP smoke 29/29. The
+  reviewers also ran the full suites against the pre-fix tree and found the same bugs
+  with all tests green — every fix above has a regression test except the TLS redirect
+  strip and the docs corrections.
+
+- **The shell now borrows the host instead of faking one, and one key table rules them all.**
+  `⧉` opens the file on screen **in a second pane** (`ctx.sidebarRight.split()` then
+  `openTab(kind, {paneId, params})`), and `⧈` floats the panel into its own window — the pane
+  budget, room rules and floating chrome stay the host's, because a second hand-rolled layout
+  is a second thing to keep in sync. The second instance learns what to show from
+  `tab.navigation.params` + `revision` (the same mechanism the host's own terminal and schedule
+  pages use), so navigation no longer races across panes through the action bus. Verified
+  against the declared `ISidebarRight` surface, and **one earlier claim was wrong**: I had
+  written that `toggleFullscreen()` is exposed to plugins — it exists only on the
+  implementation class (`service.ts:618`), not in the interface, so the panel does not call it
+  and "IDE full screen" is limited to `toggleExpanded()` plus reading
+  `tabInfo.sidebar.fullscreen`.
+- **Command hints can no longer lie.** `src/client/keymap.js` holds 23 chords with the
+  surface that owns each one; the palette prints `chordLabel(id)` and the view dispatches
+  through `resolveKey(chordsFor("view"), event)`. `test-structure.mjs` fails the build on a
+  hand-written hint, a chord id that is not in the table, or a view chord with no handler —
+  the drift class where a label advertises `⇧⌘M` and nothing handles it.
+- **pluginKit v2 (minor, additive)**: `openPreview` (one replaceable tab, as in VS Code),
+  `applyWorkspaceEdit` (routes an edit list through the panel so an unsaved buffer is edited
+  in place rather than overwritten from disk coordinates) and `capabilities()`.
+- **The IDE feeds the model back**: two tools wrapping the same routes — `code_symbols`
+  (document outline, workspace-wide symbol search) and `code_edit_preview` (which files a
+  rename would touch, and the quick-fix / source-action menu at a position). Neither writes.
+  They deliberately do **not** re-register definition/references/hover, which DSH already
+  ships as the `lsp` tool.
+- **Verification:** `node test-host.mjs` (632, +15 — the tools run against the **real gopls**:
+  outline lists `main`, workspace search finds `Total` through the server index, a rename
+  preview names both files and leaves the disk untouched), `node test-client.mjs` (1368,
+  +29: chord parse/format/match including layout-independent `code` fallbacks, table
+  uniqueness per surface, preview-tab slot rules, pluginKit v2 boundary rejection of 7 malformed
+  edits, and a docking flow that drives the component against a stubbed host service
+  covering refused-split, absent-service and absolute-path-param cases),
+  `node test-structure.mjs` (64, +4 drift guards).
+
+- **A jump now lands on the symbol, not just its line.** Two breaks, one visible
+  symptom. The read view draws the 'where you are standing' highlight from
+  `current.text`, which nothing in the panel ever set (the cursor carries `word`), so the
+  extent was always zero-wide: after 'go to definition' the right line scrolled into view
+  and nothing marked the name. It now derives from `word` and only paints when that text
+  really sits at the recorded column, so a stale cursor cannot highlight the wrong span.
+  Second: servers answer with absolute paths, and the client keyed tabs, dirty buffers and
+  persisted state on workspace-relative ones  14 jumping into a file that was already open
+  opened a duplicate tab and hid that file from the rename preview's unsaved-buffer rule.
+  `lsp.request` now localizes targets and symbol rows (an out-of-workspace definition keeps
+  its absolute path and is marked `outside: true`, because the fence will not read it and a
+  tab that cannot be saved should not be opened). Verified against the real gopls: a
+  definition of `pkg.Sum` answers `pkg/sum.go:3:6 139` (the name, not the `func` keyword),
+  both reference rows are relative and column-precise, and `test-client.mjs` (1381, +6)
+  covers the marker with and without semantic repainting, a stale cursor, and no cursor.
+  `test-host.mjs` adds the relative-path assertions (635, +3).
+
+- **Semantic colouring: the server's types, not our regex guesses.** `textDocument/semanticTokens`
+  is now requested, decoded and painted. The decoder lives on its own
+  ([lib/host/semtok.js](lib/host/semtok.js)) because the wire format is a relative 5-tuple stream
+  indexed into a legend — one misread and the whole file is painted in the wrong places — and it is
+  pure, so the cases that matter are pinned without a server: line/column deltas, the same-line
+  versus new-line column rules, modifier bitmasks, an out-of-range legend index, a truncated
+  trailing tuple, a negative delta (which stops the stream instead of scattering colour), the
+  40 000-token cap, and clipping a span against the real line text including CJK columns. On the
+  client, [src/client/semkit.js](src/client/semkit.js) turns legend names into classes
+  (`macro`/`namespace`/`parameter`/`function`/…) and overlays them on the tokenizer's runs with a
+  monotonic merge; its hard invariant — **the output must always be an exact partition of the
+  line** — is tested against deliberately hostile input (spans past the end, inverted ranges,
+  overlaps, unknown types, gaps the tokenizer missed) because a broken partition shifts every
+  character after it. The regex pass never goes away: it paints on first open, and semantic
+  detail arrives when the server catches up. Toggle `◐`, persisted per session, and a cached
+  decode per buffer version — editing invalidates it, so colours cannot describe an older file.
+  The first cut of the overlay rebuilt each run as `{cls, s}` and dropped the
+  tokenizer's `startCol`/`word` — which is exactly what the click payload is made of, so with
+  colouring on by default, clicking a function asked the server about column 1 and both jump
+  and “find references” came back empty. Fixed by carrying the anchors through the merge
+  (pieces are emitted un-merged so each keeps its own column), with tests for the pair nobody
+  had covered before: semantic spans **and** the jump payload, at the cell level.
+  Measured, and recorded because two guesses were wrong: **gopls answers an empty token stream
+  unless `initializationOptions.semanticTokens = true` is sent** (before that it advertises no
+  `semanticTokensProvider` at all), and `build.directoryFilters` — the planned large-repository
+  lever — changed **nothing observable** in four spellings across restarts, since it scopes
+  loading and watching rather than request resolution; that config knob was therefore **removed
+  again** rather than shipped unverifiable, and the finding is written into
+  [docs/references-performance.md](docs/references-performance.md) §4.
+- **Verification:** `node test-host.mjs` (617, +17: the decoder vectors plus five checks against
+  the **real gopls** — legend names arrive, the declaration's own span is covered, a window
+  excludes lines it was not asked for, a second read of the same version is cached, and a
+  two-line buffer shift moves every token with it), `node test-client.mjs` (1272, +13: partition
+  and class invariants, plus the flow — opening an LSP file asks for tokens, the span repaints,
+  an unknown type changes nothing, toggling off removes both the class and the requests,
+  toggling on asks again), and `node scripts/smoke-editing.mjs` over live HTTP:
+  **29 passed, 0 failed**, including the three new semantic checks.
+- **A Go or Rust workspace now has things to run.** The task list used to be
+  `package.json` scripts only, which meant an empty palette in exactly the two
+  ecosystems this workspace targets. `task.scripts` now also returns configurations
+  derived from the project markers (`go.mod` / `go.work` → build, vet, `go test ./...`,
+  `go test -v`, `-cover`, `go run .`; `Cargo.toml` → check, build, test, clippy, and `fmt`
+  flagged as `writes: true` because it rewrites sources), and `task.start` accepts one of
+  those **ids** — the client never names a command, and the Host still refuses anything it
+  did not generate. Two details that matter outside a terminal: the tool is spawned by the
+  **absolute path** the Host resolved (a Desktop Host started from Finder has no `go` or
+  `cargo` in PATH, so a bare name would fail with ENOENT), and a missing toolchain answers
+  with the install command instead of a mystery error. From the editor, **Run the test at the
+  caret** (command centre) reads the enclosing `func TestX` / `#[test] fn` out of the buffer,
+  scopes Go by working directory and Rust with `cargo test -- name`, so one test does not
+  compile the repository. The output header now carries a real tally (`3 passed · 1 failed ·
+  exit 1`) parsed from the tool's own summary, and a run whose tally cannot be read says so
+  rather than reporting success.
+  New: [lib/host/taskdefs.js](lib/host/taskdefs.js), plus `enclosingTest` / `summarize` /
+  `taskGroups` / `packageDirOf` in [src/client/tasks.js](src/client/tasks.js) and
+  `allText` in [src/client/overlays.js](src/client/overlays.js) (panel + tally share one
+  join, so the header cannot disagree with what is on screen). Contract:
+  [docs/host-contracts.md](docs/host-contracts.md) §14.
+- **Two new checks, because a linked plugin lags the tree by one restart.**
+  `node scripts/serve-api.mjs --port N` mounts the current `index.js` on a real HTTP server
+  (same route table, same envelope, same status mapping), and
+  `node scripts/smoke-editing.mjs --base URL` drives the editing and run surface over the
+  wire: it creates a scratch Go module, waits for gopls, proves the unsaved-buffer
+  coordinates both ways, previews a rename, applies it, then runs a **real failing
+  `go test`** and asserts the failure line, the exit code and the three refusal cases
+  (flag-shaped filter, escaping directory, unknown id). 26/26 against the standalone
+  server, 16/16 against the live Host before P2 landed. AGENTS.md now lists this as the
+  gate for new routes.
+- **Verification:** `node test-host.mjs` (575, +41: the configuration layer including the
+  injection surface — every flag-shaped filter, `..`/absolute dirs, and a real `go test`
+  run to completion with `--- FAIL:` visible), `node test-client.mjs` (1245, +26: test
+  discovery from buffer lines for Go and Rust including `#[tokio::test]`, tallies from
+  verbatim tool output — a build failure must not read as a pass, palette grouping),
+  `node test-structure.mjs` (60), browser 35 / search 30 / nested 3 / parent 9 / remote 18
+  unchanged, `pnpm check` (28 + 11), plus the live smoke above.
+
+- **The editing round trip is open: complete → preview → apply.** Seven routes and four new
+  client modules. `lsp.completion` returns the list in one shape that covers everything the wire
+  can say — `itemDefaults.editRange` (single or per-document), `InsertReplaceEdit`,
+  `insertTextFormat: 2` snippets, and the `additionalTextEdits` that carry an auto-import.
+  `lsp.codeActions` answers with a menu plus a short-lived **token** the Host keeps, because
+  `codeAction/resolve` must send the server's own object back and a re-queried menu can reorder
+  itself; `lsp.edit` turns a rename or a chosen action into per-file `textEdits` and **never
+  writes**; `fs.applyEdits` is the only writer, and it reads and validates every file's mtime
+  before touching any of them, so a conflict leaves a rename fully unapplied rather than half
+  landed. `lsp.inlayHints` / `lsp.signatures` / `lsp.resolveItem` fill in the rest. On screen:
+  completion popup anchored to the caret through a mirror div (a textarea cannot report its caret),
+  ↑↓ / Enter / Tab / Esc / ⌃Space, snippet expansion with walkable tab stops, **F2 rename** and
+  **⌥↵ quick fixes** with a file list to confirm first, and an **ℹ** toggle for inline type hints.
+  The open file is deliberately excluded from the batch — its part of the edit is applied to the
+  buffer, so a rename can not stomp unsaved work and ⌘S still owns the write.
+  New pure modules, each with its own suite: [lib/host/lspedit.js](docs/../lib/host/lspedit.js)
+  (protocol translation), [src/client/snippet.js](src/client/snippet.js),
+  [src/client/edits.js](src/client/edits.js) (verified case-by-case against the Host's applier —
+  two implementations that disagree corrupt files quietly),
+  [src/client/complete.js](src/client/complete.js) (geometry),
+  [src/client/refactor.js](src/client/refactor.js) (preview split). Contract:
+  [docs/host-contracts.md](docs/host-contracts.md) §13.
+- **Two real bugs the flow tests caught, not the unit tests.** (1) Writing a file did not refresh
+  the language server's view of it: an *open* document's content belongs to the client, so
+  `didChangeWatchedFiles` alone left gopls answering from the pre-rename overlay and the symbol the
+  rename had just written had no definition. Every write path now re-syncs open documents
+  (`notifyPathsChanged` → `didChange`, `didClose` on delete/rename) — which also fixes the older
+  symptom of a save leaving stale diagnostics behind. (2) The snippet parser looped forever on a
+  nested placeholder (`${1:${2:x}}`) because one branch of the brace scanner did not advance, and it
+  ate the character after a variable name (`$TM_SELECTED_TEXTy` → `x`): the scanner now always
+  advances, is bounded, and only consumes a *known* snippet variable.
+- **Verification:** `node test-host.mjs` (534, +88 over P0), `node test-client.mjs` (1219, +87),
+  `node test-structure.mjs` (60), browser/search/nested/parent/remote unchanged and green,
+  `pnpm check` (28 + 11). The editing routes are proven twice over: against
+  `test-support/fake-rust-analyzer.mjs` (which now also plays completion/codeAction/rename/hints and
+  the delayed-reply race), against the **real gopls** (a cross-file `Sum → Total` rename applied
+  through `fs.applyEdits`, both files on disk verified, definition resolving right after), and
+  behaviourally — the CodeBody component is driven through typing, ⌃Space, Enter, F2, ⌥↵ and the
+  hint toggle, asserting which requests went out (with the draft), that accepting a completion
+  never writes to disk, and that a confirmed rename batches only the files the editor is not
+  holding.
+
+- **The language server finally sees the editor's buffer, not just the file.** Until now
+  `ensureDocument()` only ever synced disk content, so every semantic answer (definition,
+  references, hover, formatting) was computed against the *saved* file while the user was looking
+  at an unsaved one — inserting two lines above a call site moved the answer by two lines, or lost
+  it. `lsp.request` and `lsp.diagnostics` now accept an optional whole-buffer `draft` (+
+  `draftVersion` as a debug label): the Host fingerprints the text, sends one range-less
+  `textDocument/didChange` (a legal full replacement for INCREMENTAL servers such as gopls and
+  rust-analyzer), and stamps the result cache with the buffer identity instead of mtime, so a draft
+  answer can never poison the saved-file answer or vice versa. A draft past `DRAFT_CAP` (2 MiB) is
+  refused with an explicit `note` — a wrong position is never served silently. Without a `draft`
+  the old behaviour is bit-for-bit intact. The client side got the matching pieces: `lineStarts` /
+  `offsetToPosition` / `positionToOffset` (1-based, **UTF-16 units**, the same counting a textarea's
+  `selectionStart` uses — bytes would break on CJK, code points on emoji), the caret in `✎` edit
+  mode as the jump position, F12 / ⇧F12 wired inside the textarea, and the draft attached to
+  jumps, the references peek and the diagnostics poll. Verified against the real gopls: a definition
+  resolved at line 8 of a buffer that says line 6 on disk, and the same file still answers at line 6
+  once the buffer is gone.
+  Design: new [docs/ide-design.md](docs/ide-design.md) (P0 of the IDE plan, with the VS Code 1.148
+  references each choice was taken from); contract: new
+  [docs/host-contracts.md](docs/host-contracts.md#12-lsp-草稿契约draft--draftversion) §12.
+- **Server→client requests are answered instead of stubbed away.** `lsp.js` used to reply `null`
+  to everything a server asked us (`workspace/configuration` got `[]`), which reads as "registration
+  failed" to rust-analyzer and silently costs features. Now `client/registerCapability` /
+  `client/unregisterCapability` are recorded, `workspace/configuration` resolves dotted sections
+  against the descriptor's namespaced settings (`null` = use server defaults),
+  `workspace/workspaceFolders` and `window/workDoneProgress/create` answer properly, and
+  `workspace/applyEdit` is *refused* on purpose — a language server does not get to write the disk
+  behind the panel's mtime guard. Every server→client call is counted and visible through
+  `lsp.stats`, which is how we will notice the next server wanting something we do not answer.
+- **New route: `lsp.capabilities`.** Reports each language's live server with `features` flattened
+  from `initialize` capabilities plus dynamic registrations (`completion`, `rename`, `codeAction`,
+  `inlayHints`, `formatting`, `semanticTokens`, …), so the UI can hide a control the server would
+  only reject, and the raw `registrations` / `calls` maps for debugging. A Rust row carries the
+  toolchain readout, which turns "completion is empty" into the exact command to run.
+- **Rust: detected, guided, never installed by us.** A fourth `LANGUAGE_SERVERS` entry
+  (`.rs`, `Cargo.toml`/`Cargo.lock` markers) with a discovery chain that checks the plugin cache,
+  the `CARGO_HOME/bin` rustup shim, every installed toolchain (default toolchain first, read from
+  `~/.rustup/settings.toml` rather than shelling out to `rustup show`), then the usual per-user and
+  Homebrew locations. `rustToolchain()` separates "no rust-analyzer" from "no cargo at all", because
+  the second one means there is no project model to have — and unlike gopls, a plugin cannot fix it
+  with a download, so `lsp.warmup` answers `state: "missing"` with the ordered install commands
+  instead of a generic error. `.rs` joined the client's language gate and the "no server covers this
+  file" strings in both locales.
+- **Verification:** `node test-host.mjs` (446, +34: real-gopls buffer resolution and cache
+  isolation, the fake `rust-analyzer` fixture in `test-support/` proving didChange sync, section
+  configuration, dynamic registration and the oversized-draft refusal, plus the Rust discovery
+  layer on a synthetic rustup layout), `node test-client.mjs` (1132, +9 UTF-16 position cases
+  including CJK and an astral emoji), `node test-structure.mjs` (54, +11 guards that a jump call
+  site cannot quietly stop sending its draft), `node test-browser.mjs` (30), `node test-search.mjs`
+  (3), `node test-nested.mjs` (9), `node test-remote.mjs` (18), `node scripts/build-client.mjs`,
+  `node scripts/check-manifest.mjs` (28) and `node scripts/check-contract.mjs` (11, and
+  `lsp.workspaceDiagnostics` left the untested-route warning list).
+
+- **Left navigation rows shortened: 接口 and skill.** `接口调试 / Request Workbench` → **接口 / API**
+  and `技能管理 / Skills manager` → **skill / Skills**. Each row's label and the pane tab it opens come
+  from the same key now (`workbench.title`, `skillsTab.label` / `apiGuide.title`, `skillsGuide.title`),
+  so the rail and the opened tab can no longer disagree; the skills page keeps its own `技能管理` `<h2>`
+  because there it describes what the view does. `新建终端` is **not** this plugin's string — it comes
+  from `dsh-client-ui-sidebar-terminal` (`new: '新建终端'`) — but the row is rendered by our navigation,
+  so `collectLeftTools` now aliases host rows by kind (`HOST_ROW_ALIASES.terminal` → `leftTools.terminal`
+  = 终端 / Terminal): the row names the place, the action wording stays inside the terminal page. The
+  browser row keeps the host's own title. Verification: `node test-client.mjs` (1123 passed, including
+  the new alias assertion), `node scripts/build-client.mjs`, `node test-structure.mjs` (43).
+- **The workspace stopped shipping a terminal.** Two entries existed: the plugin's own rendered tab
+  (a VT emulator, damage-painted renderer, key/mouse/selection/copy-mode layers over DSH's
+  `webTerminals` stream) and an External Terminal action that had the Host probe and launch
+  iTerm/Terminal/warp. Both are gone, along with every way to reach them — the toolbar `>_`-adjacent
+  terminal icon, the two Command Center entries, and the fallback chain between them. DSH's own
+  terminal (left-rail row, `⌃ + 反引号`) is now the only one, which is what the toolbar button was
+  reaching anyway: on this composition the built-in tab never came up, so the button silently opened
+  a native window, and the feature's visible surface was a duplicate of the host's.
+  Removed: `src/client/termtab.js`, `src/client/terminal.js`, `src/client/vt/*` (4134 lines),
+  `lib/host/external-terminal.js`, the `terminal.open` route, the `terminalApp` config field,
+  `bench:terminal`, `docs/terminal-design.md`, the terminal CSS block, and 31 locale keys per
+  language. **Breaking**: a `cordis.patch.yml` that sets `terminalApp` now has an unknown key (zod
+  ignores it, nothing fails), anything calling `terminal.open` gets `unknown route`, and the terminal
+  tab kinds disappear from saved layouts. Escape/focus handling for the *host* terminal in
+  `src/client/dismiss.js` and the left-nav terminal row stay deliberately — they belong to DSH.
+  Verification: `node scripts/build-client.mjs` (no dangling imports), `node test-structure.mjs` (43),
+  `node test-client.mjs` (1122 — the 923-line emulator/tab suite and the 29-line external-entry suite
+  went with the feature), `node test-browser.mjs` (35), `node test-host.mjs` (412),
+  `node scripts/check-manifest.mjs && node scripts/check-contract.mjs`.
+
+- **The main pane is now called 代码 / Code.** "开发工作台 / Dev Workspace" was five characters
+  beside siblings that are two (技能, 数据库, RPC), and "工作台" is what DSH calls the whole right
+  column. "文件" was the other candidate and is unusable: DSH ships its own right-sidebar tab with
+  exactly that label (`dsh-client-ui-sidebar-files`), so two "文件" panes would sit side by side, one
+  of them read-only. The rename covers every user-visible place — the left navigation row
+  (`launcher.code`), the pane title (`type.label`), the empty-state guide (`guide.title` and its
+  sentence) — plus the `register.js` fallback and both READMEs. Note that the Host snapshots a tab's
+  title when the tab is created, so a pane already open (or saved in a layout) keeps showing the old
+  name until it is reopened. Verification: `node scripts/build-client.mjs`, `node test-structure.mjs`,
+  `node test-client.mjs`, `node test-browser.mjs`.
+
+- **The API client says why a request failed, and can reach internal certificates.** `api.send` ran on
+  Node's `fetch`, which reports every transport failure as `TypeError: fetch failed` and buries the real
+  reason in `error.cause`: a UAT endpoint served with the corporate CA answered "请求失败: fetch failed",
+  with no hint that the TLS handshake never left the machine. The Host now lifts the cause chain into an
+  actionable message plus `errorKind` (`tls | dns | unreachable | timeout | reset | network`) and
+  `errorCause`; the panel badges the failure by kind, prints the sentence under it, and offers a
+  one-click "跳过证书校验后重试" for a TLS failure. Because undici is not exposed to plugins and
+  `NODE_EXTRA_CA_CERTS` / `--use-system-ca` only apply at process bootstrap, `api.send` accepts
+  `insecureTls: true` (skip verification) and `caPem` (trust one more root, still verifying) and runs
+  those requests through a node:http(s) transport normalized to the same response shape — redirects,
+  content encodings and multipart included. The override belongs to the request: the Settings tab, the
+  draft/history/favorites snapshots, and `.bru` as `settings { ignoreSSL: true }` all carry it, and the
+  exports follow — `复制为 curl` emits `--insecure`, the Python snippet emits `verify=False`, and
+  `导入 curl` reads `-k` back. The agent tool `api_request` shares the pipe: it declares `insecureTls`,
+  forwards it, and returns `errorKind` / `errorCause` so a model can retry instead of reading
+  `fetch failed`. Verification: `node test-host.mjs` (self-signed server: reason surfaced
+  instead of `fetch failed`, skip and extra-CA paths, an unrelated `caPem` still failing, multipart /
+  redirect / gzip over the override transport, timeout and DNS kinds), `node test-client.mjs` (curl `-k`
+  and `.bru` round-trips, snippet flags, the settings checkbox and the retry send).
+
+- **The Command Center went from a list to a finder.** It had become the thing you ignore: a
+  substring filter over Chinese labels (`git`, `diff` and `终端` all returned nothing), a fixed order
+  that opened with the two commands duplicating the tabs above them, and a labelled toolbar button
+  turning a keyboard surface into a widget. Now: matching is the shared subsequence scorer
+  ([src/client/fuzzy.js](src/client/fuzzy.js), extracted from the branch picker and the same one the
+  host's Quick Open uses) over the label, per-command `keywords` aliases and the shortcut, with every
+  typed word required to land somewhere; recently used commands (global `dsh.plugin-kit.command-recents`,
+  capped at 6) lead an empty filter; 打开资源管理器 / 打开源码管理 are gone, because those are the two tabs;
+  and the toolbar trigger is gone entirely: the
+  box opens only from ⌘⇧P / Ctrl+Shift+P, which is what a keyboard surface is; the rail keeps its own
+  Quick Open and search buttons, so touch still reaches the two things it needs without the list. The box is also the one place that reaches every picker — plain typing is Quick
+  Open, `>` commands, `@` the open file's symbols, `#` workspace symbols, `:` a line number — rendering
+  the same `FileRow` / `SymbolRow` / `WorkspaceSymbolRow` as the dedicated boxes, which stay bound to
+  ⌘P / ⌘⇧O / ⌘⇧# / ⌘G as the fast path and hide themselves while the unified box owns their state.
+  Verification: `node test-client.mjs` (1306 passed: mode/tail parsing, alias matching in both
+  languages, recents ordering, choose → close/record/run order, each mode's rows and pick payload, the
+  wiring of all four feeds), `node scripts/build-client.mjs`, `node test-structure.mjs` (43),
+  `node test-browser.mjs` (35), `node test-host.mjs` (412).
+
+- **Worktree checkouts are collected in one `.worktrees` pool.** A branch conversation now lands in
+  `<parent>/.worktrees/<repo>-<branch>` (`~/orca/vas` + `feat/login` → `~/orca/.worktrees/vas-feat-login`)
+  instead of dropping a `<repo>-<branch>` directory beside every repository in the project folder. The
+  pool is created by the Host and refused when `.worktrees` exists as a symlink, and its dotted name
+  keeps it out of Finder and out of the multi-repo picker. Checkouts from the two earlier layouts (the
+  beside-the-repo siblings and the in-repo `.agents/worktrees` pool) stay recognized as managed
+  (`legacy: true`), so their branches remain checkable-out and "Manage worktrees" and archive reclaim
+  still sweep them. Verification: `node test-host.mjs` (pool placement, previous-layout regressions,
+  symlinked-pool refusal), `node scripts/build-client.mjs`, `node test-client.mjs`.
+
+- **Deleting a project takes its branch checkout with it.** Removing a project in DSH drops only the
+  registration — the folder, the files, and the session histories stay, and it publishes no
+  workspace-deleted event for a plugin to hook — so `.worktrees/<repo>-<branch>` gained one directory
+  per finished conversation. The kit now watches the registry's durable writes as `domain/changed` (the
+  delete frame carries no value, so each record's directory is tracked from `workspaceRegistry.list()`)
+  and, when a record that pointed at a managed checkout disappears, finishes the job: the branch still
+  survives, the checkout goes. Still never by force — a tree holding uncommitted or untracked content is
+  kept and logged — and still never a foreign directory (the main checkout, an ordinary workspace, a
+  checkout this feature did not create). Sessions the deleted record listed no longer hold the checkout,
+  since removing that project is the user disowning exactly those conversations (their histories stay in
+  DSH and their working directory falls back to the main checkout); any *other* live Session standing
+  inside it does hold it. The empty `.worktrees` pool directory now goes with its last checkout, from
+  "Manage worktrees" too. Verification: `node test-host.mjs` (reclaim of a real checkout on project
+  removal, a foreign directory and a foreign Session refusing it, a dirty checkout surviving, the pool
+  directory going with the last entry).
+
+- **A record naming a pre-pool path still gets its checkout back.** The layout change moved existing
+  checkouts into `.worktrees`, but Workspace records and Session headers keep the path they were created
+  with: `/Users/proxy/orca/vas-release_vip_uat` no longer exists, and
+  `vas/.agents/worktrees/feat-x` is an empty husk that resolves to the main checkout rather than to a
+  worktree. Reclaim follows that one deterministic mapping into the pool — and only there: a path Git no
+  longer registers is not a checkout at all, another live Workspace owning the pool entry stops the
+  follow, and the rules above still hold (never force, branch survives, empty pool removed). Both
+  triggers benefit, so archiving a session whose header still names the old sibling path reclaims the
+  moved checkout too. Verification: `node test-host.mjs` (sibling and `.agents` mapping, a
+  `git worktree move` drift reclaimed, an owned pool entry refused, a husk reported as not a checkout).
 
 - **Follow-up fixes on the install path.** A branch checked out from a remote-only ref now tracks it
   (`--set-upstream-to` after `worktree add`), so pull/push work in the new conversation instead of

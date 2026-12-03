@@ -79,6 +79,7 @@ export const API_CSS = `
 .cea-settings{padding:12px 2px}
 .cea-settings .cea-tmo{font-size:12px;gap:12px}
 .cea-settings .cea-tmo-in{box-sizing:border-box;width:100px;height:28px}
+.cea-settings .cea-tls{gap:8px;cursor:pointer;color:var(--ce-fg-2)}
 .cea-auth{display:flex;flex-direction:column;gap:10px;padding:4px 2px}
 .cea-auth-row{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ce-fg-2)}
 .cea-auth-row>span{flex:0 0 88px;color:var(--ce-fg-3)}
@@ -130,6 +131,7 @@ export const API_CSS = `
 .cea-info{color:var(--ce-accent);font-weight:600;background:var(--ce-accent-soft);border-radius:999px;padding:1px 8px;font-size:11px;font-family:var(--ce-mono)}
 .cea-warn{color:var(--ce-warn);font-weight:600;background:var(--ce-warn-soft);border-radius:999px;padding:1px 8px;font-size:11px;font-family:var(--ce-mono)}
 .cea-err{color:var(--ce-bad);font-weight:600;background:var(--ce-bad-soft);border-radius:999px;padding:1px 8px;font-size:11px;font-family:var(--ce-mono)}
+.cea-errdetail{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:6px 2px 2px;font-size:11.5px;line-height:1.5;color:var(--ce-fg-2);overflow-wrap:anywhere}
 .cea-meta{font-family:var(--ce-mono);font-size:11px;color:var(--ce-fg-3);font-variant-numeric:tabular-nums}
 .cea-hts{flex:none;font-size:10px;color:var(--ce-fg-3);font-family:var(--ce-mono)}
 .cea-resp{flex:1;min-height:100px;margin:0;padding:12px 14px;font-family:var(--ce-mono);font-size:12px;line-height:1.6;white-space:pre;overflow:auto;color:var(--ce-fg);background:var(--ce-bg);border-top:0}

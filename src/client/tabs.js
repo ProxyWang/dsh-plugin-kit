@@ -7,6 +7,49 @@
  * they can be tested without a component.
  */
 
+/**
+ * Place a file opened in *preview* mode (VS Code's italic, replaceable tab).
+ *
+ * A preview tab is a slot, not a permanent editor: opening another preview
+ * replaces it in place, so clicking through ten search hits leaves one tab
+ * instead of ten. The slot dies the moment the user pins it or edits it, and an
+ * ordinary open never reuses it.
+ *
+ * @param tabs - current order.
+ * @param pinned - pinned paths (never replaced).
+ * @param previewPath - the path currently holding the preview slot, or "".
+ * @param path - the file being opened.
+ * @returns `{ tabs, previewPath }`.
+ */
+export function placePreview(tabs, pinned, previewPath, path) {
+	const list = Array.isArray(tabs) ? tabs : [];
+	if (list.includes(path)) return { tabs: list, previewPath: previewPath === path ? path : "" };
+	const pinnedSet = new Set(Array.isArray(pinned) ? pinned : []);
+	if (previewPath !== "" && previewPath !== path && list.includes(previewPath) && !pinnedSet.has(previewPath)) {
+		return { tabs: list.map((entry) => (entry === previewPath ? path : entry)), previewPath: path };
+	}
+	return { tabs: [...list, path], previewPath: path };
+}
+
+
+/**
+ * Forget the preview slot when that tab goes away, so the next preview open does
+ * not try to replace a path that is no longer on the strip (which would silently
+ * append instead and leak the slot).
+ */
+export function releasePreview(previewPath, removed) {
+	const gone = new Set(Array.isArray(removed) ? removed : []);
+	return gone.has(previewPath) ? "" : previewPath;
+}
+
+/**
+ * Whether opening a path for real (edit, pin, jump target) should end its preview
+ * life. Anything the user touches deliberately converts a preview into a tab.
+ */
+export function commitPreview(previewPath, path) {
+	return previewPath === path ? "" : previewPath;
+}
+
 /** Tabs minus every entry except `keep` (empty result when `keep` is absent). */
 export function closeOtherTabs(tabs, keep) {
 	const list = Array.isArray(tabs) ? tabs : [];

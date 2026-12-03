@@ -4,7 +4,7 @@
  * comes back" — so they share one tab instead of two entries in the navigation.
  * The switch lives in a slim bar above both panes:
  *
- *   [ Request Workbench ]  [ HTTP | gRPC ]                       <protocol hint>
+ *   [ API ]  [ HTTP | gRPC ]                       <protocol hint>
  *
  * Both panes stay mounted after their first visit, so switching protocols never
  * discards a draft, a response or a scrolled log; the inactive pane is hidden

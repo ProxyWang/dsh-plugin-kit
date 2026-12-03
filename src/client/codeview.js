@@ -7,6 +7,7 @@
  */
 
 import { h } from "./react.js";
+import { applySemantic, isJumpableClass, toSpans } from "./semkit.js";
 import { ROW } from "./constants.js";
 import { langFor, tokenizeLine } from "./highlight.js";
 import { relTime } from "./pathtools.js";
@@ -19,23 +20,67 @@ import { relTime } from "./pathtools.js";
  * overlapping token runs so the range gets a solid current-match highlight,
  * the way VS Code distinguishes the current match from the other matches.
  */
-export function buildTokenCells(text, lang, state, lineNo, flash, current) {
-	const runs = tokenizeLine(text, lang, state);
+/**
+ * Interleave inlay hints with the tokenizer's runs.
+ *
+ * A hint carries the column it belongs to. Servers put those at token boundaries
+ * (after a name, before a parameter), so the rule here is: emit the hint before the
+ * first run that starts at or after it, otherwise at the end of the line. Hints are
+ * annotations — they never replace or reflow a character of code, which is also why
+ * they are excluded from selection and hit-testing in CSS.
+ */
+export function placeHints(runs, hints) {
+	const list = Array.isArray(hints) ? hints.filter((hint) => hint && Number.isFinite(hint.col) && hint.label) : [];
+	if (list.length === 0) return runs.map((run) => ({ kind: "code", run }));
+	const sorted = [...list].sort((a, b) => a.col - b.col);
+	const out = [];
+	let pending = 0;
+	for (const run of runs) {
+		while (pending < sorted.length && sorted[pending].col < (run.startCol ?? 1) + (run.s?.length ?? 0) && sorted[pending].col <= run.startCol) {
+			out.push({ kind: "hint", hint: sorted[pending] });
+			pending += 1;
+		}
+		out.push({ kind: "code", run });
+	}
+	while (pending < sorted.length) {
+		out.push({ kind: "hint", hint: sorted[pending] });
+		pending += 1;
+	}
+	return out;
+}
+
+/** One line's cells, with optional inlay hints interleaved. */
+export function buildTokenCells(text, lang, state, lineNo, flash, current, hints, semantic) {
+	// The regex pass always runs first: it is free and immediate. Semantic tokens, when
+	// the server has caught up, retitle the spans they cover.
+	const runs = applySemantic(text, tokenizeLine(text, lang, state), toSpans(semantic));
 	const jumpable = lang === "go" || lang === "js" || lang === "py";
-	const curStart = current && current.line === lineNo ? (current.col ?? 1) - 1 : null;
-	const curEnd = curStart !== null ? curStart + String(current.text ?? "").length : null;
+	// The symbol the reader is standing on. Nothing in the panel ever set
+	// `current.text`, so this extent was always zero-wide and a jump looked like it
+	// landed on the line but not on the name; `word` is what the cursor actually
+	// carries, and it is only trusted when that text really sits at that column (a
+	// stale cursor after an edit must not highlight the wrong span).
+	const curWord = String(current?.text ?? current?.word ?? "");
+	const curRaw = current && current.line === lineNo ? (current.col ?? 1) - 1 : null;
+	const curStart = curRaw !== null && curWord !== "" && String(text ?? "").startsWith(curWord, curRaw) ? curRaw : null;
+	const curEnd = curStart === null ? null : curStart + curWord.length;
 	const cells = [];
-	runs.forEach((run, r) => {
+	placeHints(runs, hints).forEach((slot, index) => {
+		if (slot.kind === "hint") {
+			cells.push(h("span", { key: `h${index}:${slot.hint.col}`, className: `ce-hint${slot.hint.kind === "parameter" ? " ce-hint-param" : ""}`, "aria-hidden": "true", title: slot.hint.tooltip || "" }, slot.hint.label));
+			return;
+		}
+		const run = slot.run;
 		// word-level highlight when the flash names a token at this column
 		const marked = flash && flash.col != null && run.startCol === flash.col && flash.word && run.s === flash.word;
 		const segments = curStart !== null ? splitRunAt(run, curStart, curEnd) : [{ s: run.s, in: false, offset: 0 }];
 		for (const seg of segments) {
 			const cls = `ce-t ${run.cls}${jumpable ? " ce-jump" : ""}${marked ? " ce-mark" : ""}${seg.in ? " ce-mark-cur" : ""}`;
-			const hookable = run.cls === "ce-id" || run.cls === "ce-type" || run.cls === "ce-kw";
+			const hookable = isJumpableClass(run.cls);
 			cells.push(h(
 				"span",
 				{
-					key: `${r}:${seg.offset}`,
+					key: `${index}:${seg.offset}`,
 					className: cls,
 					...(hookable && jumpable ? { "data-ce-l": lineNo, "data-ce-c": (run.startCol ?? 1) + seg.offset, "data-ce-w": run.word ?? "" } : {}),
 				},
@@ -61,7 +106,7 @@ function splitRunAt(run, start, end) {
 }
 
 /** Rows (syntax-highlighted lines + collapsed-deletion bars) and blame rows for the current viewport. */
-export function computeVisible({ doc, scroll, viewport, diagByLine, flash, current, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview }) {
+export function computeVisible({ doc, scroll, viewport, diagByLine, flash, current, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview, hints, semantic }) {
 	if (!doc) return null;
 	const extraAt = (line) => {
 		let n = 0;
@@ -87,7 +132,7 @@ export function computeVisible({ doc, scroll, viewport, diagByLine, flash, curre
 	for (let i = start; i < doc.lines.length && yOf(i) <= scroll + viewport + 8 * ROW; i++) {
 		const lineFlash = flash && flash.line === i + 1 ? flash : null;
 		const lineChanged = diffMarks !== null && diffMarks.has(i + 1);
-		const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], i + 1, lineFlash, current);
+		const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], i + 1, lineFlash, current, hints?.[i + 1], semantic?.[i + 1]);
 		const lineDiags = diagByLine.get(i + 1);
 		const underlines = (lineDiags ?? []).map((item, d) => {
 			const endCol = item.endLine === item.line ? Math.min(item.endCol, item.startCol + 200) : item.startCol + 200;
@@ -181,7 +226,7 @@ export const WRAP_LINE_CAP = 5000;
  * Collapsed-deletion bars interleave at their anchors. `capped` reports
  * whether the document exceeds WRAP_LINE_CAP and only its head is rendered.
  */
-export function computeWrapRows({ doc, flash, current, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview }) {
+export function computeWrapRows({ doc, flash, current, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview, hints, semantic }) {
 	if (!doc) return null;
 	const lang = langFor(doc.path);
 	const total = doc.lines.length;
@@ -203,7 +248,7 @@ export function computeWrapRows({ doc, flash, current, diffMarks, delAnchors, de
 		const lineNo = i + 1;
 		const lineFlash = flash && flash.line === lineNo ? flash : null;
 		const lineChanged = diffMarks !== null && diffMarks.has(lineNo);
-		const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], lineNo, lineFlash, current);
+		const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], lineNo, lineFlash, current, hints?.[lineNo], semantic?.[lineNo]);
 		rows.push(h("div", {
 			key: i,
 			"data-wl": lineNo,

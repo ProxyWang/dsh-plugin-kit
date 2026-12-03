@@ -20,10 +20,7 @@ export const SHELL_CSS = `
 .ce-seg-btn:hover{background:var(--ce-fill);color:var(--ce-fg-2)}
 .ce-seg-on,.ce-seg-on:hover{background:var(--ce-fill-strong);color:var(--ce-fg);font-weight:600;box-shadow:none}
 
-.ce-command-trigger{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:230px;height:27px;padding:0 6px 0 9px;border:0;border-radius:7px;background:var(--ce-fill);color:var(--ce-fg-3);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
-.ce-command-trigger:hover,.ce-command-trigger.ce-tool-on{background:var(--ce-fill-strong);color:var(--ce-fg);border:0}
-.ce-command-trigger>span:not(.ce-command-mark){overflow:hidden;text-overflow:ellipsis}
-.ce-command-trigger kbd,.ce-command-hint{flex:none;margin-left:auto;font-family:var(--ce-mono);font-size:10px;line-height:1;color:var(--ce-fg-3);background:transparent;border:0;border-radius:4px;padding:3px 0 3px 4px}
+.ce-command-hint{flex:none;margin-left:auto;font-family:var(--ce-mono);font-size:10px;line-height:1;color:var(--ce-fg-3);background:transparent;border:0;border-radius:4px;padding:3px 0 3px 4px}
 .ce-command-mark{flex:none;font-family:var(--ce-mono);font-size:11px;font-weight:700;color:var(--ce-accent)}
 .ce-command-palette{top:48px;max-width:640px}
 .ce-command-palette .ce-palette-head{gap:8px}
@@ -403,8 +400,6 @@ export const SHELL_CSS = `
 	.ce-code-root[data-mobile-view="editor"] .ce-mobile-back{display:block;flex:none;text-align:left;padding:9px 12px;border:0;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);color:var(--ce-fg-2);font:inherit;font-size:12px;cursor:pointer}
 	.ce-code-root[data-mobile-view="files"] .ce-mobile-open-editor{display:block;flex:none;font-size:11px}
 	.ce-code-root .ce-branch{max-width:120px}
-	.ce-code-root .ce-command-trigger{padding:0 7px}
-	.ce-code-root .ce-command-trigger>span:not(.ce-command-mark),.ce-code-root .ce-command-trigger>kbd{display:none}
 	.ce-code-root .ce-workspace-search{width:26px;padding:0}
 	.ce-code-root .ce-workspace-search>span{display:none}
 	.ce-code-root .ce-seg-btn{padding:0 8px}

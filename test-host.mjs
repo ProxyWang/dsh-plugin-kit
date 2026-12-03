@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, appendFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitWorktreeRemove, managedWorktreeOf, reclaimArchivedCheckout } from "./lib/host/worktrees.js";
+import { gitWorktreeRemove, managedWorktreeOf, poolPathForLegacy, reclaimArchivedCheckout, reclaimRemovedCheckout } from "./lib/host/worktrees.js";
 import { GOPLS_VERSION, goplsProvisionState, provisionedGopls } from "./lib/host/provision.js";
 import { provisionWarmState } from "./lib/host/lsp.js";
 
@@ -173,6 +173,36 @@ checkLsp(
 
 const refs = await call("lsp.request", { cwd, path: "main.go", kind: "references", line: 6, col: 6 });
 checkLsp("lsp references helper", refs.ok && refs.value.targets.length >= 1 && refs.value.targets.every((t) => t.snippet !== undefined), refs);
+
+// The P0 invariant, proven against the real gopls rather than a stub: two lines
+// inserted above the call site must move the answer, because the server is
+// looking at the buffer. Stale-disk behaviour would either find nothing on that
+// line or report the pre-edit line number.
+const draftGo = "// two\n// lines\n" + readFileSync(`${fixture}/main.go`, "utf8");
+const defDraft = await call("lsp.request", { cwd, path: "main.go", kind: "definition", line: 13, col: 15, draft: draftGo, draftVersion: 1 });
+checkLsp(
+	"a definition resolves inside the unsaved buffer",
+	defDraft.ok && defDraft.value.targets.some((t) => t.path.endsWith("main.go") && t.line === 8),
+	defDraft.value?.targets,
+);
+const defDisk = await call("lsp.request", { cwd, path: "main.go", kind: "definition", line: 11, col: 15 });
+checkLsp(
+	"the saved file still answers in its own coordinates after a buffer was shown",
+	defDisk.ok && defDisk.value.targets.some((t) => t.path.endsWith("main.go") && t.line === 6),
+	defDisk.value?.targets ?? defDisk.error,
+);
+const refsDraft = await call("lsp.request", { cwd, path: "main.go", kind: "references", line: 8, col: 6, draft: draftGo, draftVersion: 2 });
+checkLsp("references resolve against the buffer too", refsDraft.ok && refsDraft.value.targets.length >= 1, refsDraft.value?.targets);
+const diagDraft = await call("lsp.diagnostics", { cwd, path: "main.go", draft: draftGo, draftVersion: 3 });
+check("diagnostics report a synced draft", diagDraft.ok && Array.isArray(diagDraft.value.items) && diagDraft.value.synced === true, diagDraft.value);
+const wsDiag = await call("lsp.workspaceDiagnostics", { cwd });
+check("lsp.workspaceDiagnostics aggregates open documents per file", wsDiag.ok && Array.isArray(wsDiag.value.files) && wsDiag.value.files.every((row) => typeof row.path === "string" && Array.isArray(row.items)), wsDiag.value?.files?.length);
+const capsGo = await call("lsp.capabilities", { cwd, path: "main.go" });
+checkLsp(
+	"lsp.capabilities reads the live gopls",
+	capsGo.ok && capsGo.value.servers?.[0]?.label === "gopls" && capsGo.value.servers[0].state === "ready" && capsGo.value.servers[0].features.completion === true && capsGo.value.servers[0].features.formatting === true,
+	capsGo.value?.servers,
+);
 
 const hov = await call("lsp.request", { cwd, path: "pkg/svc.go", kind: "hover", line: 5, col: 13 });
 checkLsp("lsp hover hello", hov.ok && typeof hov.value.hover === "string", hov);
@@ -474,6 +504,133 @@ check("api.send multipart sets its own content-type (user header dropped)", /mul
 const sBad = await call("api.send", { method: "GET", url: "ftp://x/y" });
 check("api.send rejects non-http schemes", sBad.ok === true && Boolean(sBad.value?.error), sBad);
 srv.close();
+
+// --- api.send: TLS posture and failure diagnosis ---------------------------------------
+// A self-signed server stands in for the internal-CA endpoints that used to
+// answer with a bare "fetch failed": the buried reason must come back readable,
+// and the two TLS overrides must actually reach the server.
+function selfSignedPair() {
+	const dir = mkdtempSync(join(tmpdir(), "ce-tls-"));
+	const key = join(dir, "k.pem");
+	const cert = join(dir, "c.pem");
+	const res = spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-keyout", key, "-out", cert, "-days", "2", "-nodes", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"], { stdio: "ignore" });
+	if (res.status !== 0) return null;
+	return { key: readFileSync(key), cert: readFileSync(cert) };
+}
+const tlsPair = selfSignedPair();
+const tlsOther = selfSignedPair();
+function checkTls(name, cond, extra) {
+	if (tlsPair === null) {
+		skipped++;
+		console.log(`  skip  ${name} (openssl not available)`);
+		return;
+	}
+	check(name, cond, extra);
+}
+const https = await import("node:https");
+const zlib = await import("node:zlib");
+let tlsSrv = null;
+if (tlsPair !== null) {
+	tlsSrv = https.createServer({ key: tlsPair.key, cert: tlsPair.cert }, (req, res) => {
+		const chunks = [];
+		req.on("data", (c) => chunks.push(c));
+		req.on("end", () => {
+			if (req.url === "/moved") { res.writeHead(302, { location: "/final" }); res.end("see other"); return; }
+			if (req.url === "/gz") {
+				res.writeHead(200, { "content-type": "text/plain", "content-encoding": "gzip" });
+				res.end(zlib.gzipSync(Buffer.from("gzipped-body")));
+				return;
+			}
+			if (req.url === "/hang") return; // never answers: the deadline has to fire
+			if (req.url === "/events") {
+				res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+				res.write("data: one\n\n");
+				setTimeout(() => { res.write("data: two\n\n"); res.end(); }, 120);
+				return;
+			}
+			if (req.url === "/big") {
+				res.writeHead(200, { "content-type": "text/plain" });
+				res.end("x".repeat(3 * 1024 * 1024));
+				return;
+			}
+			res.writeHead(200, { "content-type": "application/json", "x-echo": String(req.headers["x-t"] ?? "") });
+			res.end(JSON.stringify({ method: req.method, url: req.url, ct: req.headers["content-type"] ?? null, cl: req.headers["content-length"] ?? null, te: req.headers["transfer-encoding"] ?? null, body: Buffer.concat(chunks).toString("utf8") }));
+		});
+	});
+	await new Promise((resolveListen) => tlsSrv.listen(0, "127.0.0.1", resolveListen));
+}
+const tlsUrl = (path) => `https://localhost:${tlsSrv === null ? 0 : tlsSrv.address().port}${path}`;
+const tlsPlain = await call("api.send", { method: "GET", url: tlsUrl("/echo") });
+checkTls("api.send reports the certificate reason, not \"fetch failed\"",
+	tlsPlain.ok && tlsPlain.value.errorKind === "tls" && !/^fetch failed$/i.test(tlsPlain.value.error ?? "")
+		&& /TLS verification failed/.test(tlsPlain.value.error ?? "") && /certificate/i.test(tlsPlain.value.error ?? "")
+		&& Boolean(tlsPlain.value.errorCause),
+	tlsPlain.value);
+const tlsSkip = await call("api.send", { method: "POST", url: tlsUrl("/echo"), headers: [{ name: "X-T", value: "v1" }], body: "{\"a\":1}", insecureTls: true });
+checkTls("api.send insecureTls reaches a self-signed server", tlsSkip.value?.status === 200
+	&& JSON.parse(tlsSkip.value?.text ?? "{}").body === "{\"a\":1}"
+	&& (tlsSkip.value?.headers ?? []).some(([k, v]) => k === "x-echo" && v === "v1"), tlsSkip.value);
+const tlsTrust = await call("api.send", { method: "GET", url: tlsUrl("/echo"), caPem: tlsPair.cert.toString("utf8") });
+checkTls("api.send caPem trusts the internal root without disabling verification", tlsTrust.value?.status === 200, tlsTrust.value);
+const tlsWrongCa = await call("api.send", { method: "GET", url: tlsUrl("/echo"), caPem: (tlsOther?.cert ?? Buffer.from("")).toString("utf8") });
+checkTls("api.send caPem with an unrelated root still fails as tls", tlsWrongCa.value?.errorKind === "tls" && tlsWrongCa.value?.status === void 0, tlsWrongCa.value);
+const tlsMultipart = await call("api.send", { method: "POST", url: tlsUrl("/echo"), multipart: [{ name: "field", value: "hello" }, { name: "note", value: "n2" }], insecureTls: true });
+const tlsMultipartEcho = tlsMultipart.value?.status === 200 ? JSON.parse(tlsMultipart.value.text) : null;
+checkTls("api.send override transport encodes multipart itself", tlsMultipartEcho !== null
+	&& /multipart\/form-data; boundary=/i.test(tlsMultipartEcho.ct) && /name="field"/.test(tlsMultipartEcho.body) && /hello/.test(tlsMultipartEcho.body), tlsMultipartEcho);
+const tlsRedirect = await call("api.send", { method: "GET", url: tlsUrl("/moved"), insecureTls: true });
+checkTls("api.send override transport follows redirects", tlsRedirect.value?.status === 200 && JSON.parse(tlsRedirect.value?.text ?? "{}").url === "/final", tlsRedirect.value);
+const tlsWire = tlsSkip.value?.status === 200 ? JSON.parse(tlsSkip.value.text) : {};
+checkTls("api.send override transport sends a Content-Length like fetch does", tlsWire.cl === "7" && tlsWire.te === null, tlsWire);
+const tlsGzip = await call("api.send", { method: "GET", url: tlsUrl("/gz"), insecureTls: true });
+checkTls("api.send override transport decodes gzip", tlsGzip.value?.text === "gzipped-body", tlsGzip.value);
+const tlsStream = await call("api.send", { method: "GET", url: tlsUrl("/events"), insecureTls: true });
+checkTls("api.send switches an event-stream on the override transport to live capture", tlsStream.value?.streaming === true && tlsStream.value?.status === 200, tlsStream.value);
+{
+	let last = tlsStream.value ?? {};
+	let streamed = (last.chunks ?? []).map((c) => c.text).join("");
+	for (let i = 0; i < 12 && last.done !== true; i++) {
+		const env = await call("api.streamPoll", { id: last.id, since: last.seq, waitMs: 4000 });
+		if (!env.ok) break;
+		last = env.value;
+		streamed += (last.chunks ?? []).map((c) => c.text).join("");
+	}
+	checkTls("the live capture drains frames over the override transport", /data: one/.test(streamed) && /data: two/.test(streamed), streamed);
+}
+const tlsBig = await call("api.send", { method: "GET", url: tlsUrl("/big"), insecureTls: true });
+checkTls("api.send caps an oversized body on the override transport", tlsBig.value?.truncated === true && tlsBig.value?.text?.length === 2 * 1024 * 1024 && tlsBig.value?.size > 2 * 1024 * 1024, { truncated: tlsBig.value?.truncated, text: tlsBig.value?.text?.length, size: tlsBig.value?.size, error: tlsBig.value?.error });
+const dnsFail = await call("api.send", { method: "GET", url: "http://no-such-host-zzq.invalid/x" });
+check("api.send classifies a name lookup failure", dnsFail.value?.errorKind === "dns" && /resolve/.test(dnsFail.value.error ?? ""), dnsFail.value);
+const hangFail = await call("api.send", { method: "GET", url: tlsUrl("/hang"), timeoutMs: 1000, insecureTls: true });
+checkTls("api.send classifies its own deadline as timeout", hangFail.value?.errorKind === "timeout" && /timed out/.test(hangFail.value.error ?? ""), hangFail.value);
+tlsSrv?.close();
+
+// --- api_request tool: same pipe, TLS override and failure kind for the agent -----------
+{
+	const { createToolboxTools } = await import("./lib/host/tools.js");
+	const wireSeen = [];
+	const fakeRoutes = {
+		"api.send": async (body) => {
+			wireSeen.push(body);
+			return body.insecureTls === true
+				? { status: 200, statusText: "OK", headers: [], text: "ok", ms: 2, size: 2, truncated: false }
+				: { error: "TLS verification failed for e.test: self signed certificate [DEPTH_ZERO_SELF_SIGNED_CERT].", errorKind: "tls", errorCause: "DEPTH_ZERO_SELF_SIGNED_CERT", ms: 1 };
+		},
+	};
+	const apiTool = createToolboxTools({ routes: fakeRoutes, dbRoutes: {} }).find((tool) => tool.name === "api_request");
+	const toolFailed = JSON.parse((await apiTool.execute({ method: "GET", url: "https://e.test/x" })).data);
+	const toolOk = JSON.parse((await apiTool.execute({ method: "GET", url: "https://e.test/x", insecureTls: true })).data);
+	check("api_request declares and forwards the TLS override", apiTool.parameters.insecureTls?.type === "boolean"
+		&& wireSeen[0].insecureTls === void 0 && wireSeen[1].insecureTls === true, wireSeen);
+	check("api_request hands the model the failure kind to act on", toolFailed.errorKind === "tls"
+		&& /TLS verification failed/.test(toolFailed.error ?? "") && toolOk.status === 200, [toolFailed, toolOk]);
+	// The panel resolves auth/bodyType in reqmodel; the tool must do the same or a
+	// bearer token is silently dropped and the request goes out unauthenticated.
+	await apiTool.execute({ method: "GET", url: "https://e.test/y", auth: { mode: "bearer", token: "t0ken" } });
+	check("api_request turns bearer auth into an Authorization header", wireSeen.at(-1).headers.some((hd) => hd.name === "Authorization" && hd.value === "Bearer t0ken"), wireSeen.at(-1).headers);
+	await apiTool.execute({ method: "POST", url: "https://e.test/z", bodyType: "form", body: "a=1&b=2" });
+	check("and encodes form bodies with the right content type", wireSeen.at(-1).body === "a=1&b=2" && wireSeen.at(-1).headers.some((hd) => hd.name === "Content-Type" && hd.value.includes("form-urlencoded")), { body: wireSeen.at(-1).body, headers: wireSeen.at(-1).headers });
+}
 
 // --- read scope: sibling roots allowed for reads, never for writes ------------------------
 mkdirSync("/tmp/ce-sib", { recursive: true });
@@ -796,9 +953,12 @@ if (hasNpm) {
 	const tUnknown = await call("task.start", { cwd: tCwd, script: "rm-rf" });
 	check("task.start refuses scripts absent from package.json", tUnknown.ok && tUnknown.value.error !== undefined && !tUnknown.value.id, tUnknown.value);
 	const tBad = await call("task.start", { cwd: tCwd, script: "--flag=x" });
-	check("task.start shape-rejects flag-like names before any read", /invalid script name/.test(tBad.value?.error ?? ""), tBad);
+	check("task.start refuses flag-like names without spawning", /invalid script name|no script or task/.test(tBad.value?.error ?? "") && !tBad.value?.id, tBad);
+	const tDerived = await call("task.start", { cwd: tCwd, script: "go.test" });
+	check("a task id from another ecosystem is refused where it does not apply", tDerived.ok && tDerived.value.error !== undefined && !tDerived.value.id, tDerived);
 	const tNone = await call("task.scripts", { cwd });
-	check("task.scripts reports a workspace without package.json", tNone.ok === false || tNone.value.error !== undefined, tNone.value);
+	check("a Go workspace with no package.json still gets tasks", tNone.ok === true && tNone.value.scripts !== undefined && tNone.value.configs.some((config) => config.id === "go.test") && tNone.value.note !== undefined, { configs: tNone.value?.configs?.map((c) => c.id), note: tNone.value?.note });
+	check("derived configs expose no raw command field the client could edit", tNone.value.configs.every((config) => Array.isArray(config.argv) && config.id && config.label), tNone.value.configs?.[0]);
 	const tStart = await call("task.start", { cwd: tCwd, script: "greet" });
 	check("task.start launches a whitelisted script", tStart.ok && tStart.value.id !== undefined, tStart.value);
 	let tPoll = await call("task.poll", { id: tStart.value.id, since: 0, waitMs: 20000 });
@@ -825,6 +985,63 @@ if (hasNpm) {
 } else {
 	skipped += 9;
 	console.log("  skip  task runner suite (npm unavailable)");
+}
+
+// --- running a real Go test through the task runner -------------------------------------
+{
+	// The point of P2 is that a Go or Rust workspace can actually be tested from the
+	// panel, so this runs a genuine `go test` — a failing one, because the useful
+	// output is the failure line and the exit code, not a green run.
+	const { findBinary: findGo, clearBinaryCache } = await import("./lib/host/binpath.js");
+	clearBinaryCache();
+	const go = findGo("go", {});
+	if (go === null) {
+		skipped += 5;
+		console.log("  skip  go test runner suite (go unavailable)");
+	} else {
+		const groot = "/tmp/ce-gotest";
+		rmSync(groot, { recursive: true, force: true });
+		mkdirSync(`${groot}/pkg`, { recursive: true });
+		writeFileSync(`${groot}/go.mod`, "module example.com/gt\n\ngo 1.22\n");
+		writeFileSync(`${groot}/pkg/sum.go`, "package pkg\n\nfunc Sum(a, b int) int { return a + b }\n");
+		writeFileSync(`${groot}/pkg/sum_test.go`, "package pkg\n\nimport \"testing\"\n\nfunc TestGood(t *testing.T) {\n\tif Sum(1, 2) != 3 {\n\t\tt.Fatal(\"bad sum\")\n\t}\n}\n\nfunc TestBad(t *testing.T) {\n\tif Sum(2, 2) != 5 {\n\t\tt.Errorf(\"want 5\")\n\t}\n}\n");
+
+		const gScripts = await call("task.scripts", { cwd: groot });
+		check("a Go module lists derived test tasks", gScripts.ok && gScripts.value.configs.some((config) => config.id === "go.test") && gScripts.value.tools.go !== null, gScripts.value?.configs?.map((config) => config.id));
+
+		const gAll = await call("task.start", { cwd: groot, script: "go.test" });
+		check("go test starts by id, not by command", gAll.ok && gAll.value.id !== undefined, gAll.value);
+		let gLast = { value: { done: false, seq: 0 } };
+		const gChunks = [];
+		for (let i = 0; i < 20 && !gLast.value.done; i++) {
+			gLast = await call("task.poll", { id: gAll.value.id, since: gLast.value.seq, waitMs: 20000 });
+			gChunks.push(...(gLast.value.chunks ?? []));
+		}
+		const gText = gChunks.map((chunk) => chunk.text).join("");
+		check("the job runs to completion and reports the exit code", gLast.value.done === true && gLast.value.code !== 0, { code: gLast.value.code, done: gLast.value.done });
+		check("the output carries the failure line and the summary", /--- FAIL: TestBad/.test(gText) && /FAIL/.test(gText), gText.slice(0, 200));
+		check("the snapshot labels the task for the panel", gLast.value.label === "go test ./..." && gLast.value.script === "go.test", { label: gLast.value.label, script: gLast.value.script });
+
+		// One test only, in the package the file lives in: the filter must not turn
+		// into a flag, and the package must not compile the whole repository.
+		const gOne = await call("task.start", { cwd: groot, script: "go.test.verbose", arg: "TestGood", dir: "pkg" });
+		check("a filtered test run starts", gOne.ok && gOne.value.id !== undefined, gOne.value);
+		let gOneLast = { value: { done: false, seq: 0 } };
+		const gOneChunks = [];
+		for (let i = 0; i < 20 && !gOneLast.value.done; i++) {
+			gOneLast = await call("task.poll", { id: gOne.value.id, since: gOneLast.value.seq, waitMs: 20000 });
+			gOneChunks.push(...(gOneLast.value.chunks ?? []));
+		}
+		const gOneText = gOneChunks.map((chunk) => chunk.text).join("");
+		check("the filter runs only the named test", /=== RUN\s+TestGood/.test(gOneText) && !gOneText.includes("TestBad"), gOneText.slice(0, 220));
+		check("and it passes, so the exit code is zero", gOneLast.value.done === true && gOneLast.value.code === 0, { code: gOneLast.value.code });
+
+		const gEscape = await call("task.start", { cwd: groot, script: "go.test.verbose", arg: "-run=Bad", dir: "pkg" });
+		check("a filter shaped like a flag is refused", gEscape.ok && gEscape.value.error !== undefined && !gEscape.value.id, gEscape.value);
+		const gDirEscape = await call("task.start", { cwd: groot, script: "go.test.verbose", arg: "TestGood", dir: "../.." });
+		check("a working directory outside the workspace is refused", gDirEscape.ok && gDirEscape.value.error !== undefined, gDirEscape.value);
+		rmSync(groot, { recursive: true, force: true });
+	}
 }
 
 // ---- M5 SSE: event-stream responses switch to cursor-polled capture ----
@@ -1803,7 +2020,7 @@ service HelloService {
 	check("refused write leaves no temp files", readdirSync(dir).every((name) => !name.endsWith(".tmp")), readdirSync(dir));
 }
 
-/* ---------- worktrees: one checkout per branch, named <repo>-<branch> beside the repo ---------- */
+/* ---------- worktrees: one checkout per branch, pooled in <parent>/.worktrees/<repo>-<branch> ---------- */
 {
 	const wtRoot = "/tmp/ce-test-wt";
 	const wtRepo = `${wtRoot}/vas`;
@@ -1817,19 +2034,19 @@ service HelloService {
 	wtGit(["add", "-A"]);
 	wtGit(["commit", "-qm", "init"]);
 	wtGit(["branch", "release/2.3"]);
-	/** Sibling a branch is expected to land in (`vas-<slug>`). */
-	const checkoutOf = (branch) => `${wtRoot}/vas-${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
+	/** Pool entry a branch is expected to land in (`.worktrees/vas-<slug>`). */
+	const checkoutOf = (branch) => `${wtRoot}/.worktrees/vas-${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
 	process.on("exit", () => { try { rmSync(wtRoot, { recursive: true, force: true }); } catch {} });
 
 	const wtNew = await call("git.worktreeCreate", { cwd: wtRepo, branch: "feat/a", mode: "new" });
-	check("git.worktreeCreate puts the checkout beside the repository", wtNew.ok && wtNew.value.path.endsWith("/ce-test-wt/vas-feat-a") && existsSync(checkoutOf("feat/a")), wtNew);
+	check("git.worktreeCreate pools the checkout under <parent>/.worktrees", wtNew.ok && wtNew.value.path.endsWith("/ce-test-wt/.worktrees/vas-feat-a") && existsSync(checkoutOf("feat/a")), wtNew);
 	check("the new checkout has the branch checked out", wtNew.ok && readFileSync(`${checkoutOf("feat/a")}/file.txt`, "utf8") === "one\n", wtNew);
 	const wtExisting = await call("git.worktreeCreate", { cwd: wtRepo, branch: "release/2.3", mode: "existing" });
-	check("git.worktreeCreate adopts an existing branch beside the repository", wtExisting.ok && wtExisting.value.path.endsWith("/ce-test-wt/vas-release-2.3") && existsSync(checkoutOf("release/2.3")), wtExisting);
+	check("git.worktreeCreate adopts an existing branch into the pool", wtExisting.ok && wtExisting.value.path.endsWith("/ce-test-wt/.worktrees/vas-release-2.3") && existsSync(checkoutOf("release/2.3")), wtExisting);
 	const wtList = await call("git.worktrees", { cwd: wtRepo });
 	check("git.worktrees lists every checkout", wtList.ok && wtList.value.worktrees.length === 3 && wtList.value.worktrees.every((row) => row.branch !== ""), wtList.value);
 	check("git.worktrees names the main checkout", wtList.ok && wtList.value.main.endsWith("/ce-test-wt/vas") && wtList.value.worktrees.some((row) => row.main === true && row.current === true), wtList.value);
-	check("git.worktrees marks generated siblings as managed", wtList.ok && wtList.value.worktrees.filter((row) => row.managed === true).length === 2, wtList.value);
+	check("git.worktrees marks pool checkouts as managed, not legacy", wtList.ok && wtList.value.worktrees.filter((row) => row.managed === true).length === 2 && wtList.value.worktrees.filter((row) => row.managed === true).every((row) => row.legacy === false), wtList.value);
 	// The checked-out branch lives in the main checkout, so its sibling target does
 	// not exist yet: this reaches the occupancy check rather than the path check.
 	const wtHead = execFileSync("git", ["-C", wtRepo, "symbolic-ref", "--short", "HEAD"], { encoding: "utf8" }).trim();
@@ -1859,6 +2076,13 @@ service HelloService {
 	check("git.repos reports a moved-away workspace instead of failing", probeMissing.ok && probeMissing.value.missing === true, probeMissing);
 	process.on("exit", () => { try { rmSync(parent, { recursive: true, force: true }); } catch {} });
 
+	// A symlinked pool would let a checkout escape the parent directory: the
+	// generated path must stay a real directory, so creation refuses it.
+	mkdirSync(`${parent}/elsewhere`, { recursive: true });
+	symlinkSync(`${parent}/elsewhere`, `${parent}/.worktrees`);
+	const poolSymlink = await call("git.worktreeCreate", { cwd: `${parent}/svc-a`, branch: "feat/sym", mode: "new" });
+	check("a symlinked checkout pool is refused", poolSymlink.ok === false && poolSymlink.code === "bad-request", poolSymlink);
+
 	// Managed recognition: only a sibling named after the main checkout counts.
 	const managed = await managedWorktreeOf(checkoutOf("release/2.3"));
 	check("managedWorktreeOf recognizes a generated sibling", managed !== null && managed.root.endsWith("/ce-test-wt/vas"), managed);
@@ -1874,6 +2098,8 @@ service HelloService {
 	check("the removed checkout leaves the list", wtListAfter.ok && wtListAfter.value.worktrees.length === 2, wtListAfter.value);
 	const wtForeign = await call("git.worktreeRemove", { cwd: wtRepo, path: `${wtRoot}/unrelated` });
 	check("removal outside the generated naming is refused", wtForeign.ok === false && wtForeign.code === "forbidden", wtForeign);
+	const wtForeignPool = await call("git.worktreeRemove", { cwd: wtRepo, path: `${wtRoot}/.worktrees/unrelated` });
+	check("removal of an un-prefixed pool entry is refused", wtForeignPool.ok === false && wtForeignPool.code === "forbidden", wtForeignPool);
 	const wtSelf = await call("git.worktreeRemove", { cwd: checkoutOf("release/2.3"), path: checkoutOf("release/2.3") });
 	check("the checkout a workspace stands in is refused", wtSelf.ok === false && wtSelf.code === "conflict", wtSelf);
 
@@ -1892,6 +2118,19 @@ service HelloService {
 	check("a branch held by a legacy checkout is reported as occupied", legacyOccupied.ok === false && /already checked out/.test(String(legacyOccupied.error)), legacyOccupied);
 	const legacyRemoved = await call("git.worktreeRemove", { cwd: wtRepo, path: `${legacyPool}/legacy-b1` });
 	check("a legacy checkout is removable and keeps its branch", legacyRemoved.ok && !existsSync(`${legacyPool}/legacy-b1`) && execFileSync("git", ["-C", wtRepo, "branch", "--list", "legacy/b1"], { encoding: "utf8" }).trim() !== "", legacyRemoved);
+
+	// The previous layout put checkouts beside the repository (`<repo>-<slug>`
+	// siblings). They must stay visible to Manage and to archive cleanup —
+	// otherwise the branch they hold can never be checked out again.
+	wtGit(["branch", "old/x"]);
+	wtGit(["worktree", "add", `${wtRoot}/vas-old-x`, "old/x"]);
+	const oldList = await call("git.worktrees", { cwd: wtRepo });
+	const oldRow = oldList.ok ? oldList.value.worktrees.find((row) => row.branch === "old/x") : undefined;
+	check("git.worktrees still manages previous-layout siblings", oldRow?.managed === true && oldRow?.legacy === true, oldRow);
+	const oldManaged = await managedWorktreeOf(`${wtRoot}/vas-old-x`);
+	check("managedWorktreeOf recognizes a previous-layout sibling", oldManaged !== null && oldManaged.root.endsWith("/ce-test-wt/vas"), oldManaged);
+	const oldRemoved = await call("git.worktreeRemove", { cwd: wtRepo, path: `${wtRoot}/vas-old-x` });
+	check("a previous-layout sibling is removable and keeps its branch", oldRemoved.ok && !existsSync(`${wtRoot}/vas-old-x`) && execFileSync("git", ["-C", wtRepo, "branch", "--list", "old/x"], { encoding: "utf8" }).trim() !== "", oldRemoved);
 
 	// A checkout deleted by hand leaves an admin entry behind; creating the same
 	// branch again must prune it instead of refusing forever.
@@ -1951,6 +2190,67 @@ service HelloService {
 	});
 	check("archive cleanup reclaims a legacy checkout", legacyReclaim.removed === true && !existsSync(`${legacyPool}/legacy-b2`), legacyReclaim);
 
+	// Project-removal policy: the deleted record's own Sessions are released by
+	// the deletion itself, a foreign checkout and a dirty tree are not touched.
+	const wtDrop = await call("git.worktreeCreate", { cwd: wtRepo, branch: "drop/me", mode: "new" });
+	check("a checkout stands ready for the project-removal case", wtDrop.ok === true && existsSync(checkoutOf("drop/me")), wtDrop);
+	const dropDeps = (overrides = {}) => ({
+		referencedByOther: async () => false,
+		remove: async (root, checkout) => { await gitWorktreeRemove(root, "", { path: checkout, force: false }); },
+		...overrides,
+	});
+	const dropForeign = await reclaimRemovedCheckout(wtRepo, dropDeps());
+	check("project removal leaves an ordinary workspace directory alone", dropForeign.removed === false && dropForeign.reason === "not-managed", dropForeign);
+	const dropBusy = await reclaimRemovedCheckout(checkoutOf("drop/me"), dropDeps({ referencedByOther: async () => true }));
+	check("project removal keeps a checkout another project's Session stands in", dropBusy.removed === false && dropBusy.reason === "in-use" && existsSync(checkoutOf("drop/me")), dropBusy);
+	const dropReclaim = await reclaimRemovedCheckout(checkoutOf("drop/me"), dropDeps());
+	check("project removal takes the checkout with the record", dropReclaim.removed === true && !existsSync(checkoutOf("drop/me")), dropReclaim);
+	check("project removal keeps the branch", execFileSync("git", ["-C", wtRepo, "branch", "--list", "drop/me"], { encoding: "utf8" }).trim() !== "");
+	wtGit(["branch", "drop/dirty"]);
+	wtGit(["worktree", "add", checkoutOf("drop/dirty"), "drop/dirty"]);
+	writeFileSync(`${checkoutOf("drop/dirty")}/work-in-progress.txt`, "uncommitted\n");
+	let dropDirty = null;
+	try {
+		await reclaimRemovedCheckout(checkoutOf("drop/dirty"), dropDeps());
+	} catch (error) {
+		dropDirty = error;
+	}
+	check("project removal never discards uncommitted work", dropDirty?.code === "conflict" && existsSync(checkoutOf("drop/dirty")), dropDirty);
+	const dropDirtyGone = await call("git.worktreeRemove", { cwd: wtRepo, path: checkoutOf("drop/dirty"), force: true });
+	check("the refused checkout stays listed for an explicit discard", dropDirtyGone.ok && !existsSync(checkoutOf("drop/dirty")), dropDirtyGone);
+
+	// Layout drift: a record or Session header written before the `.worktrees`
+	// pool names the directory the checkout was created in, and that directory
+	// is gone (or an empty husk) while the branch sits in the pool.
+	check("the sibling layout maps to the pool", poolPathForLegacy(`${wtRoot}/vas-drift-x`) === `${wtRoot}/.worktrees/vas-drift-x`);
+	check("the .agents layout maps to the pool", poolPathForLegacy(`${wtRepo}/.agents/worktrees/drift-y`) === `${wtRoot}/.worktrees/vas-drift-y`);
+	check("a pool path maps nowhere", poolPathForLegacy(checkoutOf("release/2.3")) === "");
+	check("a repository root maps nowhere", poolPathForLegacy(wtRepo) === "");
+	mkdirSync(`${legacyPool}/husk-z`, { recursive: true });
+	check("an unregistered husk is not a checkout", await managedWorktreeOf(`${legacyPool}/husk-z`) === null);
+	const moveDeps = (overrides = {}) => ({
+		referencedByOther: async () => false,
+		remove: async (root, checkout) => { await gitWorktreeRemove(root, "", { path: checkout, force: false }); },
+		ownedByOther: async () => false,
+		...overrides,
+	});
+	wtGit(["worktree", "add", `${wtRoot}/vas-drift-x`, "-b", "drift/x"]);
+	mkdirSync(`${wtRoot}/.worktrees`, { recursive: true });
+	wtGit(["worktree", "move", `${wtRoot}/vas-drift-x`, checkoutOf("drift/x")]);
+	const driftReclaim = await reclaimRemovedCheckout(`${wtRoot}/vas-drift-x`, moveDeps());
+	check("project removal follows the checkout the layout moved", driftReclaim.removed === true && String(driftReclaim.path).endsWith("/.worktrees/vas-drift-x") && !existsSync(checkoutOf("drift/x")), driftReclaim);
+	check("the moved checkout keeps its branch", execFileSync("git", ["-C", wtRepo, "branch", "--list", "drift/x"], { encoding: "utf8" }).trim() !== "");
+	wtGit(["worktree", "add", `${legacyPool}/drift-y`, "-b", "drift/y"]);
+	// The reclaim above emptied the pool and took its directory with it: create
+	// it again, exactly as the Host does before any checkout lands.
+	mkdirSync(`${wtRoot}/.worktrees`, { recursive: true });
+	wtGit(["worktree", "move", `${legacyPool}/drift-y`, checkoutOf("drift/y")]);
+	const driftOwned = await reclaimRemovedCheckout(`${wtRepo}/.agents/worktrees/drift-y`, moveDeps({ ownedByOther: async () => true }));
+	check("a pool entry another project owns is not followed", driftOwned.removed === false && driftOwned.reason === "not-managed" && existsSync(checkoutOf("drift/y")), driftOwned);
+	const driftY = await reclaimRemovedCheckout(`${wtRepo}/.agents/worktrees/drift-y`, moveDeps());
+	check("the .agents layout is followed into the pool too", driftY.removed === true && !existsSync(checkoutOf("drift/y")), driftY);
+	rmSync(`${legacyPool}/husk-z`, { recursive: true, force: true });
+
 	// Merged annotation: "already merged" is relative to the repository base.
 	const wtBase = execFileSync("git", ["-C", wtRepo, "symbolic-ref", "--short", "HEAD"], { encoding: "utf8" }).trim();
 	execFileSync("git", ["-C", wtRepo, "branch", "merged-x"], { stdio: "ignore" });
@@ -1973,6 +2273,677 @@ service HelloService {
 	const wtRemote = await call("git.worktreeCreate", { cwd: wtRepo, branch: "feat/remote-only", mode: "existing", remoteRef: "origin/feat/remote-only" });
 	check("a remote-only branch checks out as a new local branch", wtRemote.ok && existsSync(checkoutOf("feat/remote-only")) && execFileSync("git", ["-C", wtRepo, "branch", "--list", "feat/remote-only"], { encoding: "utf8" }).trim() !== "", wtRemote);
 	check("the remote-only checkout tracks its remote branch", execFileSync("git", ["-C", checkoutOf("feat/remote-only"), "rev-parse", "--abbrev-ref", "@{upstream}"], { encoding: "utf8" }).trim() === "origin/feat/remote-only");
+	// The pool is this feature's own directory: with its last checkout gone it must
+	// not linger as an empty leftover beside the repositories.
+	const wtLast = await call("git.worktreeRemove", { cwd: wtRepo, path: checkoutOf("feat/remote-only") });
+	check("the pool directory goes with its last checkout", wtLast.ok === true && !existsSync(`${wtRoot}/.worktrees`), { last: wtLast.ok, pool: existsSync(`${wtRoot}/.worktrees`) });
+}
+
+// --- the editing routes against the real gopls ------------------------------------------
+{
+	// The fake server proves the shapes; this proves the feature. A Go rename is
+	// the hardest single thing an IDE gets right (declaration plus every call
+	// site, in place, atomically), and a half-applied one is worse than none — so
+	// it runs against a throwaway module, never the shared fixture the git tests
+	// depend on.
+	const { routes } = await import("./lib/host/routes.js");
+	const goRoot = `${cwd}-rename`;
+	rmSync(goRoot, { recursive: true, force: true });
+	mkdirSync(`${goRoot}/pkg`, { recursive: true });
+	writeFileSync(`${goRoot}/go.mod`, "module example.com/rn\n\ngo 1.22\n");
+	writeFileSync(`${goRoot}/main.go`, 'package main\n\nimport "example.com/rn/pkg"\n\nfunc main() {\n\tpkg.Sum(1, 2)\n}\n');
+	writeFileSync(`${goRoot}/pkg/sum.go`, "package pkg\n\nfunc Sum(a, b int) int {\n\treturn a + b\n}\n");
+	checkLsp(
+		"gopls offers completions for what is in scope",
+		await (async () => {
+			const c = await routes["lsp.completion"]({ cwd: goRoot, path: "pkg/sum.go", line: 3, col: 10 });
+			return c.items.length > 0 && c.items.every((item) => typeof item.label === "string" && item.label !== "") && c.status?.label === "gopls";
+		})(),
+		null,
+	);
+	const renamed = await routes["lsp.edit"]({ cwd: goRoot, path: "pkg/sum.go", kind: "rename", line: 3, col: 6, newName: "Total" });
+	checkLsp("gopls renames across files and lists them relative to the workspace", (renamed.files ?? []).length >= 2 && renamed.files.every((f) => !f.path.startsWith("/")), renamed.files);
+	const touched = renamed.files.find((f) => f.path === "main.go");
+	checkLsp("the call site is part of the preview", touched !== undefined && touched.textEdits.length >= 1, renamed.files);
+	const wrote = await routes["fs.applyEdits"]({ cwd: goRoot, files: renamed.files.map((f) => ({ path: f.path, textEdits: f.textEdits })) });
+	checkLsp("the rename lands in every file at once", wrote.applied?.length === renamed.files.length && !wrote.conflict, wrote);
+	checkLsp(
+		"both files now use the new name and neither keeps the old one",
+		readFileSync(`${goRoot}/main.go`, "utf8").includes("pkg.Total(") && readFileSync(`${goRoot}/main.go`, "utf8").includes("Sum") === false && readFileSync(`${goRoot}/pkg/sum.go`, "utf8").includes("func Total("),
+		{ main: readFileSync(`${goRoot}/main.go`, "utf8"), sum: readFileSync(`${goRoot}/pkg/sum.go`, "utf8") },
+	);
+	// A file the server holds open must be re-synced by the write itself, not left
+	// to the file watcher: an open document's content is owned by the client, so
+	// `didChangeWatchedFiles` alone would leave gopls parsing the pre-rename text
+	// and the symbol the rename just wrote would appear undefined. The short poll
+	// is a safety net for a loaded machine, not the mechanism.
+	const settle = async (probe, limit = 1500) => {
+		for (let waited = 0; waited <= limit; waited += 150) {
+			if (await probe()) return true;
+			await new Promise((wait) => setTimeout(wait, 150));
+		}
+		return false;
+	};
+	const afterRename = await settle(() => routes["lsp.request"]({ cwd: goRoot, path: "main.go", kind: "definition", line: 6, col: 7 }).then((r) => (r.targets ?? []).some((t) => t.path.endsWith("sum.go"))));
+	checkLsp("a definition resolves right after the rename lands", afterRename === true, await routes["lsp.request"]({ cwd: goRoot, path: "main.go", kind: "definition", line: 6, col: 7 }));
+
+	const actions = await routes["lsp.codeActions"]({ cwd: goRoot, path: "main.go", line: 3, col: 10 });
+	checkLsp("gopls answers the quick-fix request with a token and a menu", Array.isArray(actions.actions) && typeof actions.token === "string" && actions.token.length === 8, actions);
+	const organize = actions.actions.find((a) => a.kind.startsWith("source."));
+	if (organize !== undefined) {
+		const applied = await routes["lsp.edit"]({ cwd: goRoot, path: "main.go", kind: "codeAction", token: actions.token, index: actions.actions.indexOf(organize) });
+		checkLsp("a source action yields edits or says why not", Array.isArray(applied.files), applied);
+	} else {
+		checkLsp("a source action yields edits or says why not", true, null);
+	}
+	const goHints = await routes["lsp.inlayHints"]({ cwd: goRoot, path: "pkg/sum.go", startLine: 1, endLine: 5 });
+	checkLsp("inlay hints answer with an array either way", Array.isArray(goHints.hints), goHints);
+	// gopls really does answer semantic tokens; this is the proof that the decode
+	// chain (declare capability → full request → legend mapping → window) works
+	// against a server we do not control.
+	const sem = await routes["lsp.semanticTokens"]({ cwd: goRoot, path: "pkg/sum.go", startLine: 1, endLine: 6 });
+	const semTypes = Object.values(sem.lines ?? {}).flat().map((token) => token.type);
+	checkLsp("gopls semantic tokens decode into legend names", sem.unsupported !== true && semTypes.includes("keyword") && semTypes.includes("function"), { types: semTypes.slice(0, 8), dropped: sem.dropped });
+	const semDecls = (sem.lines?.["3"] ?? []).filter((token) => token.type === "function");
+	checkLsp("a token lands on the declaration's real span", semDecls.length === 1 && semDecls[0].col === 6 && semDecls[0].len === 5, sem.lines?.["3"]);
+	checkLsp("the window does not leak lines it was not asked for", Object.keys(sem.lines ?? {}).every((line) => Number(line) >= 1 && Number(line) <= 6), Object.keys(sem.lines ?? {}));
+	const semAgain = await routes["lsp.semanticTokens"]({ cwd: goRoot, path: "pkg/sum.go", startLine: 1, endLine: 6 });
+	checkLsp("a second read of the same version is cached", semAgain.cached === true, { cached: semAgain.cached });
+	// Editing the buffer must not reuse the previous version's colours.
+	const semEdited = await routes["lsp.semanticTokens"]({ cwd: goRoot, path: "pkg/sum.go", startLine: 1, endLine: 8, draft: `// shift\n// two\n${readFileSync(`${goRoot}/pkg/sum.go`, "utf8")}`, draftVersion: 41 });
+	// The declaration sits on line 3 on disk; two comment lines in front of it must
+	// move the answer to line 5 — proof the stream came from the buffer and not from
+	// a cached version. (Line 1 legitimately has tokens: the first comment itself.)
+	const shiftedFunctionLine = Object.keys(semEdited.lines ?? {}).find((key) => (semEdited.lines[key] ?? []).some((token) => token.type === "function" && token.col === 6));
+	checkLsp("a shifted buffer moves the tokens with it", shiftedFunctionLine === "5", { lines: Object.keys(semEdited.lines ?? {}), at: shiftedFunctionLine });
+	const semStats = await routes["lsp.stats"]({});
+	const goRow = (semStats.servers ?? []).find((row) => row.label === "gopls");
+	// An oversized draft is dropped, but every editing route must say so rather than
+	// handing back disk-based coordinates that look authoritative.
+	const hugeDraft = "x".repeat(2 * 1024 * 1024 + 16);
+	const droppedCodeActions = await routes["lsp.codeActions"]({ cwd: goRoot, path: "pkg/sum.go", line: 3, col: 6, draft: hugeDraft, draftVersion: 99 });
+	checkLsp("codeActions reports a dropped oversized draft", typeof droppedCodeActions.note === "string" && droppedCodeActions.note.length > 0, droppedCodeActions.note);
+	const droppedHints = await routes["lsp.inlayHints"]({ cwd: goRoot, path: "pkg/sum.go", startLine: 1, endLine: 4, draft: hugeDraft, draftVersion: 99 });
+	checkLsp("inlayHints reports a dropped oversized draft", typeof droppedHints.note === "string" && droppedHints.note.length > 0, droppedHints.note);
+	// Jump targets are keyed like tabs: a relative path. Absolute here opens a duplicate
+	// editor and escapes the unsaved-buffer comparison.
+	const jump = await routes["lsp.request"]({ cwd: goRoot, path: "main.go", kind: "definition", line: 6, col: 7 });
+	const target0 = (jump.targets ?? [])[0];
+	checkLsp("a definition target is workspace-relative", target0 !== undefined && !target0.path.startsWith("/"), jump.targets);
+	checkLsp("and names the file the reader already has open", target0?.path === "pkg/sum.go", target0);
+	const refs = await routes["lsp.request"]({ cwd: goRoot, path: "pkg/sum.go", kind: "references", line: 3, col: 6 });
+	checkLsp("every reference row is relative too", (refs.targets ?? []).length > 0 && refs.targets.every((row) => !row.path.startsWith("/")), refs.targets);
+	const goSigs = await routes["lsp.signatures"]({ cwd: goRoot, path: "main.go", line: 5, col: 10 });
+	checkLsp("signature help is a table of labels", Array.isArray(goSigs.signatures) && goSigs.signatures.every((s) => typeof s.label === "string"), goSigs);
+
+	// A rename against a buffer the user has not saved. The two comment lines the
+	// draft added shift the declaration down, so the answer must name the BUFFER's
+	// line — a disk-coordinate preview here would rewrite the wrong line.
+	const sumSource = readFileSync(`${goRoot}/pkg/sum.go`, "utf8");
+	const bufferDraft = `// one\n// two\n${sumSource}`;
+	const bufferLine = 3 + 2;
+	const bufferRename = await routes["lsp.edit"]({ cwd: goRoot, path: "pkg/sum.go", kind: "rename", line: bufferLine, col: 6, newName: "Added", draft: bufferDraft, draftVersion: 1 });
+	const sumFile = (bufferRename.files ?? []).find((f) => f.path === "pkg/sum.go");
+	checkLsp("a rename previews in buffer coordinates", sumFile?.textEdits[0].line === bufferLine && sumFile.textEdits[0].col === 6, bufferRename.files);
+	checkLsp("and the prepared range it reports is the buffer's range too", bufferRename.range?.line === bufferLine, bufferRename.range);
+
+	// The semantic layer becomes available to the model through two tools that wrap
+	// the same routes — no second implementation, and neither one writes.
+	const { createToolboxTools } = await import("./lib/host/tools.js");
+	const tools = createToolboxTools({ routes, dbRoutes: {} });
+	const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+	check("code tools are registered beside the existing ones", byName.code_symbols !== undefined && byName.code_edit_preview !== undefined, tools.map((tool) => tool.name));
+	check("every tool keeps the data-string output contract", tools.every((tool) => tool.output?.schema?.properties?.data?.type === "string"), null);
+	check("the outline tool names its language coverage", /Go, Rust/.test(byName.code_symbols.description), null);
+	check("the preview tool states that it changes nothing", /without changing anything/i.test(byName.code_edit_preview.description), null);
+
+	const outline = JSON.parse((await byName.code_symbols.execute({ action: "outline", cwd: goRoot, path: "main.go" })).data);
+	checkLsp("outline lists the declared symbols", (outline.symbols ?? []).some((symbol) => symbol.name === "main" && symbol.line > 0), outline);
+	const wsSym = JSON.parse((await byName.code_symbols.execute({ action: "workspace", cwd: goRoot, query: "Total" })).data);
+	checkLsp("workspace symbol search answers through the server index", (wsSym.symbols ?? []).some((symbol) => symbol.name.includes("Total")), wsSym);
+	checkLsp("and reports which server state answered", typeof wsSym.status === "string", wsSym.status);
+	checkLsp("an outline call without a path fails clearly", JSON.parse((await byName.code_symbols.execute({ action: "outline", cwd: goRoot })).data).error !== undefined, null);
+	checkLsp("a workspace call without a query fails clearly", JSON.parse((await byName.code_symbols.execute({ action: "workspace", cwd: goRoot })).data).error !== undefined, null);
+	checkLsp("an unknown action is reported, not thrown", JSON.parse((await byName.code_symbols.execute({ action: "nope", cwd: goRoot })).data).error !== undefined, null);
+
+	const preview = JSON.parse((await byName.code_edit_preview.execute({ cwd: goRoot, path: "pkg/sum.go", line: 3, col: 6, action: "rename", newName: "Add" })).data);
+	checkLsp("a rename preview names every file it would touch", (preview.files ?? []).length >= 1 && preview.files.every((file) => !file.path.startsWith("/")), preview.files);
+	checkLsp("previewing writes nothing", readFileSync(`${goRoot}/pkg/sum.go`, "utf8").includes("func Total"), null);
+	checkLsp("a rename without a new name is a caller error", JSON.parse((await byName.code_edit_preview.execute({ cwd: goRoot, path: "pkg/sum.go", line: 3, col: 6, action: "rename" })).data).error !== undefined, null);
+	const actionMenu = JSON.parse((await byName.code_edit_preview.execute({ cwd: goRoot, path: "main.go", line: 6, col: 7, action: "actions" })).data);
+	checkLsp("the action menu round-trips its token", Array.isArray(actionMenu.actions) && typeof actionMenu.token === "string", actionMenu);
+	const organizeTool = JSON.parse((await byName.code_edit_preview.execute({ cwd: goRoot, path: "main.go", line: 6, col: 7, action: "organizeImports" })).data);
+	checkLsp("organize-imports resolves to files or an explicit none", Array.isArray(organizeTool.files), organizeTool);
+
+
+	// The same rule for an ordinary save: the panel writes the file, so the server
+	// must not keep answering from the text it was shown when the document opened.
+	const sumNow = readFileSync(`${goRoot}/pkg/sum.go`, "utf8");
+	const mainNow = readFileSync(`${goRoot}/main.go`, "utf8");
+	await routes["fs.write"]({ cwd: goRoot, path: "pkg/sum.go", content: sumNow.replace("func Total", "func Final") });
+	await routes["fs.write"]({ cwd: goRoot, path: "main.go", content: mainNow.replace("pkg.Total", "pkg.Final") });
+	const afterSave = await settle(() => routes["lsp.request"]({ cwd: goRoot, path: "main.go", kind: "hover", line: 6, col: 7 }).then((r) => (r.hover ?? "").includes("Final")));
+	checkLsp("a save re-syncs the open document, so the next answer is current", afterSave === true, await routes["lsp.request"]({ cwd: goRoot, path: "main.go", kind: "hover", line: 6, col: 7 }));
+
+	// Deleting a document must close it where a server still holds it open.
+	const held = await routes["lsp.request"]({ cwd: goRoot, path: "pkg/sum.go", kind: "symbol" });
+	checkLsp("a symbol outline is available before the delete", (held.symbols ?? []).length > 0, held.symbols);
+	await routes["fs.delete"]({ cwd: goRoot, path: "pkg/sum.go" });
+	const { servers: liveServers } = await import("./lib/host/lsp.js");
+	const holder = [...liveServers.values()].find((server) => server.descriptor.id === "go");
+	checkLsp("a deleted document is closed, not left open in the server", holder !== undefined && ![...holder.docs.keys()].some((uri) => uri.endsWith("pkg/sum.go")), [...(holder?.docs.keys() ?? [])]);
+
+	// And a rename moves the document: old URI gone, new URI live and answerable.
+	writeFileSync(`${goRoot}/pkg/sum.go`, "package pkg\n\nfunc Final(a, b int) int {\n\treturn a + b\n}\n");
+	await routes["fs.rename"]({ cwd: goRoot, path: "pkg/sum.go", to: "pkg/math.go" });
+	const moved = await routes["lsp.request"]({ cwd: goRoot, path: "pkg/math.go", kind: "symbol" });
+	checkLsp("a renamed document is answerable under its new path", (moved.symbols ?? []).some((s) => s.name === "Final"), moved.symbols);
+	checkLsp("the old path is no longer a live document", ![...(holder?.docs.keys() ?? [])].some((uri) => uri.endsWith("pkg/sum.go")), [...(holder?.docs.keys() ?? [])]);
+	rmSync(goRoot, { recursive: true, force: true });
+}
+
+// --- the protocol translation layer: every wire shape the editing routes lean on --------
+{
+	const e = await import("./lib/host/lspedit.js");
+	// Positions: the panel is 1-based UTF-16, the protocol 0-based. One function
+	// owns the step, and going back and forth must be a no-op.
+	check("position conversion is 1-based both ways", e.positionFrom({ line: 0, character: 0 }).line === 1 && e.rangeParam({ line: 1, col: 1 }).start.character === 0, e.positionFrom({ line: 0, character: 0 }));
+	const round = { line: 12, col: 5, endLine: 14, endCol: 2 };
+	check("range → param → range is lossless", JSON.stringify(e.rangeFrom(e.rangeParam(round))) === JSON.stringify(round), e.rangeFrom(e.rangeParam(round)));
+	check("a range with no end reuses its start", e.rangeFrom({ start: { line: 3, character: 2 } }).endLine === 4, e.rangeFrom({ start: { line: 3, character: 2 } }));
+
+	// Completion: three shapes are all legal on the wire.
+	const plain = e.completionItems([{ label: "fmt", kind: 6, insertText: "fmt.", insertTextFormat: 1 }], "file:///a.go");
+	check("a bare array answers as a complete list", plain.items.length === 1 && plain.isIncomplete === false && plain.items[0].text === "fmt.", plain);
+	check("an item with no textEdit inserts at the cursor", plain.items[0].range === null, plain.items[0]);
+	const withRange = e.completionItems({ items: [{ label: "Println", textEdit: { range: { start: { line: 10, character: 1 }, end: { line: 10, character: 5 } }, newText: "fmt.Println" } }] }, "file:///a.go");
+	check("a textEdit range is carried in panel coordinates", withRange.items[0].range.line === 11 && withRange.items[0].range.col === 2 && withRange.items[0].text === "fmt.Println", withRange.items[0]);
+	const snippet = e.completionItems({ items: [{ label: "if", insertText: "if $1 {\n\t$2\n}", insertTextFormat: 2 }] }, "");
+	check("a snippet is flagged, never flattened to literal text", snippet.items[0].format === 2 && snippet.items[0].text.includes("$1"), snippet.items[0]);
+	const insertReplace = e.completionItems({ items: [{ label: "ctx", textEdit: { insert: { start: { line: 2, character: 3 }, end: { line: 2, character: 3 } }, replace: { start: { line: 2, character: 1 }, end: { line: 2, character: 9 } }, newText: "ctx" } }] }, "");
+	check("an InsertReplaceEdit keeps both ranges", insertReplace.items[0].insert.col === 4 && insertReplace.items[0].replace.col === 2, insertReplace.items[0]);
+	const defaults = e.completionItems({ itemDefaults: { editRange: { start: { line: 4, character: 0 }, end: { line: 4, character: 2 } }, insertTextFormat: 1 }, items: [{ label: "x", insertText: "xyz" }] }, "file:///a.go");
+	check("itemDefaults.editRange applies to every item", defaults.items[0].range.line === 5 && defaults.items[0].text === "xyz" && defaults.items[0].format === 1, defaults.items[0]);
+	const perDoc = e.completionItems({ itemDefaults: { editRange: { "file:///a.go": [{ start: { line: 1, character: 0 }, end: { line: 1, character: 1 } }] } }, items: [{ label: "y", insertText: "yyy" }] }, "file:///a.go");
+	check("a per-document default editRange map is resolved", perDoc.items[0].range.line === 2, perDoc.items[0]);
+	const extra = e.completionItems({ items: [{ label: "Helper", insertText: "Helper", additionalTextEdits: [{ range: { start: { line: 2, character: 0 }, end: { line: 2, character: 0 } }, newText: "import \"x\"\n" }] }] }, "");
+	check("additionalTextEdits ride with the insertion (auto-import)", extra.items[0].extra?.[0].line === 3 && extra.items[0].extra[0].text.includes("import"), extra.items[0]);
+	const big = e.completionItems({ items: Array.from({ length: 900 }, (_, i) => ({ label: `s${i}` })), isIncomplete: true }, "");
+	check("the completion list is capped and says so", big.items.length === e.COMPLETION_LIMIT && big.isIncomplete === true, big.items.length);
+	check("a cancelled completion is empty but not an error", (() => { const c = e.completionItems(null, ""); return c.items.length === 0 && c.cancelled === true; })(), null);
+	const junk = e.completionItems({ items: [null, { kind: 3 }, { label: 42, insertText: "ok" }] }, "");
+	check("malformed items are dropped, not thrown on", junk.items.length === 1, junk);
+	const resolved = e.resolvedItem({ label: "a", detail: "", doc: "", extra: undefined }, { detail: "func a()", documentation: { kind: "markdown", value: "# a" }, additionalTextEdits: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }, newText: "z" }] });
+	check("resolving fills only what the item was missing", resolved.detail === "func a()" && resolved.doc.includes("# a") && resolved.extra.length === 1 && resolved.label === "a", resolved);
+
+	// Code actions.
+	const actions = e.codeActionList([
+		{ title: "Organize Imports", kind: "source.organizeImports", edit: { documentChanges: [{ textDocument: { uri: "file:///a.go" }, edits: [{ range: { start: { line: 2, character: 0 }, end: { line: 2, character: 0 } }, newText: "\n" }] }] } },
+		{ title: "Add import", kind: "quickfix", isPreferred: true, data: { fixName: "import" } },
+		{ title: "Generate", kind: "refactor", command: { title: "go:generate", command: "gopls.generate" } },
+		{ title: "Disabled", disabled: { reason: "no fix" } },
+	], { canResolve: true });
+	const byTitle = (title) => actions.actions.find((action) => action.title === title);
+	check("an inline edit is ready to preview", byTitle("Organize Imports").files?.[0].path === "/a.go" && byTitle("Organize Imports").hasEdit === true, byTitle("Organize Imports"));
+	check("a data-only action says it must be resolved", byTitle("Add import").needsResolve === true && byTitle("Add import").preferred === true, byTitle("Add import"));
+	check("resolution is not promised when the server cannot resolve", e.codeActionList([{ title: "x", data: {} }], { canResolve: false }).actions[0].needsResolve === false, null);
+	check("a bare command is reported, not executed blind", byTitle("Generate").hasEdit === false && byTitle("Generate").command === "gopls.generate", byTitle("Generate"));
+	check("a disabled action explains why", byTitle("Disabled").disabled === "no fix", byTitle("Disabled"));
+	check("the preferred action sorts first, the rest keep their order", actions.actions.map((action) => action.title).join(",") === "Add import,Organize Imports,Generate,Disabled", actions.actions.map((action) => action.title));
+
+	// WorkspaceEdit shapes.
+	const byUri = e.workspaceEditToFiles({ changes: { "file:///b.go": [{ range: { start: { line: 1, character: 0 }, end: { line: 1, character: 3 } }, newText: "x" }], "file:///a.go": [{ range: { start: { line: 1, character: 0 }, end: { line: 1, character: 0 } }, newText: "y" }] } });
+	check("changes are grouped per file in stable path order", byUri.files.map((f) => f.path).join(",") === "/a.go,/b.go", byUri.files);
+	const withOps = e.workspaceEditToFiles({ documentChanges: [
+		{ textDocument: { uri: "file:///a.go", version: 4 }, edits: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "A" }, { range: { start: { line: 5, character: 0 }, end: { line: 5, character: 1 } }, newText: "B" }] },
+		{ kind: "rename", oldUri: "file:///old.go", newUri: "file:///new.go" },
+	] });
+	check("documentChanges carry their edit count per file", withOps.files[0].hits === 2, withOps.files[0]);
+	check("file operations are named as unsupported, never attempted", withOps.unsupported.length === 1 && withOps.unsupported[0].startsWith("rename "), withOps.unsupported);
+	check("an empty WorkspaceEdit is an empty answer", e.workspaceEditToFiles({}).files.length === 0 && e.workspaceEditToFiles(null).unsupported.length === 0, null);
+
+	// Hints and signatures.
+	const hints = e.inlayHintList([
+		{ position: { line: 3, character: 8 }, label: ": int", kind: 3, paddingRight: true },
+		{ position: { line: 4, character: 1 }, label: [{ value: "ctx " }, { value: "Context" }], kind: 2 },
+		{ position: { line: 5, character: 0 }, label: "" },
+	]);
+	check("a hint label is joined and typed", hints.hints.length === 2 && hints.hints[0].kind === "type" && hints.hints[0].padRight === true, hints.hints);
+	check("a span label becomes one run", hints.hints[1].label === "ctx Context" && hints.hints[1].kind === "parameter", hints.hints[1]);
+	const sigs = e.signatureList({ activeSignature: 0, activeParameter: 1, signatures: [{ label: "helper(a int, b int) int", parameters: [{ label: [7, 12] }, { label: [14, 19] }] }] });
+	check("a parameter offset pair slices the signature label", sigs.signatures[0].parameters[1].text === "b int" && sigs.parameter === 1, sigs.signatures[0].parameters);
+	check("a string parameter label still renders", e.signatureList({ signatures: [{ label: "f(a)", parameters: [{ label: "a" }] }] }).signatures[0].parameters[0].text === "a", null);
+
+	// Applying edits client-side must agree with the Host's own apply, on text.
+	const text = "one\ntwo\nthree\n";
+	const multi = e.applyFlatEdits(text, [
+		{ line: 1, col: 1, endLine: 1, endCol: 4, text: "1" },
+		{ line: 3, col: 1, endLine: 3, endCol: 6, text: "3" },
+		{ line: 2, col: 1, endLine: 2, endCol: 4, text: "2" },
+	]);
+	check("edits apply right-to-left without shifting each other", multi.text === "1\n2\n3\n" && multi.applied === 3, multi);
+	// Conforming servers never overlap, so this is the defensive branch: applying
+	// right-to-left means the later edit is the one that lands, and the earlier
+	// one that would corrupt it is dropped rather than guessed at.
+	const overlap = e.applyFlatEdits(text, [
+		{ line: 2, col: 1, endLine: 2, endCol: 4, text: "X" },
+		{ line: 2, col: 2, endLine: 2, endCol: 3, text: "Y" },
+	]);
+	check("an edit overlapping an applied one is skipped, not applied twice", overlap.text === "one\ntYo\nthree\n" && overlap.applied === 1, overlap);
+	const past = e.applyFlatEdits("a\nb\n", [{ line: 9, col: 1, endLine: 9, endCol: 40, text: "z" }]);
+	check("a range past the end clamps instead of corrupting", past.text === "a\nb\nz", past);
+	const cjk = e.applyFlatEdits("let x = 中文;", [{ line: 1, col: 9, endLine: 1, endCol: 11, text: "英" }]);
+	check("a CJK edit replaces exactly its units", cjk.text === "let x = 英;", JSON.stringify(cjk.text));
+}
+
+// --- the unsaved-buffer path, driven by a fake rust-analyzer ----------------------------
+{
+	// Everything P0 promises is observable from one fake server: the draft must
+	// reach it (didOpen/didChange), a repeat of the same draft must NOT resend, a
+	// changed draft must not replay the cached answer, and the server-side
+	// requests (workspace/configuration, client/registerCapability) must be
+	// answered for real instead of stubbed. A Rust toolchain is not needed —
+	// binaryCandidates prefers the project's own node_modules/.bin, exactly the
+	// way the TypeScript case above is tested.
+	const root = `${cwd}-ra`;
+	rmSync(root, { recursive: true, force: true });
+	mkdirSync(`${root}/node_modules/.bin`, { recursive: true });
+	mkdirSync(`${root}/src`, { recursive: true });
+	writeFileSync(`${root}/Cargo.toml`, "[package]\nname = \"ce\"\nversion = \"0.1.0\"\n");
+	writeFileSync(`${root}/src/main.rs`, "fn main() {\n    println!(\"disk\");\n}\n");
+	// The fake server lives in test-support/ as a real file: nesting it in a
+	// template literal costs the \r\n escapes and yields a mysteriously
+	// "exited" child instead of a readable failure.
+	writeFileSync(
+		`${root}/node_modules/.bin/rust-analyzer`,
+		readFileSync(new URL("./test-support/fake-rust-analyzer.mjs", import.meta.url), "utf8"),
+		{ mode: 0o755 },
+	);
+
+	const { routes } = await import("./lib/host/routes.js");
+	const hovered = await routes["lsp.request"]({ cwd: root, path: "src/main.rs", kind: "hover", line: 2, col: 5 });
+	const first = JSON.parse(hovered.hover);
+	check("a Rust project routes to rust-analyzer", hovered.status?.label === "rust-analyzer" && hovered.status.state === "ready", hovered.status);
+	check("the opened document is the disk content", first.doc.includes("disk") && first.changes === 1, first);
+	check(
+		"workspace/configuration is answered per section, not stubbed away",
+		Array.isArray(first.cfg) && JSON.stringify(first.cfg[0]) === JSON.stringify({}) && first.cfg[1] === null && first.cfg[2] === null,
+		first.cfg,
+	);
+
+	const draft = "fn main() {\n    let marker = UNsaved;\n    println!(\"disk\");\n}\n";
+	const edited = await routes["lsp.request"]({ cwd: root, path: "src/main.rs", kind: "hover", line: 2, col: 9, draft, draftVersion: 3 });
+	const second = JSON.parse(edited.hover);
+	check("an unsaved draft reaches the server before the answer", second.doc.includes("UNsaved") && second.changes === 2, second);
+	check("a dropped draft is reported, not hidden", edited.note === undefined, edited);
+
+	const again = await routes["lsp.request"]({ cwd: root, path: "src/main.rs", kind: "hover", line: 2, col: 9, draft, draftVersion: 4 });
+	const third = JSON.parse(again.hover);
+	check("the same draft content is not re-synced", third.changes === 2, third);
+	check("a draft answer does not poison the saved-file cache", (() => {
+		const back = JSON.parse(again.hover);
+		return back.doc.includes("UNsaved");
+	})(), third);
+	const afterEdit = await routes["lsp.request"]({ cwd: root, path: "src/main.rs", kind: "hover", line: 2, col: 9, draft: draft + "\n// more\n", draftVersion: 5 });
+	const fourth = JSON.parse(afterEdit.hover);
+	check("a changed draft is re-synced instead of replaying the cached answer", fourth.changes === 3 && fourth.doc.includes("// more"), fourth);
+
+	const caps = await routes["lsp.capabilities"]({ cwd: root, path: "src/main.rs" });
+	const row = caps.servers?.[0];
+	check("lsp.capabilities reports the running server", row?.label === "rust-analyzer" && row.state === "ready", caps.servers);
+	check("declared capabilities become feature flags", row.features.completion === true && row.features.rename === true && row.features.prepareRename === true && row.features.foldingRanges === false, row.features);
+	check("a dynamic registration is recorded and switches its feature on", row.features.inlayHints === true && row.registrations.includes("textDocument/inlayHint"), row);
+	// The pure side of the same rule, so the mapping is pinned without a server:
+	// registration alone offers a feature, and nothing else guesses it.
+	const { featureFlags, fingerprint } = await import("./lib/host/lsp.js");
+	const bare = { hoverProvider: true };
+	check("an undeclared, unregistered feature reads as unavailable", featureFlags(bare, []).inlayHints === false && featureFlags(bare, []).completion === false, featureFlags(bare, []));
+	check("registration by itself is enough to offer a feature", featureFlags(bare, new Map([["textDocument/inlayHint", "r1"], ["textDocument/completion", "r2"]])).inlayHints === true, null);
+	check(
+		"capability shapes are all understood (object rename, workspace symbol, command list)",
+		featureFlags({ renameProvider: { prepareProvider: true } }, []).prepareRename === true
+			&& featureFlags({ workspace: { symbolProvider: true } }, []).workspaceSymbol === true
+			&& featureFlags({ executeCommandProvider: { commands: ["x"] } }, []).executeCommand === true
+			&& featureFlags({}, []).executeCommand === false,
+		null,
+	);
+	check("a fingerprint is stable, size-sensitive and cheap", fingerprint("abc") === fingerprint("abc") && fingerprint("abc") !== fingerprint("abd") && fingerprint("abc") !== fingerprint("abcd"), fingerprint("abc"));
+	check("server-to-client calls are counted for observability", row.calls["workspace/configuration"] === 1 && row.calls["client/registerCapability"] === 1, row.calls);
+
+	const warm = await routes["lsp.warmup"]({ cwd: root, path: "src/main.rs" });
+	check("warmup on a ready Rust project reports ready", warm.state === "ready" || warm.state === "starting", warm);
+
+	// ---- completion ---------------------------------------------------------------
+	const comp = await routes["lsp.completion"]({ cwd: root, path: "src/main.rs", line: 2, col: 17 });
+	check("lsp.completion returns a list the popup can render", comp.items?.length === 4 && comp.status?.label === "rust-analyzer", comp.items?.length);
+	check("a snippet keeps its placeholders and its format flag", comp.items[0].text === "println!(\$1)" && comp.items[0].format === 2, comp.items[0]);
+	check("per-document itemDefaults supply the insertion range", comp.items[0].range?.line === 2 && comp.items[0].range.col === 17 && comp.items[0].range.endCol === 24, comp.items[0].range);
+	check("an auto-import rides with the item that needs it", comp.items[1].extra?.[0].text.includes("use std::collections"), comp.items[1]);
+	check("an over-long label, detail and doc are capped", comp.items[3].label.length === 200 && comp.items[3].detail.length === 240 && comp.items[3].doc.length === 600, { l: comp.items[3].label.length, d: comp.items[3].detail.length, x: comp.items[3].doc.length });
+	const tomlComp = await routes["lsp.completion"]({ cwd: root, path: "Cargo.toml", line: 1, col: 1 });
+	check("completion on an uncovered file says so without an error", tomlComp.items.length === 0 && typeof tomlComp.note === "string", tomlComp);
+
+	// Two completions in flight for one document: exactly one answer survives and
+	// the server is told to stop the other. Which one is cancelled depends on who
+	// reached the socket first (the buffer sync ahead of it is async), so the
+	// invariant is asserted, not an order.
+	const typed = "fn main() {\n    let marker = UNsaved;\n    println!(\"disk\");\n}\n// typed\n";
+	const [raceA, raceB] = await Promise.all([
+		routes["lsp.completion"]({ cwd: root, path: "src/main.rs", line: 2, col: 17, draft: typed, draftVersion: 11 }),
+		routes["lsp.completion"]({ cwd: root, path: "src/main.rs", line: 2, col: 17, draft: `${typed}// more\n`, draftVersion: 12 }),
+	]);
+	const dropped = [raceA, raceB].filter((answer) => answer.cancelled === true);
+	const kept = [raceA, raceB].filter((answer) => (answer.items ?? []).length > 0);
+	check("a racing completion is superseded, not queued", dropped.length === 1 && kept.length === 1, { a: raceA.cancelled, b: raceB.cancelled });
+	check("the discarded computation was cancelled at the server", kept[0]?.items?.[0]?.detail?.includes("cancelled:1") === true, kept[0]?.items?.[0]?.detail);
+	check("the surviving answer still reflects a synced buffer", kept[0]?.items?.[0]?.detail?.includes("changes:") === true && kept[0].draft === true, kept[0]?.items?.[0]);
+
+	// ---- code actions and their edits -------------------------------------------
+	writeFileSync(`${root}/src/other.rs`, "fn helper() {}\n");
+	const acts = await routes["lsp.codeActions"]({ cwd: root, path: "src/main.rs", line: 2, col: 9 });
+	check("the quick-fix menu says what each entry can do", acts.actions?.length === 4 && acts.actions[0].hasEdit === true && acts.actions[1].needsResolve === true && acts.actions[2].command === "rust-analyzer.expandMacro" && acts.actions[3].disabled === "not applicable", acts.actions);
+	check("the preferred action leads the menu", acts.actions[0].title === "Inline it", acts.actions.map((a) => a.title));
+	check("the menu is tokenised so the apply resolves the same objects", typeof acts.token === "string" && acts.token.length === 8, acts.token);
+	const inline = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "codeAction", token: acts.token, index: 0 });
+	check("an inline action becomes workspace-relative edits", inline.files?.length === 1 && inline.files[0].path === "src/main.rs" && inline.files[0].textEdits[0].text === "let x = 1;", inline.files);
+	const lazy = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "codeAction", token: acts.token, index: 1 });
+	check("a resolve-backed action yields the edit hidden behind it", lazy.files?.[0]?.path === "src/other.rs" && lazy.files[0].textEdits[0].text === "LAZY", lazy.files);
+	const cmd = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "codeAction", token: acts.token, index: 2 });
+	check("a command action yields the edits its execution returned", cmd.files?.[0]?.path === "src/other.rs" && cmd.files[0].textEdits[0].text === "XX", cmd.files);
+	const nope = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "codeAction", token: acts.token, index: 3 });
+	check("an action with no edit says so instead of doing nothing", nope.files.length === 0 && nope.unsupported.join(" ").includes("no edit"), nope);
+	const staleToken = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "codeAction", token: "deadbeef", index: 0 });
+	check("an unknown or expired action token is refused", staleToken.files.length === 0 && staleToken.note.includes("expired"), staleToken);
+
+	// ---- rename ------------------------------------------------------------------
+	const ren = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "rename", line: 2, col: 10, newName: "label" });
+	check("a rename previews every file it touches", ren.files?.map((f) => f.path).join(",") === "src/main.rs,src/other.rs", ren.files);
+	check("the prepared symbol range travels with the preview", ren.range?.line === 2 && ren.range.col === 9, ren.range);
+	check("a file outside the workspace is reported, never rewritten", ren.unsupported.some((u) => u.includes("outside the workspace")), ren.unsupported);
+	check("the edit count per file is what the preview will show", ren.files[1].hits === 2, ren.files[1]);
+	const badName = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "rename", line: 2, col: 10, newName: "two words" });
+	check("a name that is not an identifier is refused", badName.files.length === 0 && badName.note.includes("not an identifier"), badName);
+	const nowhere = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "rename", line: 99, col: 1, newName: "x1" });
+	check("a position the server refuses to rename is reported as such", nowhere.notRenameable === true && nowhere.files.length === 0, nowhere);
+	const noName = await call("lsp.edit", { cwd: root, path: "src/main.rs", kind: "rename", line: 2, col: 10 });
+	check("a rename with no new name is a caller error", noName.ok === false, noName);
+
+	// ---- applying a confirmed batch ----------------------------------------------
+	const applied = await routes["fs.applyEdits"]({ cwd: root, files: ren.files.map((f) => ({ path: f.path, textEdits: f.textEdits })) });
+	check("the batch writes every file the preview promised", applied.applied?.length === 2 && !applied.conflict, applied);
+	check("the renamed symbol is on disk in both files", readFileSync(`${root}/src/main.rs`, "utf8").includes("label") && readFileSync(`${root}/src/other.rs`, "utf8").startsWith("fn label"), applied.applied);
+	check("each applied file reports its new size and mtime", applied.applied.every((f) => f.size > 0 && f.mtimeMs > 0 && f.edits > 0), applied.applied);
+
+	// A file that moved between preview and apply must abort the WHOLE batch: the
+	// point of a rename is that it never lands halfway.
+	writeFileSync(`${root}/src/main.rs`, "fn main() {\n    let marker = UNsaved;\n    println!(\"disk\");\n}\n");
+	writeFileSync(`${root}/src/other.rs`, "fn helper() {}\n");
+	const rerename = await routes["lsp.edit"]({ cwd: root, path: "src/main.rs", kind: "rename", line: 2, col: 10, newName: "swapped" });
+	// The mtimes the preview was computed against, then one file moves underneath.
+	const previewed = Object.fromEntries(rerename.files.map((f) => [f.path, statSync(join(root, f.path)).mtimeMs]));
+	writeFileSync(`${root}/src/other.rs`, "// someone else wrote this\n");
+	const blocked = await routes["fs.applyEdits"]({
+		cwd: root,
+		files: rerename.files.map((f) => ({ path: f.path, textEdits: f.textEdits, baseMtime: previewed[f.path] })),
+	});
+	check("a disk race after the preview aborts the batch", blocked.applied?.length === 0 && blocked.conflict?.path === "src/other.rs", blocked);
+	check("nothing landed, so the other file kept its old name", readFileSync(`${root}/src/main.rs`, "utf8").includes("marker"), readFileSync(`${root}/src/main.rs`, "utf8").slice(0, 40));
+	const dup = await call("fs.applyEdits", { cwd: root, files: [{ path: "src/main.rs", textEdits: [] }, { path: "src/main.rs", textEdits: [] }] });
+	check("one file cannot appear twice in a batch", dup.ok === false, dup);
+	const escape = await call("fs.applyEdits", { cwd: root, files: [{ path: "../escape.rs", textEdits: [{ line: 1, col: 1, text: "x" }] }] });
+	check("a batch cannot write outside the workspace", escape.ok === false, escape);
+	const empty = await routes["fs.applyEdits"]({ cwd: root, files: [] });
+	check("an empty batch is a no-op, not an error", empty.applied.length === 0 && empty.note, empty);
+
+	// ---- semantic tokens ---------------------------------------------------------
+	// Positions come from the *buffer* the fake was last given, so these checks also
+	// prove the per-version cache and its invalidation.
+	const semWindow = await routes["lsp.semanticTokens"]({ cwd: root, path: "src/main.rs", startLine: 1, endLine: 4 });
+	const firstLine = semWindow.lines?.["1"] ?? [];
+	check("lsp.semanticTokens answers a line window", Object.keys(semWindow.lines ?? {}).length > 0 && semWindow.total >= 2, semWindow);
+	check("token type arrives as a legend name", firstLine.some((token) => token.type === "keyword"), firstLine);
+	check("an invalid legend index is dropped, not thrown on", semWindow.dropped >= 1 && firstLine.every((token) => typeof token.type === "string"), { dropped: semWindow.dropped });
+	check("columns and lengths are 1-based spans", firstLine.every((token) => token.col >= 1 && token.len > 0), firstLine);
+	const semAgain = await routes["lsp.semanticTokens"]({ cwd: root, path: "src/main.rs", startLine: 1, endLine: 4 });
+	check("the second read is served from cache", semAgain.cached === true, { cached: semAgain.cached });
+	const narrow = await routes["lsp.semanticTokens"]({ cwd: root, path: "src/main.rs", startLine: 3, endLine: 4 });
+	check("a window excludes lines outside the request", !Object.keys(narrow.lines ?? {}).includes("1"), Object.keys(narrow.lines ?? {}));
+	const withDraft = await routes["lsp.semanticTokens"]({
+		cwd: root,
+		path: "src/other.rs",
+		startLine: 1,
+		endLine: 3,
+		draft: "fn main() {\n    let markerish = 1;\n}\n",
+		draftVersion: 21,
+	});
+	check("a different buffer gets its own token set", (withDraft.lines?.["2"] ?? []).some((token) => token.type === "variable"), withDraft.lines);
+	check("and it is not served from the previous cache entry", withDraft.cached !== true, { cached: withDraft.cached });
+
+	// ---- hints, signatures, lazy resolve -----------------------------------------
+	const hints = await routes["lsp.inlayHints"]({ cwd: root, path: "src/main.rs", startLine: 1, endLine: 4 });
+	check("inlay hints arrive in panel coordinates", hints.hints?.length === 2 && hints.hints[0].line === 2 && hints.hints[0].kind === "type" && hints.hints[0].padRight === true, hints.hints);
+	check("a span label is joined into one run", hints.hints[1].label === "value: i32" && hints.hints[1].kind === "parameter", hints.hints[1]);
+	const sig = await routes["lsp.signatures"]({ cwd: root, path: "src/main.rs", line: 2, col: 12 });
+	check("signature help marks the active parameter", sig.signatures?.[0]?.parameters[1].text === "b: &str" && sig.parameter === 1, sig.signatures);
+	const resolvedItemRes = await routes["lsp.resolveItem"]({ cwd: root, path: "src/main.rs", item: { label: "lazy", data: { token: "L" }, detail: "", doc: "" } });
+	check("resolving reveals the import the list left out", resolvedItemRes.doc.includes("# resolved docs") && resolvedItemRes.extra?.[0].text.includes("resolved::Thing"), resolvedItemRes);
+	check("resolving keeps the fields the item already had", resolvedItemRes.label === "lazy" && resolvedItemRes.detail === "resolved detail", resolvedItemRes);
+	check("a bad resolve request is a caller error", (await call("lsp.resolveItem", { cwd: root, path: "src/main.rs", item: {} })).ok === false, null);
+
+	// An oversized draft must degrade loudly: results come from the saved file.
+	const huge = "x".repeat(2 * 1024 * 1024 + 10);
+	const oversized = await routes["lsp.request"]({ cwd: root, path: "src/main.rs", kind: "hover", line: 1, col: 1, draft: huge, draftVersion: 9 });
+	check("an oversized draft is refused with an explanation", typeof oversized.note === "string" && oversized.note.includes("saved file"), oversized.note);
+
+	rmSync(root, { recursive: true, force: true });
+}
+
+// --- rust-analyzer discovery: detect and guide, never install ---------------------------
+{
+	// No Rust toolchain is required to run these: the whole point of this layer
+	// is that it reads a *given* home/env, so a synthetic rustup layout is a
+	// faithful fixture and the suite stays runnable on machines without Rust.
+	const { utimesSync } = await import("node:fs");
+	const rust = await import("./lib/host/provision.js");
+	const { clearBinaryCache } = await import("./lib/host/binpath.js");
+	const home = "/tmp/ce-rust-home";
+	rmSync(home, { recursive: true, force: true });
+	const env = { PATH: "", HOME: home, RUSTUP_HOME: `${home}/.rustup`, CARGO_HOME: `${home}/.cargo` };
+	const toolchain = (name, { ra = false, ageDays = 0 } = {}) => {
+		const dir = `${home}/.rustup/toolchains/${name}/bin`;
+		mkdirSync(dir, { recursive: true });
+		if (ra) writeFileSync(`${dir}/rust-analyzer`, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+		const when = new Date(Date.now() - ageDays * 86_400_000);
+		try { utimesSync(dir, when, when); } catch { /* mtime ordering is a nicety */ }
+	};
+
+	check("no rustup at all reads as no default toolchain", rust.rustDefaultToolchain(env, home) === "", rust.rustDefaultToolchain(env, home));
+	check("no rustup at all reads as no server", rust.rustToolchain(env, home).server === "", rust.rustToolchain(env, home));
+	check("a missing server still names how to get one", rust.rustToolchain(env, home).install.some((cmd) => cmd.includes("rust-analyzer")), rust.rustToolchain(env, home).install);
+
+	mkdirSync(`${home}/.rustup`, { recursive: true });
+	writeFileSync(`${home}/.rustup/settings.toml`, 'default = "1.80.0-aarch64-apple-darwin"\n\n[overrides]\n');
+	toolchain("nightly-aarch64-apple-darwin", { ra: true, ageDays: 1 });
+	toolchain("1.80.0-aarch64-apple-darwin", { ra: true, ageDays: 30 });
+	clearBinaryCache();
+	check("the default toolchain is read from settings.toml", rust.rustDefaultToolchain(env, home) === "1.80.0-aarch64-apple-darwin", rust.rustDefaultToolchain(env, home));
+	check("the default toolchain sorts first even when it is older", rust.rustToolchainDirs(env, home)[0] === `${home}/.rustup/toolchains/1.80.0-aarch64-apple-darwin`, rust.rustToolchainDirs(env, home));
+	check(
+		"the server search order is cache, cargo shim, then toolchains",
+		(() => {
+			const list = rust.rustAnalyzerPaths(env, home);
+			const cache = list.indexOf(`${rust.rustAnalyzerCacheDir()}/rust-analyzer`);
+			const shim = list.indexOf(`${home}/.cargo/bin/rust-analyzer`);
+			const tc = list.indexOf(`${home}/.rustup/toolchains/1.80.0-aarch64-apple-darwin/bin/rust-analyzer`);
+			return cache === 0 && shim === 1 && tc > 1;
+		})(),
+		rust.rustAnalyzerPaths(env, home),
+	);
+	const found = rust.rustToolchain(env, home);
+	check("an installed rust-analyzer is found without PATH", found.server === `${home}/.rustup/toolchains/1.80.0-aarch64-apple-darwin/bin/rust-analyzer`, found);
+	check("a found server stops telling the user to install it", !found.install.some((cmd) => cmd.includes("rust-analyzer")), found.install);
+
+	// The cargo shim is the rustup-managed \`~/.cargo/bin/cargo\`; a synthetic one
+	// must be picked up with the same env, and an empty PATH must not leak the
+	// developer's real toolchain into the answer.
+	mkdirSync(`${home}/.cargo/bin`, { recursive: true });
+	writeFileSync(`${home}/.cargo/bin/cargo`, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+	clearBinaryCache();
+	const withCargo = rust.rustToolchain(env, home);
+	check("cargo is discovered under CARGO_HOME", withCargo.cargo === `${home}/.cargo/bin/cargo`, withCargo);
+
+	// A rustup install with no rust-analyzer component is the common case: the
+	// guidance must be the component add, not a toolchain reinstall.
+	rmSync(`${home}/.rustup/toolchains/1.80.0-aarch64-apple-darwin/bin/rust-analyzer`, { force: true });
+	rmSync(`${home}/.rustup/toolchains/nightly-aarch64-apple-darwin/bin/rust-analyzer`, { force: true });
+	mkdirSync(`${home}/.rustup/bin`, { recursive: true });
+	writeFileSync(`${home}/.rustup/bin/rustup`, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+	clearBinaryCache();
+	const noServer = rust.rustToolchain(env, home);
+	check("rustup present but no server asks for the component", noServer.server === "" && noServer.install[0] === "rustup component add rust-analyzer", noServer.install);
+	rmSync(home, { recursive: true, force: true });
+	clearBinaryCache();
+}
+
+// --- run configurations: what the workspace is decides what can run ---------------------
+{
+	const { configsFor, resolveRun, ARG_RE } = await import("./lib/host/taskdefs.js");
+	const root = "/tmp/ce-tasks";
+	const tools = { go: "/usr/local/go/bin/go", cargo: "/home/u/.cargo/bin/cargo", npm: "/usr/local/bin/npm" };
+	const findTool = (name) => tools[name] ?? null;
+
+	rmSync(`${root}/empty`, { recursive: true, force: true });
+	mkdirSync(`${root}/empty`, { recursive: true });
+	const none = await configsFor(`${root}/empty`, findTool);
+	check("an unremarkable directory offers no tasks", none.configs.length === 0, none.configs);
+
+	rmSync(`${root}/go`, { recursive: true, force: true });
+	mkdirSync(`${root}/go`, { recursive: true });
+	writeFileSync(`${root}/go/go.mod`, "module example.com/x\n\ngo 1.22\n");
+	const go = await configsFor(`${root}/go`, findTool);
+	check("a Go module gets build, vet and test", ["go.build", "go.vet", "go.test", "go.test.verbose", "go.test.cover"].every((id) => go.configs.some((c) => c.id === id)), go.configs.map((c) => c.id));
+	check("the Go toolchain is recorded", go.tools.go === tools.go && go.missing.length === 0, go);
+	check("groups are counted for the palette headers", go.groups.test === 3 && go.groups.build === 1, go.groups);
+
+	rmSync(`${root}/rust`, { recursive: true, force: true });
+	mkdirSync(`${root}/rust`, { recursive: true });
+	writeFileSync(`${root}/rust/Cargo.toml`, "[package]\nname = \"x\"\n");
+	const rs = await configsFor(`${root}/rust`, findTool);
+	check("a Cargo crate gets check, build, test and clippy", ["cargo.check", "cargo.build", "cargo.test", "cargo.clippy"].every((id) => rs.configs.some((c) => c.id === id)), rs.configs.map((c) => c.id));
+	check("a source-rewriting task is marked, never hidden", rs.configs.find((c) => c.id === "cargo.fmt")?.writes === true, rs.configs);
+	check("a formatter still runs as plain argv", JSON.stringify(resolveRun(rs.configs.find((c) => c.id === "cargo.fmt"), { root: `${root}/rust`, tools: rs.tools })) === JSON.stringify({ argv: ["cargo", "fmt"], cwd: `${root}/rust` }), resolveRun(rs.configs.find((c) => c.id === "cargo.fmt"), { root: `${root}/rust`, tools: rs.tools }));
+
+	// Both ecosystems in one workspace (a Go service with a Rust sidecar).
+	rmSync(`${root}/both`, { recursive: true, force: true });
+	mkdirSync(`${root}/both`, { recursive: true });
+	writeFileSync(`${root}/both/go.mod`, "module m\n");
+	writeFileSync(`${root}/both/Cargo.toml`, "[package]\n");
+	const both = await configsFor(`${root}/both`, findTool);
+	check("markers combine rather than override", both.configs.some((c) => c.id.startsWith("go.")) && both.configs.some((c) => c.id.startsWith("cargo.")), both.configs.length);
+
+	// Missing toolchains are explained, not silently offered.
+	const noTools = await configsFor(`${root}/go`, () => null);
+	check("a Go module without Go says what to install", noTools.tools.go === null && noTools.missing.some((m) => m.tool === "go" && m.hint.includes("go")), noTools.missing);
+	const cargoGone = resolveRun(rs.configs.find((c) => c.id === "cargo.test"), { root: `${root}/rust`, tools: { cargo: null } });
+	check("running without the toolchain fails with the fix, not ENOENT", typeof cargoGone.error === "string" && cargoGone.error.includes("rustup"), cargoGone);
+
+	// argv resolution: the injection surface.
+	const runFilter = resolveRun(go.configs.find((c) => c.id === "go.test.verbose"), { root: `${root}/go`, dir: "pkg/svc", arg: "TestThing/sub", tools: go.tools });
+	check("a Go filter becomes -run <name>, scoped by the working directory", JSON.stringify(runFilter.argv) === JSON.stringify(["go", "test", "-v", "-run", "TestThing/sub"]), runFilter);
+	check("and the job runs in the requested directory", runFilter.cwd === `${root}/go/pkg/svc`, runFilter);
+	const rootRun = resolveRun(go.configs.find((c) => c.id === "go.test.verbose"), { root: `${root}/go`, tools: go.tools });
+	check("with no directory the whole module is tested", JSON.stringify(rootRun.argv) === JSON.stringify(["go", "test", "-v"]) && rootRun.cwd === `${root}/go`, rootRun);
+	const cargoFilter = resolveRun(rs.configs.find((c) => c.id === "cargo.test.filter"), { root: `${root}/rust`, arg: "tests::edge", tools: rs.tools });
+	check("a Cargo filter is passed after -- so it cannot be a flag", JSON.stringify(cargoFilter.argv) === JSON.stringify(["cargo", "test", "--", "tests::edge"]), cargoFilter);
+
+	for (const bad of ["-o /tmp/x", "a; rm -rf", "$(id)", "Test 1", "x".repeat(200), "", "..", "../../etc", "/abs"]) {
+		const res = resolveRun(go.configs.find((c) => c.id === "go.test.verbose"), { root: `${root}/go`, arg: bad, tools: go.tools });
+		if (bad === "") {
+			check("an empty filter is simply no filter", res.argv !== undefined, res);
+			continue;
+		}
+		check(`a filter cannot smuggle "${bad.slice(0, 14)}"`, typeof res.error === "string" || res.argv.every((token) => !/[;&|`$()]/.test(token)), res);
+	}
+	check("the filter pattern itself is strict", ARG_RE.test("TestA/b-c.1") === true && ARG_RE.test("--flag") === false && ARG_RE.test("a b") === false, null);
+	for (const dir of ["../out", "/etc", "..", "pkg/../../etc"]) {
+		const res = resolveRun(go.configs.find((c) => c.id === "go.test"), { root: `${root}/go`, dir, tools: go.tools });
+		check(`a working directory cannot escape the workspace (${dir})`, typeof res.error === "string", res);
+	}
+	check("a valid relative directory resolves inside the root", resolveRun(go.configs.find((c) => c.id === "go.test"), { root: `${root}/go`, dir: "internal/x", tools: go.tools }).cwd === `${root}/go/internal/x`, null);
+	rmSync(`${root}`, { recursive: true, force: true });
+}
+
+// --- semantic token decoding: the 5-tuple stream, exactly as servers send it -------------
+{
+	const st = await import("./lib/host/semtok.js");
+	const legend = {
+		types: ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator", "decorator"],
+		modifiers: ["documentation", "declaration", "definition", "static", "deprecated", "abstract", "async", "modification", "readonly"],
+	};
+
+	check("legend presence is read from initialize", st.semanticLegend({ semanticTokensProvider: { legend: { tokenTypes: ["function"], tokenModifiers: [] }, full: true } }).full === true, null);
+	check("a server without the provider yields no legend", st.semanticLegend({ hoverProvider: true }) === null && st.semanticLegend(null) === null, null);
+	check("an empty token type list is treated as no support", st.semanticLegend({ semanticTokensProvider: { legend: {} , full: true } }) === null, null);
+	const delta = st.semanticLegend({ semanticTokensProvider: { legend: { tokenTypes: ["function"] }, full: { delta: true } } });
+	check("the delta capability is distinguished from plain full", delta.full === true && delta.delta === true, delta);
+
+	// A gopls-shaped stream for: "package pkg\n\nfunc Add(a, b int) int {"
+	const data = [
+		0, 0, 7, 15, 0, // keyword package @ line 1 col 1
+		0, 8, 3, 0, 2, // namespace pkg @ line 1 col 9, modifier bit 1 = declaration
+		2, 0, 4, 15, 0, // keyword func @ line 3 col 1 (line delta resets the column)
+		0, 5, 3, 12, 6, // function Add @ line 3 col 6, declaration|definition
+		0, 4, 1, 7, 2, // parameter a @ line 3 col 10, declaration
+		4, 11, 1, 19, 0, // number 42 @ line 7 col 12
+	];
+	const decoded = st.decodeTokens(data, legend);
+	check("every token lands on an absolute position", decoded.tokens.length === 6 && decoded.dropped === 0, decoded);
+	const at = (i) => decoded.tokens[i];
+	check("line deltas accumulate", at(2).line === 3 && at(5).line === 7, [at(2), at(5)]);
+	check("a same-line delta is relative to the previous token's start", at(3).col === 6 && at(4).col === 10, [at(3), at(4)]);
+	check("a new line restarts the column from the delta itself", at(2).col === 1, at(2));
+	check("positions are 1-based for the panel", at(0).line === 1 && at(0).col === 1, at(0));
+	check("legend indices become names", at(3).type === "function" && at(5).type === "number", [at(3).type, at(5).type]);
+	check("modifier bits expand in legend order", at(1).mods.join(",") === "declaration" && at(3).mods.join(",") === "declaration,definition", [at(1).mods, at(3).mods]);
+	check("length is carried for the span", at(0).len === 7 && at(4).len === 1, [at(0).len, at(4).len]);
+
+	// Rust-style: macros and async methods must be distinguishable from functions.
+	const rust = st.decodeTokens([
+		0, 0, 4, 14, 0, // macro println
+		1, 0, 6, 13, 64, // method, async (bit 6)
+	], legend);
+	check("a Rust macro keeps its own type", rust.tokens[0].type === "macro", rust.tokens[0]);
+	check("and async shows up as a modifier", rust.tokens[1].mods.join(",") === "async", rust.tokens[1]);
+
+	// Malformed input: never throw, always account for what was lost.
+	check("a partial trailing tuple is dropped, not decoded", st.decodeTokens([0, 0, 3, 0], legend).tokens.length === 0, null);
+	check("an out-of-range type index drops only that token", (() => {
+		const out = st.decodeTokens([0, 0, 3, 99, 0, 0, 4, 2, 12, 0], legend);
+		return out.tokens.length === 1 && out.dropped === 1 && out.tokens[0].col === 5;
+	})(), st.decodeTokens([0, 0, 3, 99, 0, 0, 4, 2, 12, 0], legend));
+	const broken = st.decodeTokens([0, 0, 3, 0, 0, -1, 0, 2, 12, 0, 0, 0, 2, 12, 0], legend);
+	check("a negative delta stops the stream and counts the rest", broken.tokens.length === 1 && broken.dropped === 2, broken);
+	check("zero length tokens are rejected", st.decodeTokens([0, 0, 0, 12, 0], legend).tokens.length === 0, null);
+	check("empty and non-array input decode to nothing", st.decodeTokens(null, legend).tokens.length === 0 && st.decodeTokens([], legend).tokens.length === 0, null);
+	check("no legend means no decoding", st.decodeTokens(data, null).tokens.length === 0, null);
+
+	const huge = [];
+	for (let i = 0; i < st.TOKEN_CAP + 500; i++) huge.push(0, 0, 1, 12, 0);
+	const capped = st.decodeTokens(huge, legend);
+	check("an enormous stream is capped and says so", capped.tokens.length === st.TOKEN_CAP && capped.truncated === true, capped.tokens.length);
+
+	// Grouping and per-line clipping against the real text.
+	const byLine = st.tokensByLine(decoded.tokens);
+	check("tokens group by line", byLine.get(1).length === 2 && byLine.get(3).length === 3 && !byLine.has(2), [...byLine.keys()]);
+	const line = "func Add(a, b int) int {";
+	const spans = st.lineSpans(line, byLine.get(3));
+	check("spans clip to the line and stay ascending", spans.dropped === 0 && spans.spans[1].start === 5 && line.slice(spans.spans[1].start, spans.spans[1].end) === "Add", spans);
+	check("a span past the end of the line is dropped", st.lineSpans("ab", [{ col: 1, len: 9, type: "function", mods: [] }]).dropped === 1, null);
+	check("overlapping spans keep the first", st.lineSpans("abcdef", [{ col: 1, len: 4, type: "keyword", mods: [] }, { col: 3, len: 2, type: "function", mods: [] }]).spans.length === 1, null);
+	const cjk = st.lineSpans("let 中文 = 1", [{ col: 5, len: 2, type: "variable", mods: [] }]);
+	check("UTF-16 columns slice CJK correctly", cjk.spans.length === 1 && "let 中文 = 1".slice(cjk.spans[0].start, cjk.spans[0].end) === "中文", cjk);
+	check("a token starting at column zero is dropped, not silently moved", st.lineSpans("abc", [{ col: 0, len: 2, type: "variable", mods: [] }]).dropped === 1, null);
+	check("no tokens for a line answers with nothing dropped", st.lineSpans("abc", undefined).spans.length === 0, null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ""}`);

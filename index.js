@@ -38,8 +38,7 @@ import { createVaultService } from "./lib/host/vault.js";
 import { dbRoutes, closeAll as closeAllDb, setDbProfileService } from "./lib/host/db.js";
 import { createDbProfileService } from "./lib/host/dbprofiles.js";
 import { createToolboxTools } from "./lib/host/tools.js";
-import { setExternalTerminalApp } from "./lib/host/external-terminal.js";
-import { gitWorktreeRemove, reclaimArchivedCheckout } from "./lib/host/worktrees.js";
+import { gitWorktreeRemove, poolPathForLegacy, reclaimArchivedCheckout, reclaimRemovedCheckout } from "./lib/host/worktrees.js";
 import { insideFence } from "./lib/host/fence.js";
 
 /** Plugin configuration schema. Fields are read at apply time; changes require
@@ -59,7 +58,6 @@ export const Config = z.object({
 	provisionLanguageServers: z.boolean().default(true).describe("Install the Go language server (gopls) into the plugin's cache on first use. Requires the Go toolchain; TypeScript/Python servers ship as package dependencies."),
 	apiTimeoutMs: z.number().default(30_000).describe("Default timeout for API workbench requests (1000–120000 ms)."),
 	collectionDir: z.string().default("").describe("Workspace-relative .bru collection directory for the API workbench."),
-	terminalApp: z.string().default("").describe("Terminal application opened by the External Terminal action (macOS app name, e.g. iTerm or Warp; empty probes iTerm then Terminal)."),
 	dbDefaultDriver: z.string().default("sqlite").describe("Default database driver for new connections (sqlite, mysql, postgres)."),
 }).prefault({});
 
@@ -68,8 +66,6 @@ function apply(ctx, config = {}) {
 	// config reaches it (see Config above).
 	setLspOptions({ goplsCommand: config.goplsCommand ?? "", idleMs: config.lspIdleMs, maxServers: config.lspMaxServers });
 	setProvisionOptions({ auto: config.provisionLanguageServers !== false });
-	// Deployment preference for the External Terminal action; "" probes at open time.
-	setExternalTerminalApp(typeof config?.terminalApp === "string" ? config.terminalApp : "");
 	let browser;
 	let vault;
 	ctx.inject(["storageDomain"], (storageCtx) => {
@@ -176,16 +172,47 @@ function apply(ctx, config = {}) {
 		}, "code-explorer: api route");
 	});
 
-	// Archive cleanup: a Session that lives in an `.agents/worktrees/` checkout
-	// (how the branch-conversation flow starts one) gives that checkout back
-	// when it is archived — but only when the checkout is ours, clean, and no
-	// other live Session still stands in it. The branch always survives; only
-	// the working tree goes. A Workspace record that pointed at the removed
-	// checkout is dropped once nothing but archived Sessions remain in it.
+	// Worktree cleanup. A branch conversation lives in a generated `.worktrees`
+	// checkout, and two events end its life: the Session is archived, or the
+	// Workspace record that pointed at it is deleted. Both paths take the
+	// checkout back and never the branch — see lib/host/worktrees.js.
 	ctx.inject(["workspaceRegistry", "sessionQuery", "sessions"], (archiveCtx) => {
-		// Compositions without the Workspace/Session providers simply have no
-		// archive to clean up after.
-		if (typeof archiveCtx.on !== "function" || typeof archiveCtx.sessions?.get !== "function" || typeof archiveCtx.sessionQuery?.listSessions !== "function" || archiveCtx.workspaceRegistry === undefined) return;
+		// Compositions without the Workspace/Session providers have nothing to
+		// clean up after.
+		if (typeof archiveCtx.on !== "function" || typeof archiveCtx.sessions?.get !== "function" || typeof archiveCtx.sessionQuery?.listSessions !== "function" || typeof archiveCtx.workspaceRegistry?.list !== "function") return;
+		const registry = archiveCtx.workspaceRegistry;
+		/**
+		 * Live Workspace records, refreshed from the registry's authoritative
+		 * in-memory list on every `workspace` change: a delete frame carries no
+		 * value, so the directory a record pointed at only exists here.
+		 */
+		const snapshot = () => {
+			const seen = new Map();
+			for (const workspace of registry.list() ?? []) {
+				if (typeof workspace?.path !== "string" || workspace.path === "") continue;
+				seen.set(String(workspace.id), { path: workspace.path, sessionIds: (workspace.sessionIds ?? []).map(String) });
+			}
+			return seen;
+		};
+		let trackedWorkspaces = snapshot();
+		/** Whether a still-registered project owns `path` (not the one being cleaned up). */
+		const ownedByOther = (path) => {
+			for (const record of trackedWorkspaces.values()) {
+				if (record.path === path) return true;
+			}
+			return false;
+		};
+		/** Sessions still standing in `checkout`, beyond the ones `released` disowns. */
+		const liveElsewhere = async (checkout, released) => {
+			const records = await archiveCtx.sessionQuery.listSessions();
+			const archived = new Set(registry.archivedSessionIds ?? []);
+			return records.some((record) => {
+				const other = record.header?.cwd;
+				const id = record.header?.id;
+				return id !== undefined && !released.has(String(id)) && !archived.has(String(id)) && typeof other === "string" && insideFence(checkout, other);
+			});
+		};
+		const removeCheckout = async (root, checkout) => { await gitWorktreeRemove(root, "", { path: checkout, force: false }); };
 		const reclaim = (sessionId) => reclaimArchivedCheckout(sessionId, {
 			cwdOf: async (id) => {
 				const live = archiveCtx.sessions.get(id);
@@ -193,18 +220,15 @@ function apply(ctx, config = {}) {
 				const records = await archiveCtx.sessionQuery.listSessions();
 				return records.find((record) => record.header.id === id)?.header?.cwd;
 			},
-			referencedByOther: async (checkout, id) => {
-				const records = await archiveCtx.sessionQuery.listSessions();
-				const archived = new Set(archiveCtx.workspaceRegistry.archivedSessionIds ?? []);
-				return records.some((record) => {
-					const other = record.header.cwd;
-					return record.header.id !== id && typeof other === "string" && !archived.has(record.header.id) && insideFence(checkout, other);
-				});
-			},
-			remove: async (root, checkout) => { await gitWorktreeRemove(root, "", { path: checkout, force: false }); },
-			workspaceAt: async (path) => archiveCtx.workspaceRegistry.resolveByPath?.(path),
-			deleteWorkspace: async (workspaceId) => { await archiveCtx.workspaceRegistry.delete(workspaceId); },
-			archivedIds: new Set(archiveCtx.workspaceRegistry.archivedSessionIds ?? []),
+			referencedByOther: (path) => liveElsewhere(path, new Set([String(sessionId)])),
+			ownedByOther,
+			remove: removeCheckout,
+			// The record a reclaimed checkout belonged to: the one registered on
+			// that directory, or the one still naming the legacy path it moved from.
+			workspaceAt: async (path) =>
+				registry.resolveByPath?.(path) ?? [...trackedWorkspaces.values()].find((record) => poolPathForLegacy(record.path) === path),
+			deleteWorkspace: async (workspaceId) => { await registry.delete(workspaceId); },
+			archivedIds: new Set(registry.archivedSessionIds ?? []),
 		}).catch((error) => {
 			archiveCtx.logger?.warn?.("code-explorer: worktree reclaim skipped for %s: %s", sessionId, String(error?.message ?? error));
 			return { removed: false, reason: "failed" };
@@ -213,6 +237,33 @@ function apply(ctx, config = {}) {
 			const off = archiveCtx.on("workspace/session-archived", ({ sessionId }) => { void reclaim(sessionId); });
 			return () => { off?.(); };
 		}, "code-explorer: worktree archive cleanup");
+
+		// Deleting a project removes only its registration: DSH leaves the folder,
+		// the files, and the session histories in place, and there is no
+		// workspace-deleted event. The registry's durable writes are visible as
+		// `domain/changed`, so the deleted record is picked out of the snapshot.
+		const reclaimRemoved = (record) => reclaimRemovedCheckout(record.path, {
+			referencedByOther: (path) => liveElsewhere(path, new Set(record.sessionIds)),
+			ownedByOther,
+			remove: removeCheckout,
+		}).catch((error) => {
+			archiveCtx.logger?.warn?.("code-explorer: checkout reclaim skipped for %s: %s", record.path, String(error?.message ?? error));
+			return { removed: false, reason: "failed" };
+		});
+		archiveCtx.effect(() => {
+			const off = archiveCtx.on("domain/changed", (change) => {
+				if (change?.domain !== "workspace" || change?.table !== "workspaces") return;
+				const id = String(change.key ?? "");
+				const gone = trackedWorkspaces.get(id);
+				trackedWorkspaces = snapshot();
+				// A record that never appeared here keeps its folder: guessing which
+				// directory a removed row stood on is not cleanup. The archive path
+				// above lands here too, after it has already removed the checkout.
+				if (change.operation !== "deleted" || gone === undefined || trackedWorkspaces.has(id)) return;
+				void reclaimRemoved(gone);
+			});
+			return () => { off?.(); };
+		}, "code-explorer: worktree removal cleanup");
 	});
 
 	ctx.effect(() => () => {

@@ -10,7 +10,8 @@ const { buildLineStates, tokenizeLine, wordAt, langFor } = await import("./src/c
 const { parseDiff } = await import("./src/client/diff.js");
 const { draftDiskDiff } = await import("./src/client/draftdiff.js");
 const sourceDescriptor = (await import("./src/client/index.js")).default;
-const { branchPickerRows, branchScore, checkoutTitle, hostAnnotatesMerged, installBranchConversations, placementBefore, repoLabel, worktreeNameError } = await import("./src/client/worktrees.js");
+const { fuzzyScore, matchScore } = await import("./src/client/fuzzy.js");
+const { branchPickerRows, checkoutTitle, hostAnnotatesMerged, installBranchConversations, placementBefore, repoLabel, worktreeNameError } = await import("./src/client/worktrees.js");
 const ReactStub = (await import("./test-support/react-stub.mjs")).default;
 
 let pass = 0;
@@ -63,12 +64,12 @@ const check = (name, cond, extra) => {
 }
 
 // Branch search is a subsequence match, so abbreviated queries still find the branch.
-check("branch search accepts an empty query", branchScore("", "release/2.3") === 0);
-check("branch search matches a subsequence", branchScore("fads", "feat/ads-fatigue-control") !== null, branchScore("fads", "feat/ads-fatigue-control"));
-check("branch search matches abbreviations across separators", branchScore("rel23", "release/2.3") !== null, branchScore("rel23", "release/2.3"));
-check("branch search rejects a non-subsequence", branchScore("zzz", "master") === null, branchScore("zzz", "master"));
-check("branch search ranks an exact prefix first", branchScore("master", "master") > branchScore("master", "master-backup"), [branchScore("master", "master"), branchScore("master", "master-backup")]);
-check("branch search is case-insensitive", branchScore("FEAT", "feat/x") !== null, branchScore("FEAT", "feat/x"));
+check("branch search accepts an empty query", fuzzyScore("", "release/2.3") === 0);
+check("branch search matches a subsequence", fuzzyScore("fads", "feat/ads-fatigue-control") !== null, fuzzyScore("fads", "feat/ads-fatigue-control"));
+check("branch search matches abbreviations across separators", fuzzyScore("rel23", "release/2.3") !== null, fuzzyScore("rel23", "release/2.3"));
+check("branch search rejects a non-subsequence", fuzzyScore("zzz", "master") === null, fuzzyScore("zzz", "master"));
+check("branch search ranks an exact prefix first", fuzzyScore("master", "master") > fuzzyScore("master", "master-backup"), [fuzzyScore("master", "master"), fuzzyScore("master", "master-backup")]);
+check("branch search is case-insensitive", fuzzyScore("FEAT", "feat/x") !== null, fuzzyScore("FEAT", "feat/x"));
 
 // A generated Workspace is placed under the repository it came from.
 {
@@ -478,6 +479,24 @@ const goCells = buildTokenCells("func main() {}", "go", 0, 7, null);
 check("buildTokenCells tags go identifiers with jump hooks", goCells.some((c) => c.props["data-ce-w"] === "main" && c.props["data-ce-l"] === 7 && String(c.props.className).includes("ce-jump")), goCells.map((c) => c.props));
 const flashCells = buildTokenCells("x := helper(1)", "go", 0, 1, { line: 1, col: 6, word: "helper" });
 check("buildTokenCells flash marks the exact token", flashCells.some((c) => String(c.props.className).includes("ce-mark")), flashCells.map((c) => c.props.className));
+// The pair that broke: semantic colouring on by default repainted the line and dropped
+// the anchor the click payload is built from, so a jump asked for column 1.
+const semCells = buildTokenCells("func main() {}", "go", 0, 7, null, null, null, [{ col: 6, len: 4, type: "function", mods: ["declaration"] }]);
+const semMain = semCells.find((c) => c.props["data-ce-w"] === "main");
+check("semantic painting keeps the click payload correct", semMain !== undefined && semMain.props["data-ce-c"] === 6 && semMain.props["data-ce-l"] === 7 && String(semMain.props.className).includes("ce-fn"), semMain?.props);
+check("and every hookable cell still carries its column", semCells.filter((c) => c.props["data-ce-w"]).every((c) => Number.isFinite(c.props["data-ce-c"]) && c.props["data-ce-c"] >= 1), semCells.map((c) => [c.props["data-ce-c"], c.props["data-ce-w"]]));
+// The landing marker. A jump sets the cursor to {line, col, word}; the read view has no
+// caret of its own, so this highlight is the only thing saying "you are on Sum".
+const atSum = buildTokenCells("func Sum(a, b int) int {", "go", 0, 3, null, { line: 3, col: 6, word: "Sum" });
+check("a jump marks the exact symbol, not just the line", atSum.some((c) => String(c.props.className).includes("ce-mark-cur") && c.children?.[0] === "Sum"), atSum.map((c) => [c.children?.[0], String(c.props.className).includes("ce-mark-cur")]));
+const atSumSem = buildTokenCells("func Sum(a, b int) int {", "go", 0, 3, null, { line: 3, col: 6, word: "Sum" }, null, [{ col: 6, len: 3, type: "function", mods: [] }]);
+check("the marker survives semantic repainting", atSumSem.some((c) => String(c.props.className).includes("ce-mark-cur") && c.children?.[0] === "Sum"), atSumSem.map((c) => [c.children?.[0], c.props.className]));
+const stale = buildTokenCells("func Sum(a, b int) int {", "go", 0, 3, null, { line: 3, col: 10, word: "Sum" });
+check("a cursor whose word is not at that column marks nothing", !stale.some((c) => String(c.props.className).includes("ce-mark-cur")), stale.map((c) => [c.children?.[0], c.props.className]));
+const stillText = buildTokenCells("func Sum(a, b int) int {", "go", 0, 3, null, { line: 3, col: 6, text: "Sum" });
+check("the explicit text field still works", stillText.some((c) => String(c.props.className).includes("ce-mark-cur")), null);
+check("no cursor means no marker", !buildTokenCells("func Sum() {}", "go", 0, 3, null, null).some((c) => String(c.props.className).includes("ce-mark-cur")), null);
+check("a marker on a different line does not leak", !buildTokenCells("func Sum() {}", "go", 0, 4, null, { line: 3, col: 6, word: "Sum" }).some((c) => String(c.props.className).includes("ce-mark-cur")), null);
 const textCells = buildTokenCells("hello world", "text", 0, 1, null);
 check("buildTokenCells plain text has no jump hooks", textCells.every((c) => c.props["data-ce-l"] === undefined), textCells.map((c) => c.props));
 const jsCells = buildTokenCells("const kit = 1;", "js", 0, 3, null);
@@ -589,35 +608,6 @@ const Launch = makeLauncher({ registry: fakeRegistry, sidebarRight: { openTab: (
 check("launcher renders element", Launch({}) != null, null);
 check("launcher null on empty registry", makeLauncher({ registry: { entries: () => [] }, sidebarRight: { openTab: () => {} }, getShortcuts: () => null, t: (k) => k })({}) === null, null);
 
-// --- External terminal entry: the workspace asks the Host to open the OS terminal -----------
-const { createTerminalEntry, externalTerminalAvailable, inertTerminalEntry } = await import("./src/client/terminal.js");
-const desktopGlobal = { dshDesktop: { protocolVersion: 1 } };
-check("external terminal is offered where a desktop session exists", externalTerminalAvailable(desktopGlobal.dshDesktop) === true && externalTerminalAvailable(undefined) === false, null);
-const noDesktop = createTerminalEntry({ desktop: undefined, call: async () => ({ ok: true }) });
-check("external terminal hides and refuses without a desktop session", noDesktop.available() === false && (await noDesktop.open("/w")).reason === "unavailable", null);
-const noSession = createTerminalEntry({ desktop: desktopGlobal.dshDesktop, call: async () => ({ ok: true }) });
-check("external terminal needs a session directory", (await noSession.open("")).reason === "noSession" && (await noSession.open(undefined)).reason === "noSession", null);
-const calls = [];
-const opener = createTerminalEntry({ desktop: desktopGlobal.dshDesktop, call: async (route, body) => { calls.push([route, body]); return { ok: true, value: { app: "iTerm", cwd: body.cwd, launcher: "open" } }; } });
-const opened = await opener.open("/w/project");
-check("external terminal asks the Host for the session directory", opened.ok === true && calls[0][0] === "terminal.open" && calls[0][1].cwd === "/w/project" && opened.value.app === "iTerm", { calls, opened });
-const failing = createTerminalEntry({ desktop: desktopGlobal.dshDesktop, call: async () => ({ ok: false, error: "no terminal application found (tried: iTerm, Terminal)" }) });
-const failed = await failing.open("/w");
-check("external terminal carries the Host failure verbatim", failed.ok === false && failed.reason === "failed" && failed.error.includes("tried: iTerm, Terminal"), failed);
-const throwing = createTerminalEntry({ desktop: desktopGlobal.dshDesktop, call: async () => { throw new Error("connection lost"); } });
-const transportFailed = await throwing.open("/w");
-check("external terminal turns a transport failure into a reason", transportFailed.reason === "failed" && transportFailed.error === "connection lost", transportFailed);
-let termClock = 0;
-const debounced = createTerminalEntry({ desktop: desktopGlobal.dshDesktop, now: () => termClock, debounceMs: 900, call: async () => ({ ok: true }) });
-check("a double click inside the debounce window opens one window", (await debounced.open("/w")).ok === true && (await debounced.open("/w")).reason === "busy", null);
-termClock = 1000;
-check("a later click opens again once the window has appeared", (await debounced.open("/w")).ok === true, null);
-check("inert terminal entry never claims a terminal", inertTerminalEntry.available() === false && (await inertTerminalEntry.open("/w")).ok === false, null);
-const terminalCopy = ["toolbar.terminal", "toolbar.terminalHint", "command.terminal", "terminal.fail.noSession", "terminal.fail.unavailable", "terminal.fail.failed"];
-const { zh: zhDict, en: enDict } = await import("./src/client/locale.js");
-check("terminal copy exists in both dictionaries", terminalCopy.every((key) => typeof zhDict[key] === "string" && zhDict[key] !== "" && typeof enDict[key] === "string" && enDict[key] !== ""), terminalCopy.filter((key) => typeof zhDict[key] !== "string" || typeof enDict[key] !== "string"));
-check("zh and en dictionaries stay key-identical", Object.keys(zhDict).length === Object.keys(enDict).length && Object.keys(zhDict).every((key) => key in enDict) && Object.keys(enDict).every((key) => key in zhDict), [Object.keys(zhDict).filter((key) => !(key in enDict)), Object.keys(enDict).filter((key) => !(key in zhDict))]);
-
 // --- Native left navigation routes tools to the current right-side workspace ----------------
 const { collectLeftTools, makeLeftToolRouter, installLeftTools, WorkspaceGuide, LEFT_TOOL_PREFIX, isHiddenLeftToolKind } = await import("./src/client/lefttools.js");
 const { definition, apiDefinition, skillsDefinition } = await import("./src/client/register.js");
@@ -630,8 +620,9 @@ const leftRegistryListeners = new Set();
 const leftRegistry = { entries: () => leftDefinitions, subscribe(fn) { leftRegistryListeners.add(fn); return () => leftRegistryListeners.delete(fn); } };
 const leftTools = collectLeftTools(leftRegistry, (k) => k);
 check("left navigation collects workspace API skills, browser and the product terminal", leftTools.map((tool) => tool.kind).join() === "code,code-api,code-skills,browser,terminal", leftTools.map((tool) => tool.kind));
-check("no host tool row is folded away now that the workspace opens the system terminal", isHiddenLeftToolKind("terminal") === false && isHiddenLeftToolKind("browser") === false && leftTools.some((tool) => tool.kind === "terminal"), leftTools.map((tool) => tool.kind));
-check("owned tools have no duplicate right guide entries", leftDefinitions.slice(0,3).every((entry) => entry.guide.length === 0), null);
+check("the product terminal row stays: this workspace no longer ships one", isHiddenLeftToolKind("terminal") === false && isHiddenLeftToolKind("browser") === false && leftTools.some((tool) => tool.kind === "terminal"), leftTools.map((tool) => tool.kind));
+check("the terminal row is named after the place, not the action", leftTools.find((tool) => tool.kind === "terminal").label() === "leftTools.terminal" && leftTools.find((tool) => tool.kind === "browser").label() === "Browser", [leftTools.find((tool) => tool.kind === "terminal").label(), leftTools.find((tool) => tool.kind === "browser").label()]);
+	check("owned tools have no duplicate right guide entries", leftDefinitions.slice(0,3).every((entry) => entry.guide.length === 0), null);
 check("right workspace guide contains no launcher buttons", !collect(WorkspaceGuide({ t: (k) => k })).some((node) => node.type === "button"), null);
 let selectedLeftPanel = null;
 let leftSession = "session-A";
@@ -993,6 +984,10 @@ const rt = parseCurl(toCurl({ method: "POST", url: "https://a.b/r?q=1", headers:
 check("toCurl → parseCurl roundtrip preserves request", rt.method === "POST" && rt.url === "https://a.b/r?q=1" && rt.headers.some((hd) => hd.name === "A" && hd.value === "b c") && rt.body === '{"k":"v v"}', rt);
 const rtMp = parseCurl(toCurl({ method: "POST", url: "https://a.b/u", headers: [], bodyType: "multipart", formPairs: [{ name: "f", value: "hello world" }] }));
 check("toCurl multipart roundtrips as -F pairs", rtMp.multipart?.[0]?.name === "f" && rtMp.multipart[0].value === "hello world" && rtMp.method === "POST", rtMp);
+check("toCurl emits --insecure for the TLS override", toCurl({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", insecureTls: true }).includes("--insecure"), null);
+const rtInsecure = parseCurl(toCurl({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", insecureTls: true }));
+check("parseCurl folds -k/--insecure back into the request", rtInsecure.insecureTls === true && rtInsecure.url === "https://a.b/x", rtInsecure);
+check("parseCurl leaves the TLS override unset without -k", parseCurl("curl -s 'https://a.b/x'").insecureTls === void 0, null);
 check("substituteVars replaces known names", substituteVars("{{base}}/x/{{ id }}", { base: "https://h", id: 7 }) === "https://h/x/7", substituteVars("{{base}}/x/{{ id }}", { base: "https://h", id: 7 }));
 check("substituteVars keeps unknown literal", substituteVars("{{nope}}/x", { base: "b" }) === "{{nope}}/x", null);
 check("substituteVars passthrough without braces", substituteVars("plain", {}) === "plain" && substituteVars(null, {}) === null, null);
@@ -1072,6 +1067,9 @@ const resolvedMp = resolveRequest({ method: "POST", url: "https://a.b/m", header
 check("resolveRequest multipart keeps fields separate from the body", resolvedMp.multipart?.[0]?.name === "f" && resolvedMp.body === undefined, resolvedMp);
 const resolvedNone = resolveRequest({ method: "GET", url: "https://a.b/n", headers: [], bodyType: "none", timeoutMs: 0 }, {});
 check("resolveRequest omits body/multipart/timeout for a plain GET", resolvedNone.body === undefined && resolvedNone.multipart === undefined && resolvedNone.timeoutMs === undefined && resolvedNone.headers.length === 0, resolvedNone);
+check("resolveRequest carries the TLS override only when it is on", resolveRequest({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", insecureTls: true }, {}).insecureTls === true
+	&& resolveRequest({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none" }, {}).insecureTls === undefined
+	&& resolveRequest({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", insecureTls: false }, {}).insecureTls === undefined, null);
 check("guessRawSubType prefers the content type then shape then text", guessRawSubType([{ name: "Content-Type", value: "application/vnd.api+json" }], "x") === "json" && guessRawSubType([], '{"a":1}') === "json" && guessRawSubType([], "[oops") === "text" && guessRawSubType([], "<?xml v") === "xml" && guessRawSubType([], "hello") === "text", null);
 
 // --- code snippet generators (Bruno-style codegen) ---------------------------------------------------
@@ -1091,6 +1089,8 @@ check("fetch snippet builds FormData for multipart and skips manual content type
 const pySnippet = toPythonSnippet({ method: "POST", url: "https://a.b/x", headers: [{ name: "X-T", value: "v" }], body: "b", timeoutMs: 30000 });
 check("python snippet wires headers, data and timeout", pySnippet.includes("import requests") && pySnippet.includes('url = "https://a.b/x"') && pySnippet.includes('requests.request("POST", url, headers=headers, data=data, timeout=30)'), pySnippet);
 check("python snippet uses files= tuples for multipart", toPythonSnippet({ method: "POST", url: "https://a.b/m", headers: [], multipart: [{ name: "f", value: "v" }] }).includes('("f", (None, "v"))'), null);
+check("curl snippet emits --insecure for the TLS override", toCurlSnippet({ method: "GET", url: "https://a.b/x", headers: [], insecureTls: true }).includes("--insecure"), null);
+check("python snippet emits verify=False for the TLS override", toPythonSnippet({ method: "GET", url: "https://a.b/x", headers: [], insecureTls: true }).includes("verify=False"), null);
 check("snippets never embed unresolved placeholders when vars are resolved", !toFetchSnippet(resolveRequest({ method: "GET", url: "https://{{h}}/x", headers: [], bodyType: "none" }, { h: "real" })).includes("{{"), null);
 
 // --- editor tab list operations (VS Code tab model) ---------------------------------------------------
@@ -1163,6 +1163,11 @@ check("bru import restores method, url and auth", bruBack.method === "POST" && b
 check("bru import restores params with kinds and disabled flags", JSON.stringify(bruBack.paramPairs.map((p) => [p.name, p.enabled, p.kind])) === JSON.stringify([["q", true, "query"], ["dbg", false, "query"], ["id", true, "path"]]), bruBack.paramPairs);
 check("bru import restores headers with disabled flags", JSON.stringify(bruBack.headers.map((hd) => [hd.name, hd.value, hd.enabled])) === JSON.stringify([["X-A", "1", true], ["X-Off", "2", false]]), bruBack.headers);
 check("bru import restores multi-line raw bodies exactly", bruBack.bodyType === "raw" && bruBack.rawSub === "json" && bruBack.body === '{\n  "a": 1\n}', bruBack.body);
+const bruTlsText = requestToBru({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", paramPairs: [], auth: { mode: "none" }, insecureTls: true });
+const bruTlsBack = parseBru(bruTlsText);
+check("bru settings carry the TLS override and nothing else", bruTlsText.includes("settings {") && bruTlsText.includes("ignoreSSL: true")
+	&& bruTlsBack.insecureTls === true
+	&& parseBru(requestToBru({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", paramPairs: [], auth: { mode: "none" } })).insecureTls === false, bruTlsText);
 const bruFormBack = parseBru(requestToBru({ method: "PUT", url: "https://a.b/f", headers: [], bodyType: "form", formPairs: [{ name: "a", value: "b c" }, { name: "off", value: "x", enabled: false }], paramPairs: [], auth: { mode: "none" } }));
 check("bru form-urlencoded bodies round-trip with disabled rows", bruFormBack.bodyType === "form" && bruFormBack.formPairs[0].value === "b c" && bruFormBack.formPairs[1].enabled === false, bruFormBack);
 const bruMpBack = parseBru(requestToBru({ method: "POST", url: "https://a.b/m", headers: [], bodyType: "multipart", formPairs: [{ name: "f", value: "@pic.png" }], paramPairs: [], auth: { mode: "basic", user: "u", pass: "p" } }));
@@ -1507,10 +1512,18 @@ try {
 	check("Escape closes search before cancelling an editor draft", !getCode((n) => n.type.name === "SearchPanel") && getCode((n) => n.type === "textarea" && n.props.className.startsWith("ce-edit-ta"))?.props.value === "unsaved draft", null);
 	getCode((n) => n.type === "button" && n.children[0] === "editor.cancel").props.onClick(); codeTree = renderCode();
 	getCode((n) => n.props.className === "ce-rail-search").props.onClick(); codeTree = renderCode();
-	getCode((n) => n.props.className.startsWith("ce-command-trigger")).props.onClick(); codeTree = renderCode();
-	check("command center replaces search", Boolean(getCode((n) => n.type.name === "CommandPalette")) && !getCode((n) => n.type.name === "SearchPanel"), null);
-	getCode((n) => n.type.name === "CommandPalette").props.commands.find((command) => command.id === "changes").run(); codeTree = renderCode();
-	check("source control command dismisses command center", !getCode((n) => n.type.name === "CommandPalette"), null);
+	codeTree.props.onKeyDown({ code: "KeyP", metaKey: true, shiftKey: true, preventDefault() {} }); codeTree = renderCode();
+	check("⌘⇧P opens the command center over the search it replaces", Boolean(getCode((n) => n.type.name === "CommandPalette")) && !getCode((n) => n.type.name === "SearchPanel"), null);
+	const palProps = getCode((n) => n.type.name === "CommandPalette").props;
+	check("the command center is a filter box, not a second launcher", (palProps.commands ?? []).every((command) => command.id !== "files" && command.id !== "changes"), (palProps.commands ?? []).map((command) => command.id));
+	check("the command center ranks by recents and records use", Array.isArray(palProps.recents) && typeof palProps.onUse === "function", [palProps.recents, typeof palProps.onUse]);
+	check("the command center opens as the command mode of one unified box", palProps.initial === ">" && typeof palProps.files?.onQuery === "function" && Array.isArray(palProps.symbols?.items) && typeof palProps.wsymbols?.onPick === "function" && typeof palProps.gotoLine?.onGo === "function", [palProps.initial, Object.keys(palProps.gotoLine ?? {})]);
+	getCode((n) => n.type.name === "CommandPalette").props.onClose(); codeTree = renderCode();
+	check("closing the command center dismisses it", !getCode((n) => n.type.name === "CommandPalette"), null);
+	getCode((n) => n.props.className === "ce-rail-search").props.onClick(); codeTree = renderCode();
+	// Source Control is reached by its tab now, not by a command that duplicated it.
+	getCode((n) => n.props.className === "ce-seg-btn" && String(n.children[0]).startsWith("toolbar.changes")).props.onClick(); codeTree = renderCode();
+	check("the source control tab dismisses search", !getCode((n) => n.type.name === "SearchPanel") && Boolean(getCode((n) => n.type.name === "ChangesPanel")), null);
 	getCode((n) => n.props.className === "ce-rail-search").props.onClick(); codeTree = renderCode();
 	getCode((n) => n.type.name === "ChangesPanel").props.onOpenCommit({ hash: "abc" }); codeTree = renderCode();
 	check("Git commit navigation dismisses search immediately", !getCode((n) => n.type.name === "SearchPanel"), null);
@@ -2289,9 +2302,70 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	check("huge pairs fall back to a whole-replace diff without throwing", coarse.add === 2500 && coarse.del === 2500, [coarse.add, coarse.del]);
 }
 
+// --- command center: fuzzy aliases, recents ranking, use recording ---------------------
+{
+	const { CommandPalette, FileRow, SymbolRow, WorkspaceSymbolRow, paletteMode, paletteTail } = await import("./src/client/overlays.js");
+	check("the sigil picks the mode", paletteMode(">git") === "commands" && paletteMode("") === "files" && paletteMode("code.js") === "files" && paletteMode("@help") === "symbols" && paletteMode("# help") === "wsymbols" && paletteMode("  :42") === "line");
+	check("the tail drops only the sigil", paletteTail("# hel lo") === "hel lo" && paletteTail(">") === "" && paletteTail("code.js") === "code.js");
+	check("matchScore requires every word to land somewhere", matchScore("git zzz", ["对比两个引用…", "compare diff git 比较"]) === null && matchScore("diff 比较", ["对比两个引用…", "compare diff git 比较"]) !== null);
+	check("matchScore treats an empty query as no filter", matchScore("   ", ["anything"]) === 0);
+	check("matchScore finds a Chinese label through its English alias", matchScore("diff", ["搜索工作区代码", "search find grep 全文"]) === null && matchScore("diff", ["对比两个引用…", "compare diff refs 比较"]) !== null);
+	const used = [];
+	const cmds = [
+		{ id: "search", label: "搜索工作区代码", hint: "⇧⌘F", keywords: "search find grep 全文", run: () => used.push("run:search") },
+		{ id: "compare", label: "对比两个引用…", keywords: "compare diff refs 比较", run: () => used.push("run:compare") },
+		{ id: "tasks", label: "运行任务…", keywords: "task run script npm 脚本", run: () => used.push("run:tasks") },
+		{ id: "wrap", label: "切换自动换行", hint: "⌥Z", keywords: "word wrap 折行", run: () => used.push("run:wrap") },
+	];
+	const pal = (props) => CommandPalette({ t: (key) => key, commands: cmds, recents: [], initial: ">", onClose() {}, ...props });
+	const texts = (tree) => collect(tree).filter((n) => n.type === "span").map((n) => n.children[0]).filter((x) => typeof x === "string");
+	const rows = (tree) => collect(tree).filter((n) => String(n.props?.className).startsWith("ce-command-item"));
+	const shown = (tree) => rows(tree).map((n) => n.children.find((child) => child?.props?.className === "ce-command-label")?.children[0]);
+	const byLabel = (label) => cmds.find((command) => command.label === label).id;
+	check("an empty filter keeps the authored order without recents", shown(pal({})).map(byLabel).join(",") === "search,compare,tasks,wrap", shown(pal({})));
+	check("recently used commands come first, most recent on top", shown(pal({ recents: ["tasks", "wrap"] })).map(byLabel).join(",") === "tasks,wrap,search,compare", shown(pal({ recents: ["tasks", "wrap"] })));
+	// Rows are rendered for the empty query; the typed query is the component's own
+	// state, so the ranking is covered through matchScore above. Choosing a row must
+	// dismiss, record, and run — in that order, so a command never fires under the box.
+	const order = [];
+	rows(pal({ onUse: (id) => order.push(`use:${id}`), onClose: () => order.push("close") }))[0].props.onClick();
+	check("choosing a command closes the box, records it, then runs it", order.join(",") === "close,use:search" && used.join(",") === "run:search", [order, used]);
+	check("the filter box invites typing rather than naming", collect(pal({})).some((n) => n.props?.placeholder === "command.placeholder"), null);
+	// The same box, other modes: rows come from the feeds the workspace owns.
+	// Rows are shared components, so the box is checked by what it hands them and
+	// the row itself is checked on its own — the walker does not expand types.
+	const fed = [];
+	const filesPal = () => pal({
+		initial: "",
+		files: { state: { query: "", results: [{ path: "src/client/code.js" }, { path: "README.md" }], busy: false }, onQuery: (q) => fed.push(`q:${q}`), onPick: (path) => fed.push(`pick:${path}`) },
+	});
+	const ofRow = (type, tree) => collect(tree).filter((n) => n.type === type);
+	check("files mode hands every result to the shared row", ofRow(FileRow, filesPal()).map((n) => n.props.item.path).join(",") === "src/client/code.js,README.md", ofRow(FileRow, filesPal()).map((n) => n.props.item.path));
+	check("files mode marks the first row selected", ofRow(FileRow, filesPal())[0].props.selected === true && ofRow(FileRow, filesPal())[1].props.selected === false, null);
+	ofRow(FileRow, filesPal())[0].props.onPickAt(0);
+	check("files mode picks the path", fed.at(-1) === "pick:src/client/code.js", fed);
+	check("the shared file row dims the directory beside the name", texts(FileRow({ item: { path: "src/client/code.js" }, index: 0, selected: false, onSelect: () => {}, onPickAt: () => {} })).includes("code.js") && texts(FileRow({ item: { path: "src/client/code.js" }, index: 0, selected: false, onSelect: () => {}, onPickAt: () => {} })).includes("src/client"), null);
+	const symPal = () => pal({ initial: "@help", symbols: { items: [{ name: "helper", kind: 12, line: 3, col: 6 }, { name: "main", kind: 12, line: 1, col: 1 }], onPick: (s) => fed.push(`sym:${s.name}`) } });
+	check("the @ sigil filters the open document's symbols", ofRow(SymbolRow, symPal()).map((n) => n.props.symbol.name).join(",") === "helper", ofRow(SymbolRow, symPal()).map((n) => n.props.symbol.name));
+	ofRow(SymbolRow, symPal())[0].props.onPickAt(0);
+	check("the @ sigil picks the symbol", fed.includes("sym:helper"), fed);
+	check("the shared symbol row carries the position", texts(SymbolRow({ symbol: { name: "helper", kind: 12, line: 3, col: 6 }, index: 0, selected: false, onSelect: () => {}, onPickAt: () => {} })).includes(":3:6"), null);
+	const wsymPal = () => pal({ initial: "# hel", wsymbols: { cwd: "/w", state: { query: "hel", results: [{ name: "helper", kind: 12, container: "main", path: "/w/main.go", line: 3, col: 6 }], busy: false, error: "" }, onQuery: () => {}, onPick: (s) => fed.push(`ws:${s.name}`) } });
+	check("the # sigil lists workspace symbols with their cwd", ofRow(WorkspaceSymbolRow, wsymPal()).map((n) => `${n.props.symbol.name}@${n.props.cwd}`).join(",") === "helper@/w", ofRow(WorkspaceSymbolRow, wsymPal()).map((n) => n.props));
+	ofRow(WorkspaceSymbolRow, wsymPal())[0].props.onPickAt(0);
+	check("the # sigil picks the workspace symbol", fed.includes("ws:helper"), fed);
+	const gotoPal = () => pal({ initial: ":42", gotoLine: { totalLines: 100, onGo: (n) => fed.push(`go:${n}`) } });
+	const lineRow = () => collect(gotoPal()).find((n) => n.props?.["data-qi"] === 0);
+	check("the : sigil offers the typed line", texts(gotoPal()).some((x) => String(x).includes("42")) && texts(gotoPal()).includes("/100"), texts(gotoPal()));
+	check("the : sigil row is the only one", lineRow() !== undefined, null);
+	lineRow().props.onClick();
+	check("the : sigil jumps", fed.includes("go:42"), fed);
+	check("an untyped line asks for a number", collect(pal({ initial: ":", gotoLine: { totalLines: 100, onGo: () => {} } })).some((n) => n.children?.[0] === "goto.number"), null);
+}
+
 // --- M2 editor productivity: workspace symbol palette + format-on-save flow -----------
 {
-	const { WorkspaceSymbolPalette } = await import("./src/client/overlays.js");
+	const { WorkspaceSymbolPalette, WorkspaceSymbolRow } = await import("./src/client/overlays.js");
 	const prodGlobals = { fetch: globalThis.fetch, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, window: globalThis.window, document: globalThis.document };
 	const prodRequests = [];
 	let prodTimers = [];
@@ -2327,7 +2401,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 			onPick: (s) => rows.push(s),
 			onClose: () => {},
 		});
-		const wtexts = () => collect(wtree).filter((n) => n.type === "span").map((n) => n.children[0]).filter((x) => typeof x === "string");
+		const wtexts = () => collect(wtree).filter((n) => n.type === WorkspaceSymbolRow).flatMap((n) => collect(WorkspaceSymbolRow(n.props))).filter((n) => n.type === "span").map((n) => n.children[0]).filter((x) => typeof x === "string");
 		check("workspace symbol rows show name·container and relative file:line", wtexts().includes("helper · main") && wtexts().includes("main.go") && wtexts().includes(":3"), wtexts());
 		const wempty = collect(WorkspaceSymbolPalette({ t: (k) => k, cwd: "/w", state: { query: "zz", results: [], busy: false, error: "" }, onQuery: () => {}, onPick: () => {}, onClose: () => {} }));
 		check("workspace symbol palette distinguishes empty from loading", wempty.some((n) => n.children?.[0] === "wsym.none"), null);
@@ -2516,6 +2590,18 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	const tpTree = TaskPalette({ t: (k) => k, state: { scripts: { test: "vitest run", build: "vite build" }, running: { build: 1 }, busy: false, error: "" }, onRun: (s) => ran.push(s), onClose: () => {} });
 	const tpSpans = () => collect(tpTree).filter((n) => n.type === "span").map((n) => n.children[0]).filter((x) => typeof x === "string");
 	check("the task palette lists scripts with commands and a running dot", tpSpans().includes("test") && tpSpans().includes("vitest run") && tpSpans().includes("●"), tpSpans());
+	const tpDerived = collect(tpTree).filter((n) => n.props.className === "ce-tgroup").map((n) => n.children[0]);
+	check("npm scripts land in their own group header", tpDerived.join(",") === "npm", tpDerived);
+	const tpCfg = TaskPalette({ t: (k) => k, state: { configs: [{ id: "go.test", label: "go test ./...", group: "test", dir: false }, { id: "cargo.fmt", label: "cargo fmt", group: "format", writes: true }], scripts: {}, busy: false, error: "", missing: [{ tool: "cargo", hint: "rustup.rs" }] }, onRun: () => {}, onClose: () => {} });
+	const cfgSpans = () => collect(tpCfg).filter((n) => n.type === "span").map((n) => n.children[0]).filter((x) => typeof x === "string");
+	check("derived tasks render grouped with their labels", cfgSpans().includes("go test ./...") && cfgSpans().includes("cargo fmt"), cfgSpans());
+	check("a missing toolchain is stated in the palette", JSON.stringify(tpCfg).includes("rustup.rs"), cfgSpans());
+	check("a source-rewriting task is flagged before running", cfgSpans().includes("task.writes"), cfgSpans());
+	const ran2 = [];
+	const cfgTree = TaskPalette({ t: (k) => k, state: { configs: [{ id: "go.test.verbose", label: "go test -v", group: "test", dir: true }, { id: "cargo.fmt", label: "cargo fmt", group: "format", writes: true }], scripts: {}, busy: false, error: "" }, onRun: (id, meta) => ran2.push({ id, meta }), onClose: () => {} });
+	const cfgButtons = collect(cfgTree).filter((n) => n.type === "button" && n.props.className === "ce-qitem");
+	cfgButtons.forEach((button) => button.props.onClick());
+	check("clicking a task reports its id plus the run scope", ran2.length === 2 && ran2[0].id === "go.test.verbose" && ran2[0].meta.dir === true && ran2[1].meta.writes === true, ran2);
 	collect(tpTree).find((n) => n.type === "button" && n.props.className === "ce-qitem").props.onClick();
 	check("clicking a task row runs that script", ran.join() === "test", ran);
 	const opened = [];
@@ -2778,6 +2864,53 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		renderSt.unmount();
 	} finally {
 		Object.assign(globalThis, stGlobals);
+	}
+}
+
+// --- api.send TLS override: readable failure, one-click opt-in ------------------------
+{
+	const tlsGlobals = { fetch: globalThis.fetch, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, window: globalThis.window, document: globalThis.document };
+	const tlsSent = [];
+	globalThis.fetch = async (_url, options) => {
+		const wire = JSON.parse(options?.body ?? "{}");
+		tlsSent.push(wire);
+		if (wire.insecureTls === true) return { json: async () => ({ ok: true, value: { status: 200, statusText: "OK", headers: [["content-type", "text/plain"]], text: "ok", ms: 3, size: 2, truncated: false } }) };
+		return { json: async () => ({ ok: true, value: { error: "TLS verification failed for e.test: self signed certificate [DEPTH_ZERO_SELF_SIGNED_CERT].", errorKind: "tls", errorCause: "DEPTH_ZERO_SELF_SIGNED_CERT", ms: 2 } }) };
+	};
+	globalThis.requestAnimationFrame = (fn) => { fn(); return 0; };
+	globalThis.cancelAnimationFrame = () => {};
+	globalThis.setTimeout = () => 0;
+	globalThis.clearTimeout = () => {};
+	globalThis.window = { innerWidth: 1200, innerHeight: 900 };
+	globalThis.document = { addEventListener() {}, removeEventListener() {} };
+	try {
+		const renderTls = createHookRenderer(ApiView, { t: (k) => k }, { effects: true });
+		let tlsTree = renderTls();
+		renderTls.flushEffects();
+		const tlsNode = (p) => collect(tlsTree).find(p);
+		const paintTls = () => { tlsTree = renderTls(); renderTls.flushEffects(); };
+		tlsNode((n) => n.props.className === "ce-input cea-url").props.onChange({ target: { value: "https://e.test/x" } }); paintTls();
+		tlsNode((n) => n.props.className === "ce-sk-btn cea-send").props.onClick();
+		await new Promise((r) => setImmediate(r)); paintTls();
+		check("a certificate failure is badged by kind, not shown as fetch failed",
+			String(tlsNode((n) => n.props.className === "cea-err")?.children?.[0] ?? "").startsWith("api.err: api.kind.tls")
+				&& !JSON.stringify(tlsTree).includes("fetch failed"), tlsNode((n) => n.props.className === "cea-err")?.children);
+		check("the reason sentence reads below the badge", JSON.stringify(tlsNode((n) => n.props.className === "cea-errdetail") ?? "").includes("TLS verification failed"), null);
+		const retryBtn = tlsNode((n) => n.type === "button" && n.children?.[0] === "api.retryInsecure");
+		check("a TLS failure offers the skip-certificate retry", Boolean(retryBtn), null);
+		retryBtn.props.onClick();
+		await new Promise((r) => setImmediate(r)); paintTls();
+		const apiSends = tlsSent.filter((wire) => wire.url !== void 0);
+		check("the retry sends the same request with the TLS override on", apiSends.length === 2 && apiSends[0].insecureTls === void 0 && apiSends[1].insecureTls === true && apiSends[1].url === "https://e.test/x", apiSends);
+		check("the retried response renders as a success", String(tlsNode((n) => n.props.className === "cea-err")?.children?.[0] ?? "") === "" && tlsNode((n) => n.props.className === "cea-errdetail") === void 0, null);
+		tlsNode((n) => n.props.className?.startsWith("cea-config-tab") && n.children[0] === "api.settings").props.onClick(); paintTls();
+		const tlsRow = tlsNode((n) => n.props.className === "cea-tmo cea-tls");
+		check("the settings tab exposes the override and keeps it on after the retry",
+			Boolean(tlsRow) && collect(tlsRow).some((n) => n.type === "input" && n.props.checked === true)
+				&& JSON.stringify(tlsTree).includes("api.insecureTlsOn"), tlsRow);
+		renderTls.unmount();
+	} finally {
+		Object.assign(globalThis, tlsGlobals);
 	}
 }
 
@@ -3118,11 +3251,30 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 
 // --- edit-mode helpers: gutter, Tab indent, find/replace ---------------------------------
 {
-	const { buildEditGutter, handleTabIndent, findInText, replaceInText } = await import("./src/client/editmode.js");
+	const { buildEditGutter, handleTabIndent, findInText, replaceInText, lineStarts, offsetToPosition, positionToOffset } = await import("./src/client/editmode.js");
 	// Gutter
 	const g = buildEditGutter(3);
 	check("edit gutter has one row per line", g.length === 3 && g[0].line === 1 && g[2].line === 3 && g[1].top === 22, g);
 	check("edit gutter empty for zero lines", buildEditGutter(0).length === 0, null);
+	// Caret ↔ LSP position (UTF-16 units, 1-based — the convention every
+	// semantic request depends on).
+	const buf = "let a = 1;\nfn 北() {}\nlet b = 2;\n";
+	const starts = lineStarts(buf);
+	check("lineStarts indexes every line start", starts.length === 4 && starts[0] === 0 && starts[1] === 11 && starts[2] === 21 && starts[3] === 32, starts);
+	check("offset 0 is line 1 column 1", offsetToPosition(starts, 0).line === 1 && offsetToPosition(starts, 0).col === 1, offsetToPosition(starts, 0));
+	check("a caret right after a newline starts column 1", offsetToPosition(starts, 11).line === 2 && offsetToPosition(starts, 11).col === 1, offsetToPosition(starts, 11));
+	const at27 = offsetToPosition(starts, 27);
+	check("round trip offset → position → offset", at27.line === 3 && at27.col === 7 && positionToOffset(starts, buf, at27.line, at27.col) === 27, at27);
+	// The trap this exists for: counting bytes (CJK is 3 each) or code points
+	// (an emoji is 1) both disagree with LSP's UTF-16 units, and the mismatch
+	// only shows up on lines that contain them — the jump lands on another token.
+	const cjk = "ab 中文 cd";
+	check("a CJK line counts units, not bytes", offsetToPosition(lineStarts(cjk), 6).col === 7, offsetToPosition(lineStarts(cjk), 6));
+	const emoji = "let 🚀 = 1;";
+	check("an astral emoji spans two units, both directions", offsetToPosition(lineStarts(emoji), 7).col === 8 && positionToOffset(lineStarts(emoji), emoji, 1, 8) === 7, offsetToPosition(lineStarts(emoji), 7));
+	check("positions past the line end clamp to the line end", positionToOffset(starts, buf, 2, 999) === 20, positionToOffset(starts, buf, 2, 999));
+	check("an out-of-range line clamps to the last line", positionToOffset(starts, buf, 99, 1) === 32, positionToOffset(starts, buf, 99, 1));
+	check("line 1 column 1 is offset 0 whatever the buffer", positionToOffset(starts, buf, 1, 1) === 0, null);
 	// Tab indent
 	const tab1 = handleTabIndent("hello\nworld", 0, 0, false);
 	check("Tab at line start inserts a tab", tab1.text === "\thello\nworld" && tab1.start === 1 && tab1.end === 1, tab1);
@@ -4713,929 +4865,6 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	}
 }
 
-// --- Built-in terminal: emulator, key encoding, renderer and tab registration ----------
-{
-	const { createScreen } = await import("./src/client/vt/screen.js");
-	const { cellWidth, graphemeWidth } = await import("./src/client/vt/width.js");
-	const { keyToBytes, pasteToBytes, pasteChunks } = await import("./src/client/vt/keys.js");
-	const { rowHtml, colorCss, palette256, createRenderer } = await import("./src/client/vt/render.js");
-	const { searchScreen, findInLine, offsetForRow } = await import("./src/client/vt/search.js");
-	const { copyStart, moveCopy, copyText, lineSelection, normalizeCopyPosition } = await import("./src/client/vt/copy.js");
-	const { applyRenderFrame } = await import("./src/client/vt/body.js");
-	const { terminalDefinition, canInstallTerminalTab, installTerminalTab, TERM_TAB_KIND, TERM_TAB_ID } = await import("./src/client/termtab.js");
-	const vtRows = (screen) => screen.viewport().map((line) => line.cells.map((cell) => (cell ? cell.c : " ")).join("").replace(/\s+$/u, ""));
-	const vtScreen = (opts) => createScreen(opts);
-
-	check("cell width: ASCII 1, CJK 2, combining 0", cellWidth(0x41) === 1 && cellWidth(0x4e2d) === 2 && cellWidth(0x0301) === 0, [cellWidth(0x41), cellWidth(0x4e2d), cellWidth(0x0301)]);
-	check("cell width: emoji and full-width forms are wide", cellWidth(0x1f600) === 2 && cellWidth(0xff21) === 2, [cellWidth(0x1f600), cellWidth(0xff21)]);
-	check("cell width: a lone surrogate still advances the cursor", cellWidth(0xd800) === 1, cellWidth(0xd800));
-
-	{ // text, control characters, wrapping
-		const s = vtScreen({ cols: 10, rows: 3 });
-		s.write("hello\r\nworld");
-		check("terminal prints text and honours CR LF", vtRows(s)[0] === "hello" && vtRows(s)[1] === "world", vtRows(s));
-		const w = vtScreen({ cols: 5, rows: 3 });
-		w.write("abcdefg");
-		check("terminal wraps at the column count and marks the row", vtRows(w)[0] === "abcde" && vtRows(w)[1] === "fg" && w.viewport()[0].wrapped === true, vtRows(w));
-	}
-	{ // the reason this terminal exists: backspace erases
-		const s = vtScreen({ cols: 40, rows: 3 });
-		s.write("└ git commit");
-		for (let i = 0; i < 6; i++) s.write("\b\x1b[K");
-		check("BS + erase-to-end removes the deleted word completely", vtRows(s)[0] === "└ git", vtRows(s)[0]);
-	}
-	{ // scrolling and scrollback
-		const s = vtScreen({ cols: 5, rows: 2, scrollback: 10 });
-		s.write("1\r\n2\r\n3\r\n4");
-		check("terminal scrolls and keeps scrollback", vtRows(s)[0] === "3" && vtRows(s)[1] === "4" && s.scrollbackRows === 2, [vtRows(s), s.scrollbackRows]);
-		const up = s.viewportAt(1).map((line) => line.cells.map((cell) => (cell ? cell.c : " ")).join("").replace(/\s+$/u, ""));
-		check("scrollback is addressable for the painter", up[0] === "2", up);
-	}
-	{ // colours
-		const s = vtScreen({ cols: 20, rows: 2 });
-		s.write("\x1b[1;31mA\x1b[0m\x1b[38;5;200mB\x1b[38;2;1;2;3mC");
-		const cells = s.viewport()[0].cells;
-		check("SGR bold/palette/default stored on cells", cells[0].fl === 1 && cells[0].fg === 1 && cells[1].fg === 200, [cells[0], cells[1]]);
-		check("truecolour stored above the palette range", cells[2].fg === ((1 << 24) | 1 << 16 | 2 << 8 | 3), cells[2].fg);
-	}
-	{ // cursor addressing and erasing
-		const s = vtScreen({ cols: 10, rows: 5 });
-		s.write("\x1b[3;4HX");
-		check("CUP addresses a row and column", s.viewport()[2].cells[3].c === "X", vtRows(s));
-		const ed = vtScreen({ cols: 10, rows: 3 });
-		ed.write("aaa\r\nbbb\x1b[2J");
-		check("ED 2 clears every row", vtRows(ed).every((row) => row === ""), vtRows(ed));
-		const el = vtScreen({ cols: 10, rows: 2 });
-		el.write("abcdef\x1b[1;4H\x1b[K");
-		check("EL 0 erases from the cursor rightwards", vtRows(el)[0] === "abc", vtRows(el)[0]);
-		const dch = vtScreen({ cols: 10, rows: 2 });
-		dch.write("abcdef\x1b[1;3H\x1b[2P");
-		check("DCH pulls the tail left", vtRows(dch)[0] === "abef", vtRows(dch)[0]);
-		const ich = vtScreen({ cols: 10, rows: 2 });
-		ich.write("abc\x1b[1;1H\x1b[2@");
-		check("ICH pushes the tail right", vtRows(ich)[0] === "  abc", vtRows(ich)[0]);
-	}
-	{ // alternate screen
-		const s = vtScreen({ cols: 10, rows: 3 });
-		s.write("primary\x1b[?1049hALT");
-		check("alternate screen replaces the viewport", vtRows(s)[0] === "ALT" && s.alt === true, vtRows(s)[0]);
-		s.write("\x1b[?1049l");
-		check("leaving the alternate screen restores the primary", vtRows(s)[0] === "primary" && s.alt === false, vtRows(s)[0]);
-	}
-	{ // seq namespaces, alternate margins and region-scroll identity
-		const s = vtScreen({ cols: 10, rows: 4, scrollback: 4 });
-		s.write("primary");
-		const primarySeq = s.lineSeqAt(0);
-		s.write("\x1b[2;3r\x1b[?1049h");
-		s.write(Array.from({ length: 6 }, () => "x").join("\r\n"));
-		const altSeq = s.lineSeqAt(0);
-		check("alternate rows use a disjoint seq namespace", altSeq !== primarySeq && altSeq >= 1_000_000_000, [primarySeq, altSeq]);
-		check("alternate screen does not inherit DECSTBM margins", vtRows(s).every((row) => row === "x") || s.rows < 2, vtRows(s));
-		s.write("\x1b[?1049l");
-		check("leaving alternate restores the primary row identity", s.lineSeqAt(0) === primarySeq, [s.lineSeqAt(0), primarySeq]);
-		const region = vtScreen({ cols: 10, rows: 4 });
-		region.write("a\r\nb\r\nc\r\nd");
-		region.write("\x1b[2;3r\x1b[3;1H\n");
-		const seqs = Array.from({ length: region.bufferRows }, (_, i) => region.lineSeqAt(i));
-		check("region-scroll rows remain addressable by seq", seqs.every((seq) => region.indexOfSeq(seq) >= 0), { seqs, mapped: seqs.map((seq) => region.indexOfSeq(seq)) });
-	}
-	{ // wide glyphs and combining marks
-		const s = vtScreen({ cols: 10, rows: 2 });
-		s.write("中a");
-		const cells = s.viewport()[0].cells;
-		check("a wide glyph occupies two cells", cells[0].c === "中" && cells[1].w === 0 && cells[2].c === "a" && s.cursor.x === 3, [cells[0], cells[1], s.cursor.x]);
-		const c = vtScreen({ cols: 10, rows: 2 });
-		c.write("e\u0301x");
-		check("a combining mark joins the previous cell", c.viewport()[0].cells[0].c === "e\u0301" && c.cursor.x === 2, [c.viewport()[0].cells[0], c.cursor.x]);
-	}
-	{ // sequences split across frames, snapshot replay, charsets, resize
-		const s = vtScreen({ cols: 10, rows: 2 });
-		s.write("\x1b");
-		s.write("[2;3HZ");
-		check("a sequence split across frames still applies", vtRows(s)[1].startsWith("  Z"), vtRows(s));
-		const osc = vtScreen({ cols: 10, rows: 2 });
-		osc.write("\x1b]0;my tit");
-		osc.write("le\u0007ok");
-		check("an OSC title split across frames is joined", osc.title === "my title" && vtRows(osc)[0] === "ok", [osc.title, vtRows(osc)]);
-		const snap = vtScreen({ cols: 20, rows: 4 });
-		snap.write("\x1b[0m\x1b[1;32muser@host\x1b[0m:~$ ls\r\n\x1b[0mfile.txt\r\n");
-		check("a serialised host snapshot replays into rows", vtRows(snap)[0] === "user@host:~$ ls" && vtRows(snap)[1] === "file.txt", vtRows(snap));
-		const gfx = vtScreen({ cols: 10, rows: 2 });
-		gfx.write("\x1b(0lqk\x1b(B");
-		check("DEC graphics map to box drawing", vtRows(gfx)[0] === "┌─┐", vtRows(gfx)[0]);
-		const resized = vtScreen({ cols: 10, rows: 3 });
-		resized.write("hello");
-		check("resize reports a change and keeps the content", resized.resize(20, 5) === true && vtRows(resized)[0] === "hello" && resized.resize(20, 5) === false, vtRows(resized)[0]);
-	}
-
-	{ // key encoding
-		const plain = (init) => keyToBytes(init, { appCursor: false });
-		const app = (init) => keyToBytes(init, { appCursor: true });
-		check("arrows use CSI normally and SS3 in application cursor mode", plain({ key: "ArrowUp" }) === "\x1b[A" && app({ key: "ArrowUp" }) === "\x1bOA", [plain({ key: "ArrowUp" }), app({ key: "ArrowUp" })]);
-		check("modified arrows carry the modifier parameter", plain({ key: "ArrowLeft", altKey: true }) === "\x1b[1;3D" && plain({ key: "ArrowRight", ctrlKey: true }) === "\x1b[1;5C", [plain({ key: "ArrowLeft", altKey: true }), plain({ key: "ArrowRight", ctrlKey: true })]);
-		check("Ctrl+letter becomes a control byte", plain({ key: "c", ctrlKey: true }) === "\x03" && plain({ key: "d", ctrlKey: true }) === "\x04" && plain({ key: "z", ctrlKey: true }) === "\x1a", null);
-		check("Ctrl+[ is Escape and Ctrl+space is NUL", plain({ key: "[", ctrlKey: true }) === "\x1b" && plain({ key: " ", ctrlKey: true }) === "\x00", null);
-		check("editing keys keep their VT forms", plain({ key: "Backspace" }) === "\x7f" && plain({ key: "Delete" }) === "\x1b[3~" && plain({ key: "Enter" }) === "\r" && plain({ key: "Tab" }) === "\t" && plain({ key: "Tab", shiftKey: true }) === "\x1b[Z", null);
-		check("function keys use SS3 and tilde forms", plain({ key: "F1" }) === "\x1bOP" && plain({ key: "F5" }) === "\x1b[15~" && plain({ key: "F12" }) === "\x1b[24~", null);
-		check("printable keys are left to the textarea for IME", plain({ key: "a" }) === null && plain({ key: "中" }) === null && plain({ key: "a", metaKey: true }) === null, null);
-		check("paste normalises newlines and honours bracketed mode", pasteToBytes("a\nb", true) === "\x1b[200~a\rb\x1b[201~" && pasteToBytes("a\r\nb", false) === "a\rb" && pasteToBytes("", true) === "", null);
-	}
-
-	{ // renderer: row HTML and colours
-		const line = { cells: [ { c: "a", fg: 1, bg: -1, fl: 0, w: 1 }, { c: "b", fg: 1, bg: -1, fl: 0, w: 1 }, undefined, undefined ] };
-		const html = rowHtml(line, { fg: "#fff", bg: "#000" });
-		check("a row coalesces equal attributes into one span", (html.match(/<span/gu) ?? []).length === 1 && html.includes(">ab<"), html);
-		check("trailing blanks never paint a background", !/>\s+</u.test(html) && !html.trimEnd().endsWith(" "), html);
-		const inverse = rowHtml({ cells: [{ c: "x", fg: 2, bg: 4, fl: 32, w: 1 }] }, { fg: "#fff", bg: "#000" });
-		check("inverse video swaps foreground and background", inverse.includes("background:#00cd00") && inverse.includes("color:#0000ee"), inverse);
-		check("row HTML escapes markup characters", rowHtml({ cells: [{ c: "<", fg: -1, bg: -1, fl: 0, w: 1 }] }, { fg: "#fff", bg: "#000" }).includes("&lt;"), null);
-		const spaced = new Array(8).fill(undefined);
-		spaced[5] = { c: "f", fg: -1, bg: -1, fl: 0, w: 1 };
-		check("leading and interior blanks keep their columns", rowHtml({ cells: spaced }, { fg: "#fff", bg: "#000" }).includes(">     f<"), rowHtml({ cells: spaced }, { fg: "#fff", bg: "#000" }));
-		check("palette has 256 entries with the ANSI base", palette256().length === 256 && palette256()[1] === "#cd0000", palette256().length);
-		check("the light palette has its own ANSI base", palette256(false).length === 256 && palette256(false)[1] === "#cc0000" && colorCss(1, "#fff", false) === "#cc0000", palette256(false)[1]);
-		const lightRow = rowHtml({ cells: [{ c: "x", fg: 1, bg: -1, fl: 0, w: 1 }] }, { fg: "#000", bg: "#fff", dark: false });
-		check("a light theme resolves ANSI colors against its palette", lightRow.includes("#cc0000"), lightRow);
-		check("colours resolve palette, truecolor and defaults", colorCss(196, "#fff") === "#ff0000" && colorCss((1 << 24) | 0x102030, "#fff") === "#102030" && colorCss(-1, "#abcdef") === "#abcdef", [colorCss(196, "#fff"), colorCss(-1, "#abc")]);
-	}
-
-	{ // frame application
-		const s = vtScreen({ cols: 20, rows: 4 });
-		s.write("stale");
-		const applied = applyRenderFrame(s, { revision: 1, frame: { type: "snapshot", info: { cols: 20, rows: 4 }, screen: "fresh" } });
-		check("a snapshot resets the screen and replays it", applied && vtRows(s)[0] === "fresh", vtRows(s)[0]);
-		applyRenderFrame(s, { revision: 2, frame: { type: "output", data: " +more" } });
-		check("an output frame appends at the cursor", vtRows(s)[0] === "fresh +more", vtRows(s)[0]);
-		check("an unknown frame type changes nothing", applyRenderFrame(s, { revision: 3, frame: { type: "ack" } }) === false, null);
-		const resized = vtScreen({ cols: 20, rows: 4 });
-		applyRenderFrame(resized, { revision: 1, frame: { type: "snapshot", info: { cols: 10, rows: 2 }, screen: "x" } });
-		check("a snapshot adopts the Host grid size", resized.cols === 10 && resized.rows === 2, [resized.cols, resized.rows]);
-		const stalled = vtScreen({ cols: 20, rows: 3 });
-		stalled.write("\x1b]0;unfinished-title");
-		stalled.write("\x1b(0");
-		applyRenderFrame(stalled, { revision: 1, frame: { type: "snapshot", info: { cols: 20, rows: 3 }, screen: "hello" } });
-		check("a snapshot clears a parser state left mid-sequence", vtRows(stalled)[0] === "hello", vtRows(stalled));
-	}
-
-	{ // grapheme width: clusters, flags, emoji modifiers
-		check("a CJK cluster is two cells and a combining sequence is one", graphemeWidth("中") === 2 && graphemeWidth("e\u0301") === 1, [graphemeWidth("中"), graphemeWidth("e\u0301")]);
-		check("a ZWJ emoji and a flag stay two cells", graphemeWidth("👨‍👩‍👧") === 2 && graphemeWidth("🇨🇳") === 2, [graphemeWidth("👨‍👩‍👧"), graphemeWidth("🇨🇳")]);
-		check("a skin-tone modifier does not widen its base", graphemeWidth("👍🏽") === 2, graphemeWidth("👍🏽"));
-	}
-	{ // damage: cell writes are row-scoped; a full-screen scroll is a scroll, not a repaint
-		const s = vtScreen({ cols: 10, rows: 2, scrollback: 10 });
-		s.consumeDamage();
-		s.write("a");
-		const one = s.consumeDamage();
-		check("one write reports just its row", one.full === false && one.rows.size === 1 && one.scrolls.length === 0, [...one.rows]);
-		s.write("\r\nb\r\nc");
-		const scrolled = s.consumeDamage();
-		check("a full-screen scroll is recorded as a scroll", scrolled.scrolls.length >= 1 && scrolled.scrolls[0].whole === true, scrolled);
-	}
-	{ // line identity survives ring eviction
-		const s = vtScreen({ cols: 5, rows: 2, scrollback: 2 });
-		for (let i = 0; i < 8; i++) s.write(`${i}\r\n`);
-		check("only the requested scrollback rows are retained", s.bufferRows === 4 && s.scrollbackRows === 2, [s.bufferRows, s.scrollbackRows]);
-		const first = s.firstSeq;
-		const third = s.lineSeqAt(2);
-		check("rows carry stable, contiguous identities", third === first + 2 && s.indexOfSeq(third) === 2 && s.indexOfSeq(first - 1) === -1, [first, third, s.indexOfSeq(third)]);
-	}
-	{ // width reflow keeps logical lines and the cursor
-		const s = vtScreen({ cols: 20, rows: 3, scrollback: 10 });
-		s.write("0123456789abcdefghijKLMNOP");
-		s.resize(10, 3);
-		const narrow = vtRows(s);
-		check("a narrow reflow splits at the new width", narrow.join("|") === "0123456789|abcdefghij|KLMNOP", narrow);
-		s.resize(20, 3);
-		const back = vtRows(s);
-		check("a width round trip restores the logical line", back[0] === "0123456789abcdefghij" && back[1] === "KLMNOP", back);
-	}
-	{ // a shrink with full scrollback keeps the cursor on its original row
-		const s = vtScreen({ cols: 10, rows: 5, scrollback: 5 });
-		s.write(Array.from({ length: 12 }, (_, i) => `l${i}`).join("\r\n"));
-		const before = s.viewport()[s.cursor.y].cells.map((cell) => (cell ? cell.c : " ")).join("").trimEnd();
-		s.resize(10, 4);
-		const after = s.viewport()[s.cursor.y].cells.map((cell) => (cell ? cell.c : " ")).join("").trimEnd();
-		check("shrinking the height does not drift the cursor", before === after && after === "l11", { before, after, cursor: s.cursor });
-	}
-	{ // height resize and alternate-screen resize keep their own anchors
-		const s = vtScreen({ cols: 10, rows: 2, scrollback: 3 });
-		s.write("one\r\ntwo\r\nthree");
-		s.resize(10, 4);
-		check("growing the height keeps the bottom content", vtRows(s).slice(-1)[0] === "" && s.cursor.y === 2, [vtRows(s), s.cursor]);
-		s.resize(10, 1);
-		check("shrinking the height clamps the cursor", s.cursor.y >= 0 && s.cursor.y < s.rows, s.cursor);
-		const alt = vtScreen({ cols: 10, rows: 3, scrollback: 2 });
-		alt.write("primary");
-		alt.write("\x1b[?1049hALT");
-		alt.resize(5, 2);
-		alt.write("\x1b[?1049l");
-		check("the primary screen survives a resize taken in alternate mode", vtRows(alt).join("|").includes("prima") && alt.alt === false, vtRows(alt));
-	}
-	{ // deterministic fuzz: no throws, no NaN, cursor always inside the grid
-		let seed = 0x5eed;
-		const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
-		let ok = true;
-		try {
-			for (let run = 0; run < 12 && ok; run++) {
-				const screen = vtScreen({ cols: 2 + Math.floor(random() * 20), rows: 1 + Math.floor(random() * 8), scrollback: Math.floor(random() * 6) });
-				for (let step = 0; step < 120; step++) {
-					const kind = Math.floor(random() * 8);
-					if (kind < 4) screen.write("x".repeat(Math.floor(random() * 12)));
-					else if (kind < 5) screen.write(`\x1b[${1 + Math.floor(random() * 20)};${1 + Math.floor(random() * 20)}H@`);
-					else if (kind < 6) screen.write("\x1b[?1049h");
-					else if (kind < 7) screen.write("\x1b[?1049l");
-					else screen.write("\x1b[2J\x1b[H");
-					if (step % 23 === 0) screen.resize(2 + Math.floor(random() * 20), 1 + Math.floor(random() * 8));
-					if (!Number.isFinite(screen.cursor.x) || !Number.isFinite(screen.cursor.y) || screen.cursor.x < 0 || screen.cursor.x > screen.cols || screen.cursor.y < 0 || screen.cursor.y > screen.rows) ok = false;
-					screen.consumeDamage();
-				}
-			}
-		} catch {
-			ok = false;
-		}
-		check("random resize/alt-screen streams keep the grid invariants", ok, null);
-	}
-	{ // IRM, DECSCUSR and the newer private modes
-		const s = vtScreen({ cols: 10, rows: 2 });
-		s.write("abc\x1b[1;2H\x1b[4hX");
-		check("IRM inserts instead of overwriting", vtRows(s)[0] === "aXbc", vtRows(s)[0]);
-		const cursor = vtScreen({ cols: 10, rows: 2 });
-		cursor.write("\x1b[2 q");
-		check("DECSCUSR 2 is a steady block", cursor.cursor.style === "block" && cursor.cursor.blink === false, cursor.cursor);
-		cursor.write("\x1b[5 q");
-		check("DECSCUSR 5 is a blinking bar", cursor.cursor.style === "bar" && cursor.cursor.blink === true, cursor.cursor);
-		const modes = vtScreen({ cols: 10, rows: 2 });
-		modes.write("\x1b[?2026h\x1b[?1004h\x1b[?1007h");
-		check("sync output, focus reporting and alternate scroll are tracked", modes.modes.syncOutput === true && modes.modes.focus === true && modes.modes.altScroll === true, modes.modes);
-	}
-	{ // OSC 8 links and OSC 7 cwd
-		const s = vtScreen({ cols: 30, rows: 2 });
-		s.write("\x1b]8;;https://example.test/x\x07AB\x1b]8;;\x07C\x1b]7;file:///tmp/work\x07");
-		const cells = s.viewport()[0].cells;
-		check("OSC 8 tags only the linked cells", cells[0].link === "https://example.test/x" && cells[1].link === "https://example.test/x" && cells[2].link === null, cells.slice(0, 3));
-		check("OSC 7 records the cwd", s.cwd === "/tmp/work", s.cwd);
-	}
-	{ // chunked paste
-		const chunks = pasteChunks("a".repeat(70000), true);
-		check("a large bracketed paste becomes bounded chunks", chunks.length === 3 && chunks[0].startsWith("\x1b[200~") && chunks.at(-1).endsWith("\x1b[201~"), chunks.map((chunk) => chunk.length));
-		check("non-bracketed chunks preserve the text", pasteChunks("a\nb", false).join("") === "a\rb", pasteChunks("a\nb", false));
-	}
-	{ // literal search and scroll targeting
-		const row = { cells: [..."git commit --amend"].map((ch) => ({ c: ch, fg: -1, bg: -1, fl: 0, w: 1 })) };
-		const hits = findInLine(row, 7, "commit");
-		check("search reports cell columns and stable row identity", hits.length === 1 && hits[0].seq === 7 && hits[0].col === 4 && hits[0].width === 6, hits);
-		check("smart-case is literal unless the query has uppercase", findInLine(row, 1, "COMMIT").length === 0 && findInLine(row, 1, "Git").length === 0 && findInLine(row, 1, "commit").length === 1, null);
-		const s = vtScreen({ cols: 20, rows: 2, scrollback: 20 });
-		s.write(Array.from({ length: 10 }, (_, i) => `line ${i}`).join("\r\n"));
-		const matches = searchScreen(s, "line 8");
-		const offset = matches.length === 1 ? offsetForRow(s, s.indexOfSeq(matches[0].seq), 1) : -1;
-		check("search reaches scrollback and yields a viewport offset", matches.length === 1 && offset >= 0 && offset <= s.scrollbackRows, { matches, offset });
-	}
-	{ // copy mode: motions stay inside the buffer and selections read stable rows
-		const s = vtScreen({ cols: 40, rows: 5, scrollback: 10 });
-		s.write("git commit --amend\r\nsecond line here\r\n");
-		let position = { seq: s.lineSeqAt(0), col: 0 };
-		position = moveCopy(s, position, "word", { page: 3 });
-		check("w lands on the next word start", position.col === 4, position);
-		position = moveCopy(s, position, "word-end", { page: 3 });
-		check("e lands on the end of the word", position.col === 9, position);
-		const selected = copyText(s, { seq: s.lineSeqAt(0), col: 0 }, { seq: s.lineSeqAt(1), col: 6 });
-		check("copy text spans stable rows", selected === "git commit --amend\nsecond", JSON.stringify(selected));
-		const line = lineSelection(s, { seq: s.lineSeqAt(0), col: 0 });
-		check("V selects the whole line", copyText(s, line.anchor, line.head) === "git commit --amend", copyText(s, line.anchor, line.head));
-		const clamped = normalizeCopyPosition(s, { seq: s.lineSeqAt(0), col: 999 });
-		check("a copy cursor clamps to the row's last column", clamped.col <= 18, clamped);
-	}
-	{ // renderer: a scroll moves rows instead of rebuilding the viewport
-		const shimDoc = {
-			createElement(tag) {
-				const element = {
-					tagName: tag, children: [], style: {}, className: "", textContent: "", innerHTML: "",
-					appendChild(child) { this.children.push(child); return child; },
-					remove() {},
-					getBoundingClientRect() { return { width: 80, height: 16, top: 0, left: 0 }; },
-				};
-				return element;
-			},
-			defaultView: { getComputedStyle: () => ({ lineHeight: "16" }) },
-		};
-		const container = shimDoc.createElement("div");
-		const screen = vtScreen({ cols: 10, rows: 3, scrollback: 20 });
-		const renderer = createRenderer({ container, doc: shimDoc, theme: () => ({ fg: "#fff", bg: "#000" }), font: () => ({ fontFamily: "monospace", fontSize: 13 }) });
-		renderer.measure();
-		screen.write("a\r\nb\r\nc");
-		renderer.paint(screen, { damage: screen.consumeDamage() });
-		screen.write("\r\nd");
-		const stats = renderer.paint(screen, { damage: screen.consumeDamage() });
-		check("a one-line scroll reports moved rows and few repaints", stats.movedRows === 1 && stats.paintedRows <= 2, stats);
-		renderer.dispose();
-	}
-
-	{ // tab registration and process lifecycle
-		const t = (key) => key;
-		const def = terminalDefinition(t);
-		check("terminal tab is multi-instance and kept mounted", def.kind === TERM_TAB_KIND && def.multiple === true && def.keepMounted === true && def.title() === "terminal.title", def);
-		check("a client without the terminal service cannot install", canInstallTerminalTab({}) === false && canInstallTerminalTab({ webTerminals: { view() {} } }) === false, null);
-		const registered = [];
-		const slotRegistrations = [];
-		const closeHandlers = new Map();
-		const holds = [];
-		let opened = null;
-		const tabListeners = new Set();
-		const ctx = {
-			webTerminals: {
-				view(sessionId, key, contentId, terminalId, shellPath) {
-					opened = { sessionId, key, contentId, terminalId, shellPath };
-					return { state: { phase: "idle" }, acknowledge() {}, resize() {}, write() {}, mount() {} };
-				},
-				retainTabs(tabs) { holds.push(tabs.map((tab) => `${tab.kind}:${tab.tabId ?? tab.id}`)); },
-				close(sessionId, key) { opened = { closed: `${sessionId}/${key}` }; },
-			},
-			sidebarRightTabs: { register(definition) { registered.push(definition); return () => {}; } },
-			slots: {
-				inject(name, factory) { const dispose = factory(); slotRegistrations.push({ name, dispose }); return () => dispose?.(); },
-				register(options) { slotRegistrations.push({ options }); return () => {}; },
-			},
-			sidebarRight: {
-				registerCloseHandler(kind, handler) { closeHandlers.set(kind, handler); return () => closeHandlers.delete(kind); },
-				tabDomain: { occurrence: (sessionId, { id }) => ({ navigation: { getSnapshot: () => ({ address: `addr:${sessionId}:${id}`, params: undefined }) } }) },
-				openTabs: {
-					getSnapshot: () => [{ sessionId: "s1", tabId: "dock-1", contentId: "c1", kind: TERM_TAB_KIND }, { sessionId: "s1", tabId: "dock-2", contentId: "c2", kind: "terminal" }],
-					subscribe(listener) { tabListeners.add(listener); return () => tabListeners.delete(listener); },
-				},
-			},
-			effects: [],
-			effect(fn) { const cleanup = fn(); if (typeof cleanup === "function") ctx.effects.push(cleanup); return () => {}; },
-		};
-		check("the terminal tab installs when the service is present", canInstallTerminalTab(ctx) === true, null);
-		const dispose = installTerminalTab(ctx, t);
-		check("the terminal tab type is registered once", registered.length === 1 && registered[0].kind === TERM_TAB_KIND, registered.map((d) => d.kind));
-		check("the body and title seats are registered", slotRegistrations.filter((entry) => entry.options?.name?.startsWith("sidebar.right.pane.tab")).length === 2, slotRegistrations.length);
-		check("a close handler releases the terminal process", closeHandlers.has(TERM_TAB_KIND), [...closeHandlers.keys()]);
-		check("window holds cover both terminal kinds", holds.at(-1).join(",") === `${TERM_TAB_KIND}:dock-1,terminal:dock-2`, holds.at(-1));
-		const injected = slotRegistrations.find((entry) => entry.options?.inject)?.options.inject("s1");
-		const modelView = injected.view("dock-1");
-		check("the body resolves a view for its own tab", modelView.state.phase === "idle" && opened.sessionId === "s1" && opened.key === "dock-1" && opened.contentId === "addr:s1:dock-1", opened);
-		check("the body exposes the terminal state as a keyed hook", typeof injected.keyedHooks.terminal("dock-1") === "object", Object.keys(injected));
-		closeHandlers.get(TERM_TAB_KIND)("s1", { id: "dock-1", contentId: "c1" });
-		check("closing the tab closes the Host terminal", opened.closed === "s1/dock-1", opened);
-
-		// The React hook sees connection chrome, never the render frame: otherwise
-		// a busy shell would re-render the tab on every output chunk.
-		{
-			const raw = { phase: "connected", writable: true, info: { cols: 80, rows: 24, state: "running" }, environment: { scrollback: 100 }, render: { revision: 1 } };
-			const rawListeners = new Set();
-			const rawStore = {
-				getSnapshot: () => raw,
-				subscribe(listener) { rawListeners.add(listener); return () => rawListeners.delete(listener); },
-			};
-			const previousView = ctx.webTerminals.view;
-			ctx.webTerminals.view = () => ({ state: rawStore, mount() {}, write() {}, resize() {}, acknowledge() {}, close() {} });
-			const chrome = injected.keyedHooks.terminal("dock-1");
-			let notifications = 0;
-			const off = chrome.subscribe(() => { notifications++; });
-			check("the keyed hook exposes chrome without render frames", chrome.getSnapshot().render === undefined && chrome.getSnapshot().phase === "connected", chrome.getSnapshot());
-			raw.render = { revision: 2 };
-			for (const listener of rawListeners) listener();
-			check("a render-only update does not notify React", notifications === 0, notifications);
-			raw.writable = false;
-			for (const listener of rawListeners) listener();
-			check("a chrome update notifies React once", notifications === 1 && chrome.getSnapshot().writable === false, notifications);
-			off();
-			check("the derived store releases its raw subscription", rawListeners.size === 0, rawListeners.size);
-			ctx.webTerminals.view = previousView;
-		}
-		tabListeners.forEach((listener) => listener());
-		check("hold changes are recomputed from the open tabs", holds.length >= 2, holds.length);
-		dispose();
-		// Cordis runs effect cleanups on plugin unload; the hold hand-back lives there.
-		for (const cleanup of ctx.effects) cleanup();
-		check("disposing hands the hold set back to the product's terminals", holds.at(-1).join(",") === "terminal:dock-2", holds.at(-1));
-	}
-}
-
-// --- Terminal selection and mouse reporting --------------------------------
-{
-	const { normalizeSelection, selectionRow, selectionText, wordRange, selectWord, selectLine, selectAll, lineText } = await import("./src/client/vt/selection.js");
-	const { encodeMouse, encodeWheel, mouseOwned, reportsMotion, reportsHover, modifierBits } = await import("./src/client/vt/mouse.js");
-
-	const cell = (text, extra = {}) => ({ c: text, fg: -1, bg: -1, fl: 0, w: 1, ...extra });
-	const line = (text) => ({ cells: [...text].map((ch) => cell(ch)), wrapped: false, version: 1 });
-	const lines = (...texts) => texts.map(line);
-	const reader = (rows) => (index) => rows[index] ?? null;
-
-	{ // geometry
-		const forward = { anchor: { row: 1, col: 2 }, head: { row: 3, col: 4 } };
-		const backward = { anchor: { row: 3, col: 4 }, head: { row: 1, col: 2 } };
-		const n1 = normalizeSelection(forward);
-		const n2 = normalizeSelection(backward);
-		check("a selection normalises regardless of drag direction", n1.start.row === 1 && n1.end.row === 3 && n2.start.row === 1 && n2.end.row === 3, [n1, n2]);
-		check("a click without movement is an empty selection", normalizeSelection({ anchor: { row: 0, col: 0 }, head: { row: 0, col: 0 } }).empty === true, null);
-		check("a missing selection normalises to nothing", normalizeSelection(null).empty === true, null);
-		check("the first row starts at the anchor column", JSON.stringify(selectionRow(forward, 1, 80)) === JSON.stringify({ from: 2, to: 80 }), selectionRow(forward, 1, 80));
-		check("a middle row spans the full width", JSON.stringify(selectionRow(forward, 2, 80)) === JSON.stringify({ from: 0, to: 80 }), selectionRow(forward, 2, 80));
-		check("the last row ends at the head column", JSON.stringify(selectionRow(forward, 3, 80)) === JSON.stringify({ from: 0, to: 4 }), selectionRow(forward, 3, 80));
-		check("rows outside the range select nothing", selectionRow(forward, 0, 80) === null && selectionRow(forward, 4, 80) === null, null);
-	}
-	{ // text extraction
-		const rows = lines("hello", "world", "tail");
-		check("a one-row selection copies just that row", selectionText({ anchor: { row: 0, col: 1 }, head: { row: 0, col: 4 } }, reader(rows), 20) === "ell", selectionText({ anchor: { row: 0, col: 1 }, head: { row: 0, col: 4 } }, reader(rows), 20));
-		const multi = selectionText({ anchor: { row: 0, col: 2 }, head: { row: 1, col: 3 } }, reader(rows), 20);
-		check("a multi-row selection joins rows with a newline", multi === "llo\nwor", JSON.stringify(multi));
-		const wrappedRows = [{ cells: [..."abcdef"].map((ch) => cell(ch)), wrapped: true, version: 1 }, line("ghi")];
-		const joined = selectionText({ anchor: { row: 0, col: 0 }, head: { row: 1, col: 3 } }, reader(wrappedRows), 20);
-		check("a wrapped row joins its successor without a newline", joined === "abcdefghi", JSON.stringify(joined));
-		const padded = [{ cells: [..."ab"].map((ch) => cell(ch)).concat(new Array(18).fill(undefined)), wrapped: false, version: 1 }];
-		check("trailing padding never reaches the clipboard", selectionText({ anchor: { row: 0, col: 0 }, head: { row: 0, col: 20 } }, reader(padded), 20) === "ab", null);
-		check("line text drops trailing blanks", lineText(padded[0]) === "ab", lineText(padded[0]));
-	}
-	{ // word and line selection
-		const row = line("git commit --amend");
-		check("a double click takes the whole word", JSON.stringify(wordRange(row, 5)) === JSON.stringify({ from: 4, to: 10 }), wordRange(row, 5));
-		check("path characters stay inside the word", JSON.stringify(wordRange(line("src/client/a.js"), 6)) === JSON.stringify({ from: 0, to: 15 }), wordRange(line("src/client/a.js"), 6));
-		const word = selectWord(row, 2, 5);
-		check("word selection spans from its start to its end", word.anchor.col === 4 && word.head.col === 10 && word.anchor.row === 2, word);
-		const full = selectLine(4, 80);
-		check("a triple click covers the whole row", full.anchor.col === 0 && full.head.col === 80 && full.head.row === 4, full);
-		const everything = selectAll(120, 80);
-		check("select-all covers scrollback and viewport", everything.anchor.row === 0 && everything.head.row === 119 && everything.head.col === 80, everything);
-	}
-	{ // mouse ownership and encoding
-		check("a program owns the pointer only in a reporting mode", mouseOwned({ mouse: "off" }) === false && mouseOwned({ mouse: "1000" }) === true && mouseOwned({ mouse: "1003" }) === true, null);
-		check("motion modes are distinguished", reportsMotion("1000") === false && reportsMotion("1002") === true && reportsMotion("1003") === true && reportsHover("1002") === false && reportsHover("1003") === true, null);
-		check("modifier bits follow the protocol", modifierBits({ shiftKey: true }) === 4 && modifierBits({ altKey: true }) === 8 && modifierBits({ ctrlKey: true }) === 16, null);
-		const press = encodeMouse({ button: "left", action: "press", x: 10, y: 4 }, { protocol: "sgr", mode: "1000" });
-		check("SGR encodes a press with 1-based coordinates", press === "\x1b[<0;11;5M", JSON.stringify(press));
-		const release = encodeMouse({ button: "left", action: "release", x: 10, y: 4 }, { protocol: "sgr", mode: "1000" });
-		check("SGR marks a release with a lowercase final", release === "\x1b[<0;11;5m", JSON.stringify(release));
-		const drag = encodeMouse({ button: "left", action: "drag", x: 1, y: 2 }, { protocol: "sgr", mode: "1002" });
-		check("SGR drags carry the motion bit", drag === "\x1b[<32;2;3M", JSON.stringify(drag));
-		const ctrlClick = encodeMouse({ button: "left", action: "press", x: 0, y: 0, ctrlKey: true }, { protocol: "sgr", mode: "1000" });
-		check("a modified click carries its modifier bits", ctrlClick === "\x1b[<16;1;1M", JSON.stringify(ctrlClick));
-		const right = encodeMouse({ button: "right", action: "press", x: 0, y: 0 }, { protocol: "sgr", mode: "1000" });
-		check("the right button is number 2", right === "\x1b[<2;1;1M", JSON.stringify(right));
-		const wheel = encodeWheel({ deltaY: -1, x: 3, y: 4 }, { protocol: "sgr", mode: "1000" });
-		check("a wheel turn is reported as button 64/65", wheel === "\x1b[<64;4;5M" && encodeWheel({ deltaY: 1, x: 0, y: 0 }, { protocol: "sgr", mode: "1000" }) === "\x1b[<65;1;1M", JSON.stringify(wheel));
-		check("the wheel is not reported without a mouse mode", encodeWheel({ deltaY: 1, x: 0, y: 0 }, { protocol: "sgr", mode: "off" }) === null, null);
-		check("a hover is ignored in a press-only mode", encodeMouse({ button: "left", action: "move", x: 0, y: 0 }, { protocol: "sgr", mode: "1000" }) === null, null);
-		check("a drag is ignored in a press-only mode", encodeMouse({ button: "left", action: "drag", x: 0, y: 0 }, { protocol: "sgr", mode: "1000" }) === null, null);
-		const x10 = encodeMouse({ button: "left", action: "press", x: 5, y: 6 }, { protocol: "x10", mode: "1000" });
-		check("the X10 form offsets the coordinates into bytes", x10 === "\x1b[M" + String.fromCharCode(32, 38, 39), JSON.stringify(x10));
-		const x10Release = encodeMouse({ button: "left", action: "release", x: 5, y: 6 }, { protocol: "x10", mode: "1000" });
-		check("the X10 release uses button 3", x10Release === "\x1b[M" + String.fromCharCode(35, 38, 39), JSON.stringify(x10Release));
-		check("X10 refuses columns it cannot address", encodeMouse({ button: "left", action: "press", x: 300, y: 0 }, { protocol: "x10", mode: "1000" }) === null, null);
-	}
-}
-
-// --- Built-in terminal body: frames, input and teardown against a DOM shim --------
-{
-	class ShimEl {
-		constructor(tag) {
-			this.tagName = tag;
-			this.children = [];
-			this.style = {};
-			this.dataset = {};
-			this.attrs = {};
-			this.listeners = new Map();
-			this.className = "";
-			this._html = "";
-			this.textContent = "";
-			this.clientWidth = 640;
-			this.clientHeight = 216;
-		}
-		appendChild(child) { this.children.push(child); child.parent = this; return child; }
-		remove() { if (this.parent) this.parent.children = this.parent.children.filter((entry) => entry !== this); }
-		setAttribute(key, value) { this.attrs[key] = String(value); }
-		getAttribute(key) { return this.attrs[key] ?? null; }
-		removeAttribute(key) { delete this.attrs[key]; }
-		addEventListener(type, fn) { const list = this.listeners.get(type) ?? []; list.push(fn); this.listeners.set(type, list); }
-		removeEventListener(type, fn) { this.listeners.set(type, (this.listeners.get(type) ?? []).filter((other) => other !== fn)); }
-		dispatch(type, event) { for (const fn of this.listeners.get(type) ?? []) fn(event); }
-		getBoundingClientRect() { return { width: 78.3, height: 16, top: 0, left: 0 }; }
-		focus() { this.focused = true; }
-		querySelector() { return null; }
-		querySelectorAll() { return []; }
-		blur() {}
-		get classList() {
-			const self = this;
-			return {
-				add(name) { self.className = `${self.className} ${name}`.trim(); },
-				remove(name) { self.className = self.className.split(" ").filter((cls) => cls !== name).join(" "); },
-				contains(name) { return self.className.split(" ").includes(name); },
-			};
-		}
-		set innerHTML(value) { this._html = String(value); }
-		get innerHTML() { return this._html; }
-	}
-
-	const bodyGlobals = { document: globalThis.document, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame, ResizeObserver: globalThis.ResizeObserver, performance: globalThis.performance };
-	const frames = [];
-	globalThis.document = {
-		createElement(tag) { return new ShimEl(tag); },
-		defaultView: { getComputedStyle: () => ({ lineHeight: "16" }) },
-	};
-	globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
-	globalThis.cancelAnimationFrame = () => {};
-	globalThis.ResizeObserver = class { observe() {} disconnect() {} };
-	try {
-		const { TerminalBody } = await import("./src/client/vt/body.js");
-		const written = [];
-		const acks = [];
-		let tabVisible = true;
-		const state = { phase: "connected", writable: true, info: { cols: 80, rows: 24, state: "running" }, environment: { scrollback: 100 }, render: undefined };
-		const model = {
-			acknowledge(revision) { acks.push(revision); },
-			resize() {},
-			write(data, typed) { written.push([data, typed]); },
-			mount() { return () => {}; },
-		};
-		const draw = createHookRenderer(TerminalBody, {
-			useTabInfo: () => ({ tab: { id: "t1", visible: tabVisible } }),
-			useTerminal: () => state,
-			useTheme: (select) => select(null),
-			view: () => model,
-			t: (key) => key,
-		}, { effects: true });
-		const findHost = (node) => {
-			if (!node || typeof node !== "object") return null;
-			if (node.props?.className === "ce-term") return node;
-			for (const child of node.children ?? []) {
-				const found = findHost(child);
-				if (found) return found;
-			}
-			return null;
-		};
-		let tree = draw();
-		const hostProps = findHost(tree);
-		check("terminal body renders an engine host", Boolean(hostProps) && typeof hostProps.props.ref === "object", null);
-		const host = new ShimEl("div");
-		hostProps.props.ref.current = host;
-		draw.flushEffects();
-		check("the engine builds rows, a selection layer, a cursor, a measurer and a hidden input", host.children.length === 5 && host.children.some((child) => child.className === "ce-term-input") && host.children.some((child) => child.className === "ce-term-selection"), host.children.map((child) => child.className));
-		const rowsEl = host.children.find((child) => child.className === "ce-term-rows");
-		const painted = () => (rowsEl?.children ?? []).map((child) => child.innerHTML);
-
-		state.render = { revision: 7, frame: { type: "output", data: "hello\r\nworld" } };
-		tree = draw();
-		draw.flushEffects();
-		for (const fn of frames.splice(0)) fn();
-		check("an output frame reaches the painted rows", painted()[0]?.includes("hello") && painted()[1]?.includes("world"), painted().slice(0, 2));
-		check("each frame is acknowledged to the Host", acks.at(-1) === 7, acks);
-		state.render = { revision: 8, frame: { type: "output", data: "\b\u001b[K\u001b[K\u001b[K\u001b[K\u001b[K" } };
-		tree = draw();
-		draw.flushEffects();
-		for (const fn of frames.splice(0)) fn();
-		check("erasing repaints the row without the deleted text", !painted()[1]?.includes("world"), painted()[1]);
-
-		const input = host.children.find((child) => child.className === "ce-term-input");
-		input.dispatch("keydown", { key: "ArrowUp", preventDefault() {} });
-		input.dispatch("keydown", { key: "c", ctrlKey: true, preventDefault() {} });
-		check("arrow and control keys are sent as VT bytes", written.some(([data]) => data === "\u001b[A") && written.some(([data]) => data === "\u0003"), written);
-		input.value = "中";
-		input.dispatch("input", {});
-		check("composed characters come from the textarea input event", written.some(([data]) => data === "中") && input.value === "", written);
-		input.dispatch("paste", { clipboardData: { getData: () => "a\nb" }, preventDefault() {} });
-		check("a paste is newline-normalised before it reaches the shell", written.at(-1)[0] === "a\rb", written.at(-1));
-		check("a visible writable terminal takes keyboard focus", input.focused === true, input.focused);
-
-		// Selection and mouse reporting need the clipboard and pointer events.
-		const copied = [];
-		const savedNavigator = globalThis.navigator;
-		Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async (text) => { copied.push(text); } } }, configurable: true, writable: true });
-		try {
-			const selectionLayer = host.children.find((child) => child.className === "ce-term-selection");
-			const pointer = (type, x, y, extra = {}) => host.dispatch(type, {
-				button: 0, clientX: x * 7.83, clientY: y * 16, pointerId: 1,
-				shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault() {}, ...extra,
-			});
-
-			// A deterministic screen first: a snapshot replaces the grid wholesale.
-			state.render = { revision: 20, frame: { type: "snapshot", info: { cols: 80, rows: 24 }, screen: "git commit --amend" } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-
-			// A drag selects cells; the overlay gets one rectangle per row.
-			pointer("pointerdown", 0, 0);
-			pointer("pointermove", 2, 0);
-			pointer("pointerup", 2, 0);
-			for (const fn of frames.splice(0)) fn();
-			check("a drag paints one selection rectangle", selectionLayer.children.length === 1, selectionLayer.children.length);
-			input.dispatch("keydown", { key: "c", metaKey: true, preventDefault() {} });
-			await new Promise((resolve) => setImmediate(resolve));
-			check("mod+C copies exactly the dragged cells", copied.at(-1) === "gi", copied);
-			for (const fn of frames.splice(0)) fn();
-			check("copying clears the highlight", selectionLayer.children.length === 0, selectionLayer.children.length);
-
-			// A double click takes the word under the pointer.
-			copied.length = 0;
-			pointer("pointerdown", 6, 0);
-			pointer("pointerup", 6, 0);
-			pointer("pointerdown", 6, 0);
-			pointer("pointerup", 6, 0);
-			input.dispatch("keydown", { key: "c", ctrlKey: true, shiftKey: true, preventDefault() {} });
-			await new Promise((resolve) => setImmediate(resolve));
-			check("a double click selects the word under the pointer", copied.at(-1) === "commit", copied.at(-1));
-
-			// Ctrl+Shift+C is the other copy shortcut, and it needs a selection too.
-			copied.length = 0;
-			input.dispatch("keydown", { key: "c", ctrlKey: true, shiftKey: true, preventDefault() {} });
-			await new Promise((resolve) => setImmediate(resolve));
-			check("copy without a selection sends nothing", copied.length === 0, copied);
-			// Shift+PageUp walks into the scrollback without touching the shell.
-			state.render = { revision: 10, frame: { type: "output", data: "\r\n" + Array.from({ length: 30 }, (_, i) => `line${i}`).join("\r\n") } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			const writesBefore = written.length;
-			input.dispatch("keydown", { key: "PageUp", shiftKey: true, preventDefault() {} });
-			for (const fn of frames.splice(0)) fn();
-			check("Shift+PageUp scrolls the viewport and sends nothing", written.length === writesBefore, written.slice(writesBefore));
-
-			// With a program owning the pointer, presses, drags and wheels are reported.
-			const before = written.length;
-			state.render = { revision: 11, frame: { type: "output", data: "\x1b[?1002h\x1b[?1006h" } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			pointer("pointerdown", 2, 2);
-			pointer("pointermove", 5, 3);
-			pointer("pointerup", 5, 3);
-			host.dispatch("wheel", { deltaY: -1, clientX: 2 * 7.83, clientY: 2 * 16, deltaMode: 0, shiftKey: false, altKey: false, ctrlKey: false, preventDefault() {} });
-			const reports = written.slice(before).map(([data]) => data);
-			check("a program that owns the pointer receives the press", reports.some((data) => /^\x1b\[<0;\d+;\d+M$/u.test(data)), reports);
-			check("dragging is reported in button-event mode", reports.some((data) => /^\x1b\[<32;\d+;\d+M$/u.test(data)), reports);
-			check("the release closes the press", reports.some((data) => /^\x1b\[<0;\d+;\d+m$/u.test(data)), reports);
-			check("the wheel belongs to the program while it owns the pointer", reports.some((data) => /^\x1b\[<6[45];\d+;\d+M$/u.test(data)), reports);
-		} finally {
-			Object.defineProperty(globalThis, "navigator", { value: savedNavigator, configurable: true, writable: true });
-		}
-
-		// A large paste is chunked so one Host write limit cannot detach the terminal.
-		{
-			const before = written.length;
-			const pasted = "x".repeat(100000);
-			input.dispatch("paste", { clipboardData: { getData: () => pasted }, preventDefault() {} });
-			await new Promise((resolve) => setTimeout(resolve, 350));
-			const pieces = written.slice(before).map(([data]) => data);
-			check("a 100 KiB paste is paced into bounded chunks", pieces.length >= 20 && pieces.every((piece) => piece.length <= 4096) && pieces.join("") === pasted, pieces.map((piece) => piece.length));
-		}
-
-		// Focus reporting is opt-in and reaches the program that asked for it.
-		{
-			const before = written.length;
-			state.render = { revision: 30, frame: { type: "output", data: "\x1b[?1004h" } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			input.dispatch("focus", {});
-			input.dispatch("blur", {});
-			const reports = written.slice(before).map(([data]) => data);
-			check("focus/blur report only after ?1004h", reports.includes("\x1b[I") && reports.includes("\x1b[O"), reports);
-		}
-
-		// Search finds scrollback text, highlights it and closes with Escape.
-		{
-			state.render = { revision: 31, frame: { type: "output", data: "\r\nneedle-in-history" } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			input.dispatch("keydown", { key: "f", metaKey: true, preventDefault() {} });
-			tree = draw();
-			draw.flushEffects();
-			const finder = (() => {
-				const flat = (node) => {
-					if (!node || typeof node !== "object") return [];
-					if (Array.isArray(node)) return node.flatMap(flat);
-					return [node, ...(node.children ?? []).flatMap(flat)];
-				};
-				return flat(tree).find((node) => node.props?.className === "ce-input ce-term-find-input");
-			})();
-			check("the find shortcut opens a search field", Boolean(finder), null);
-			finder?.props?.onChange({ target: { value: "needle" } });
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			const searchLayer = host.children.find((child) => child.className === "ce-term-search-layer");
-			check("search highlights matches in the terminal layer", Boolean(searchLayer) && searchLayer.children.length >= 1, searchLayer?.children?.length);
-			finder?.props?.onKeyDown({ key: "Escape", preventDefault() {} });
-			tree = draw();
-			draw.flushEffects();
-			const flat = (node) => {
-				if (!node || typeof node !== "object") return [];
-				if (Array.isArray(node)) return node.flatMap(flat);
-				return [node, ...(node.children ?? []).flatMap(flat)];
-			};
-			check("Escape closes the search field", !flat(tree).some((node) => node.props?.className === "ce-input ce-term-find-input"), null);
-		}
-
-		// Output while the reader is scrolled back must not yank the viewport.
-		{
-			state.render = { revision: 32, frame: { type: "output", data: "\r\n" + Array.from({ length: 40 }, (_, i) => `anchor${i}`).join("\r\n") } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			input.dispatch("keydown", { key: "PageUp", shiftKey: true, preventDefault() {} });
-			for (const fn of frames.splice(0)) fn();
-			const top = painted()[0];
-			state.render = { revision: 33, frame: { type: "output", data: "\r\nlate-line" } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			check("new output keeps the scrolled-back top row", top !== undefined && painted()[0] === top, { top, after: painted()[0] });
-		}
-
-		check("a scrollbar appears once history exists", host.children.some((child) => child.className === "ce-term-scrollbar"), host.children.map((child) => child.className));
-
-		// Copy mode owns the keyboard, copies a stable row, and never types into
-		// the shell. Bell/OSC notifications surface as an in-pane notice.
-		{
-			const copiedCopy = [];
-			const savedNav = globalThis.navigator;
-			Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: async (text) => { copiedCopy.push(text); } } }, configurable: true, writable: true });
-			try {
-				state.render = { revision: 44, frame: { type: "snapshot", info: { cols: 40, rows: 5 }, screen: "copy me\r\nsecond line" } };
-				tree = draw();
-				draw.flushEffects();
-				for (const fn of frames.splice(0)) fn();
-				await new Promise((resolve) => setTimeout(resolve, 650));
-				tree = draw();
-				draw.flushEffects();
-				const a11y = (() => {
-					const flatNode = (node) => {
-						if (!node || typeof node !== "object") return [];
-						if (Array.isArray(node)) return node.flatMap(flatNode);
-						return [node, ...(node.children ?? []).flatMap(flatNode)];
-					};
-					return flatNode(tree).find((node) => node.props?.className === "ce-term-a11y");
-				})();
-				check("the screen-reader mirror carries the visible text", JSON.stringify(a11y).includes("second line"), a11y?.children);
-				const writesBefore = written.length;
-				input.dispatch("keydown", { key: " ", ctrlKey: true, shiftKey: true, preventDefault() {}, stopPropagation() {} });
-				tree = draw();
-				draw.flushEffects();
-				const flat = (node) => {
-					if (!node || typeof node !== "object") return [];
-					if (Array.isArray(node)) return node.flatMap(flat);
-					return [node, ...(node.children ?? []).flatMap(flat)];
-				};
-				const bar = () => flat(tree).find((node) => node.props?.className === "ce-term-copybar");
-				check("the copy shortcut opens a copy status bar", Boolean(bar()), flat(tree).map((node) => node.props?.className));
-				input.dispatch("keydown", { key: "V", preventDefault() {}, stopPropagation() {} });
-				input.dispatch("keydown", { key: "y", preventDefault() {}, stopPropagation() {} });
-				await new Promise((resolve) => setImmediate(resolve));
-				check("copy mode yanks the whole current line", copiedCopy.at(-1) === "second line", copiedCopy);
-				check("copy mode never sends its keys to the shell", written.length === writesBefore, written.slice(writesBefore));
-				tree = draw();
-				draw.flushEffects();
-				check("a successful yank leaves copy mode", !bar(), flat(tree).map((node) => node.props?.className));
-
-				state.render = { revision: 45, frame: { type: "output", data: "\u0007" } };
-				tree = draw();
-				draw.flushEffects();
-				for (const fn of frames.splice(0)) fn();
-				tree = draw();
-				draw.flushEffects();
-				const bellNotice = flat(tree).find((node) => node.props?.className === "ce-term-notice");
-				check("a bell raises an in-pane notice", Boolean(bellNotice) && JSON.stringify(bellNotice).includes("terminal.bell"), bellNotice);
-				state.render = { revision: 46, frame: { type: "output", data: "\x1b]9;build done\x07" } };
-				tree = draw();
-				draw.flushEffects();
-				for (const fn of frames.splice(0)) fn();
-				tree = draw();
-				draw.flushEffects();
-				const oscNotice = flat(tree).find((node) => node.props?.className === "ce-term-notice");
-				check("OSC 9 surfaces its message", JSON.stringify(oscNotice).includes("build done"), oscNotice);
-
-				// OSC 133 marks a command, its output and its exit status.
-				const shellMarks = "\x1b]133;A\x07$ \x1b]133;B\x07echo hi\r\n\x1b]133;C\x07hi\r\n\x1b]133;D;1\x07";
-				state.render = { revision: 47, frame: { type: "output", data: shellMarks } };
-				tree = draw();
-				draw.flushEffects();
-				for (const fn of frames.splice(0)) fn();
-				tree = draw();
-				draw.flushEffects();
-				const commandNotice = flat(tree).find((node) => node.props?.className === "ce-term-notice");
-				check("OSC 133 reports a failed command", JSON.stringify(commandNotice).includes("terminal.commandDone"), commandNotice);
-				copiedCopy.length = 0;
-				input.dispatch("keydown", { key: "y", ctrlKey: true, shiftKey: true, preventDefault() {} });
-				await new Promise((resolve) => setImmediate(resolve));
-				check("the last command output can be copied", copiedCopy.at(-1)?.includes("hi"), copiedCopy.at(-1));
-				const writesBeforeJump = written.length;
-				input.dispatch("keydown", { key: "ArrowUp", ctrlKey: true, shiftKey: true, preventDefault() {} });
-				check("jumping between prompts never types into the shell", written.length === writesBeforeJump, written.slice(writesBeforeJump));
-			} finally {
-				Object.defineProperty(globalThis, "navigator", { value: savedNav, configurable: true, writable: true });
-			}
-		}
-
-		// Hidden tabs parse but do not paint; showing them catches up.
-		{
-			input.dispatch("keydown", { key: "End", ctrlKey: true, preventDefault() {} });
-			for (const fn of frames.splice(0)) fn();
-			tabVisible = false;
-			tree = draw();
-			draw.flushEffects();
-			const hiddenBefore = painted().join("\n");
-			state.render = { revision: 40, frame: { type: "output", data: "hidden-line" } };
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			check("a hidden terminal does not paint", painted().join("\n") === hiddenBefore && !painted().join("\n").includes("hidden-line"), painted().slice(0, 2));
-			tabVisible = true;
-			tree = draw();
-			draw.flushEffects();
-			for (const fn of frames.splice(0)) fn();
-			check("showing a hidden terminal paints the pending output", painted().join("\n").includes("hidden-line"), painted().slice(0, 2));
-		}
-
-		// A failed attachment offers a reconnect path instead of forcing a new tab.
-		{
-			let reconnects = 0;
-			model.connect = () => { reconnects++; };
-			state.phase = "failed";
-			state.error = "attachment ended";
-			tree = draw();
-			draw.flushEffects();
-			const flat = (node) => {
-				if (!node || typeof node !== "object") return [];
-				if (Array.isArray(node)) return node.flatMap(flat);
-				return [node, ...(node.children ?? []).flatMap(flat)];
-			};
-			const button = flat(tree).find((node) => node.props?.className === "ce-term-reconnect");
-			button?.props?.onClick();
-			check("a failed terminal offers reconnect", Boolean(button) && reconnects === 1, { button: Boolean(button), reconnects });
-			state.phase = "connected";
-			state.error = undefined;
-			tree = draw();
-			draw.flushEffects();
-		}
-
-		// Production composition: the body subscribes to the raw store itself, so
-		// frames arrive even though the React-facing state has no `render`.
-		{
-			const rawListeners = new Set();
-			let rawState = { phase: "connected", writable: true, info: { cols: 20, rows: 4 }, environment: { scrollback: 100 } };
-			const rawStore = {
-				getSnapshot: () => rawState,
-				subscribe(listener) { rawListeners.add(listener); return () => rawListeners.delete(listener); },
-			};
-			const directAcks = [];
-			const directModel = {
-				state: rawStore,
-				acknowledge(revision) { directAcks.push(revision); },
-				resize() {},
-				write() {},
-				mount() { return () => {}; },
-			};
-			const directDraw = createHookRenderer(TerminalBody, {
-				useTabInfo: () => ({ tab: { id: "direct", visible: true } }),
-				useTerminal: () => rawState,
-				useTheme: (select) => select(null),
-				view: () => directModel,
-				t: (key) => key,
-			}, { effects: true });
-			let directTree = directDraw();
-			const directHost = new ShimEl("div");
-			findHost(directTree).props.ref.current = directHost;
-			directDraw.flushEffects();
-			rawState = { ...rawState, render: { revision: 5, frame: { type: "output", data: "direct-frame" } } };
-			for (const listener of rawListeners) listener();
-			for (const fn of frames.splice(0)) fn();
-			const directRows = directHost.children.find((child) => child.className === "ce-term-rows");
-			check("the body consumes raw frames without a React render", (directRows?.children ?? []).some((row) => row.innerHTML.includes("direct-frame")) && directAcks.at(-1) === 5, { directAcks, rows: (directRows?.children ?? []).length });
-			rawState = { ...rawState, render: { revision: 5, frame: { type: "snapshot", info: { cols: 20, rows: 4 }, screen: "should-not-replay" } } };
-			for (const listener of rawListeners) listener();
-			for (const fn of frames.splice(0)) fn();
-			check("a re-delivered revision cannot replay a snapshot", (directRows?.children ?? []).some((row) => row.innerHTML.includes("direct-frame")) && !(directRows?.children ?? []).some((row) => row.innerHTML.includes("should-not-replay")), null);
-			// Simulate the Host's unacknowledged-input window: a synchronous
-			// chunk loop would exceed 64 KiB and detach; paced writes must not.
-			let pendingBytes = 0;
-			let maxPending = 0;
-			let overflow = false;
-			directModel.write = (data) => {
-				const bytes = Buffer.byteLength(String(data), "utf8");
-				pendingBytes += bytes;
-				maxPending = Math.max(maxPending, pendingBytes);
-				if (pendingBytes > 64 * 1024) overflow = true;
-				setTimeout(() => { pendingBytes -= bytes; }, 2);
-			};
-			const directInput = directHost.children.find((child) => child.className === "ce-term-input");
-			directInput.dispatch("paste", { clipboardData: { getData: () => "x".repeat(200000) }, preventDefault() {} });
-			await new Promise((resolve) => setTimeout(resolve, 700));
-			check("a paced paste stays inside the Host input window", !overflow && maxPending <= 64 * 1024, { maxPending, overflow });
-			directDraw.unmount();
-			check("the raw-store body releases its subscription", rawListeners.size === 0, rawListeners.size);
-		}
-
-		draw.unmount();
-		check("unmount removes every engine element", host.children.length === 0, host.children.length);
-
-	} finally {
-		Object.assign(globalThis, bodyGlobals);
-	}
-}
 
 // --- RPC: .proto parsing, protobuf codec, panel helpers -------------------------------
 {
@@ -6012,16 +5241,34 @@ check(
 	const emitted = [];
 	let opened = 0;
 	const service = createPluginKitService({ openWorkspace: () => { opened++; }, emit: (action) => emitted.push(action), delayMs: 10 });
-	check("pluginKit service is versioned", service.version === PLUGIN_KIT_VERSION && service.version === 1);
+	check("pluginKit service is versioned", service.version === PLUGIN_KIT_VERSION && service.version === 2, service.version);
+	check("capabilities list what this build answers", service.capabilities().methods.includes("applyWorkspaceEdit"), service.capabilities());
 	check("openFile raises the workspace", service.openFile("a.go", { line: 2, column: 5 }) === true && opened === 1);
 	await new Promise((resolve) => setTimeout(resolve, 30));
-	check("openFile forwards path and position", emitted[0]?.type === "open-file" && emitted[0].path === "a.go" && emitted[0].line === 2 && emitted[0].column === 5, emitted);
+	check("openFile forwards path and position", emitted.some((action) => action.type === "open-file" && action.path === "a.go" && action.line === 2 && action.column === 5), emitted);
 	service.openDiff("a.go");
 	await new Promise((resolve) => setTimeout(resolve, 30));
-	check("openDiff defaults to the working scope", emitted[1]?.type === "open-diff" && emitted[1].scope === "working", emitted);
+	check("openDiff defaults to the working scope", emitted.some((action) => action.type === "open-diff" && action.scope === "working"), emitted);
+	// v2: the replaceable slot and the guarded edit application. Both are requests —
+	// the panel decides how to honour them, so a caller cannot write the disk itself.
+	service.openPreview("b.go", { line: 4 });
+	await new Promise((resolve) => setTimeout(resolve, 30));
+	check("openPreview asks for the replaceable slot", emitted.some((action) => action.type === "open-file" && action.path === "b.go" && action.preview === true), emitted);
+	let rejected = 0;
+	for (const bad of [null, undefined, [], "x", [{ path: "" }], [{ path: "a.go" }], [{ path: "a.go", textEdits: 3 }]]) {
+		try {
+			service.applyWorkspaceEdit(bad);
+		} catch {
+			rejected += 1;
+		}
+	}
+	check("a malformed workspace edit is rejected at the boundary", rejected === 7, rejected);
+	service.applyWorkspaceEdit([{ path: "a.go", textEdits: [{ line: 1, col: 1, text: "x" }] }]);
+	await new Promise((resolve) => setTimeout(resolve, 30));
+	check("a valid workspace edit is queued for the panel", emitted.some((action) => action.type === "apply-workspace-edit" && action.files?.[0]?.path === "a.go"), emitted);
 	service.navigate({ path: "b.go", line: 9 });
 	await new Promise((resolve) => setTimeout(resolve, 30));
-	check("navigate is the openFile alias", emitted[2]?.type === "open-file" && emitted[2].path === "b.go" && emitted[2].line === 9, emitted);
+	check("navigate is the openFile alias", emitted.some((action) => action.type === "open-file" && action.path === "b.go" && action.line === 9), emitted);
 	let emptyPathThrew = false;
 	try { service.openFile(""); } catch { emptyPathThrew = true; }
 	check("openFile refuses an empty path", emptyPathThrew);
@@ -6050,6 +5297,818 @@ check(
 	check("side-slot surfaces define the kit tokens", [".ce-branch-chip", ".ce-branch-card"].every((cls) => scope.includes(cls)), scope.slice(0, 80));
 	const cardName = [...CSS.matchAll(/\.ce-branch-card-name\{([^}]*)\}/g)].map((match) => match[1]).join(";");
 	check("the hover-card branch line uses the Host hover-card ink", cardName.includes("--dsw-alias-hovercard-label-primary"), cardName);
+}
+
+// --- snippets: the one format a language server may send for an insertion ----------------
+{
+	const { expandSnippet, caretAfterInsertion, nextStop } = await import("./src/client/snippet.js");
+	const plain = expandSnippet("println");
+	check("plain snippet text passes through", plain.text === "println" && plain.stops.length === 0, plain);
+	const one = expandSnippet("if ${1:cond} {\n\t${2}\n}");
+	check("placeholders are inserted, markers are not", one.text === "if cond {\n\t\n}", JSON.stringify(one.text));
+	check("tab stops keep their ranges in the new text", one.stops.length === 2 && one.stops[0].index === 1 && one.stops[0].from === 3 && one.stops[0].to === 7, one.stops);
+	check("an empty stop is a real position", one.stops[1].from === one.stops[1].to, one.stops[1]);
+	check("the caret lands on the first stop", caretAfterInsertion(one.stops, one.text.length) === 7, caretAfterInsertion(one.stops, one.text.length));
+	const bare = expandSnippet("fn $1() {}");
+	check("a bare $n stop is consumed", bare.text === "fn () {}" && bare.stops.length === 1, bare);
+	const choice = expandSnippet("${1|read,write,exec|}");
+	check("a choice takes its first option", choice.text === "read" && choice.stops[0].from === 0, choice);
+	const escaped = expandSnippet("cost: \\$5 \\{x\\}");
+	check("escapes produce literal $ and braces", escaped.text === "cost: $5 {x}", JSON.stringify(escaped.text));
+	const vars = expandSnippet("x$TM_SELECTED_TEXTy", { TM_SELECTED_TEXT: "SEL" });
+	check("a known variable substitutes", vars.text === "xSELy", vars.text);
+	const unknown = expandSnippet("a$CLIPBOARDb$UNKNOWNc");
+	check("a known-but-unfilled variable drops, an unknown one stays literal", unknown.text === "ab$UNKNOWNc", unknown.text);
+	const nested = expandSnippet("${1:${2:inner}}");
+	check("a nested placeholder expands", nested.text === "inner" && nested.stops.length === 2, JSON.stringify(nested.text));
+	const zero = expandSnippet("${1:a}$0");
+	check("$0 is the final stop when present", caretAfterInsertion(zero.stops, zero.text.length) === 1 && zero.stops.length === 2, zero.stops);
+	check("a trailing dollar is dropped", expandSnippet("end$").text === "end", expandSnippet("end$"));
+	check("next stop advances by position", nextStop([{ index: 1, from: 2, to: 3 }, { index: 2, from: 6, to: 8 }], 3).index === 2, nextStop([{ index: 1, from: 2, to: 3 }, { index: 2, from: 6, to: 8 }], 3));
+	check("with nothing ahead there is no next stop", nextStop([{ index: 1, from: 2, to: 3 }], 99) === null, null);
+}
+
+// --- applying language-server edits to the buffer ---------------------------------------
+{
+	const { applyTextEdits, applyCompletion, wordRange, rankCompletions } = await import("./src/client/edits.js");
+	const host = await import("./lib/host/lspedit.js");
+	// Parity, because the preview computes edits on the Host against the file on
+	// disk while the buffer applies the same ranges to what the user sees: two
+	// appliers that disagree corrupt files quietly.
+	const corpus = [
+		["one\ntwo\nthree\n", [{ line: 1, col: 1, endLine: 1, endCol: 4, text: "1" }, { line: 3, col: 1, endLine: 3, endCol: 6, text: "3" }]],
+		["abc", [{ line: 1, col: 1, endLine: 1, endCol: 1, text: "x" }, { line: 1, col: 4, endLine: 1, endCol: 4, text: "y" }]],
+		["let x = 中文;", [{ line: 1, col: 9, endLine: 1, endCol: 11, text: "英" }]],
+		["a\nb\n", [{ line: 9, col: 1, endLine: 9, endCol: 40, text: "z" }]],
+		["same", [{ line: 1, col: 1, endLine: 1, endCol: 5, text: "same" }]],
+		["dup\n", [{ line: 1, col: 1, endLine: 1, endCol: 2, text: "A" }, { line: 1, col: 1, endLine: 1, endCol: 2, text: "B" }]],
+	];
+	const parity = corpus.every(([text, edits]) => applyTextEdits(text, edits).text === host.applyFlatEdits(text, edits).text);
+	check("the client applier agrees with the Host one on every case", parity === true, corpus.map(([t, e]) => [applyTextEdits(t, e).text, host.applyFlatEdits(t, e).text]));
+	const two = applyTextEdits("aaa\n", [{ line: 1, col: 1, endLine: 1, endCol: 2, text: "b" }, { line: 1, col: 3, endLine: 1, endCol: 4, text: "c" }]);
+	check("both edits apply and the middle survives", two.text === "bac\n" && two.applied === 2, two);
+	check("an overlapping edit is skipped and counted", applyTextEdits("aaa", [{ line: 1, col: 1, endLine: 1, endCol: 4, text: "x" }, { line: 1, col: 2, endLine: 1, endCol: 3, text: "y" }]).skipped === 1, null);
+
+	check("wordRange finds the identifier around the caret", wordRange("let helper(1)", 6).start === 4 && wordRange("let helper(1)", 6).end === 10, wordRange("let helper(1)", 6));
+	check("wordRange does not reach past a delimiter", wordRange("a.b", 3).start === 2 && wordRange("a.b", 3).end === 3, wordRange("a.b", 3));
+	check("wordRange at whitespace is empty", wordRange("a  b", 2).start === 2 && wordRange("a  b", 2).end === 2, wordRange("a  b", 2));
+
+	// Plain item with no range: replaces the word prefix the user typed.
+	const buffer = "package main\n\nfunc main() {\n\thel\n}\n";
+	const caret = buffer.indexOf("hel") + 1;
+	const typed = applyCompletion({ label: "helper", text: "helper", format: 1 }, buffer, caret);
+	check("an item with no range replaces the typed prefix", typed.text.includes("\thelper\n") && !typed.text.includes("hel\n"), typed.text);
+	check("the caret ends up after what was inserted", typed.caret === buffer.indexOf("hel") + 6, typed.caret);
+	// An explicit range wins over the caret's word.
+	const ranged = applyCompletion({ label: "Total", text: "Total", format: 1, range: { line: 4, col: 2, endLine: 4, endCol: 5 } }, buffer, caret);
+	check("an explicit range is honoured", ranged.text.includes("\tTotal\n"), ranged.text);
+	// insert/replace pair: committing uses the insert half.
+	const pair = applyCompletion({ label: "ctx", text: "ctx", format: 1, insert: { line: 1, col: 1, endLine: 1, endCol: 1 }, replace: { line: 1, col: 1, endLine: 1, endCol: 4 } }, "aaa\nbbb\n", 0);
+	check("the insert half of an InsertReplaceEdit is what a trigger commit does", pair.text === "ctxaaa\nbbb\n", pair.text);
+	const replaced = applyCompletion({ label: "ctx", text: "ctx", format: 1, insert: { line: 1, col: 1, endLine: 1, endCol: 1 }, replace: { line: 1, col: 1, endLine: 1, endCol: 4 } }, "aaa\nbbb\n", 0, {}, "replace");
+	check("an explicit commit takes the replace half", replaced.text === "ctx\nbbb\n", replaced.text);
+	// A snippet item: expanded, with absolute stops.
+	const snippetItem = { label: "if", text: "if ${1:cond} {\n\t${2}\n}", format: 2, range: { line: 4, col: 3, endLine: 4, endCol: 3 } };
+	const snipped = applyCompletion(snippetItem, buffer, buffer.indexOf("hel"));
+	check("a snippet is expanded on insert", snipped.text.includes("if cond {") && snipped.snippet === true, snipped.text);
+	check("snippet stops address real text in the new buffer", snipped.text.slice(snipped.stops[0].from, snipped.stops[0].to) === "cond" && snipped.text.includes("if cond {"), snipped.stops);
+	// Auto-import: the side edit lands above and must not desynchronise the stops.
+	const rust = "fn main() {\n    let x = Hash\n}\n";
+	const imported = applyCompletion(
+		{ label: "HashMap", text: "HashMap", format: 1, range: { line: 2, col: 13, endLine: 2, endCol: 17 }, extra: [{ line: 1, col: 1, endLine: 1, endCol: 1, text: "use std::collections::HashMap;\n" }] },
+		rust,
+		rust.indexOf("Hash") + 1,
+	);
+	check("the import lands on its own line", imported.text.startsWith("use std::collections::HashMap;\nfn main()"), imported.text.slice(0, 60));
+	check("and the word it enables is still replaced correctly", imported.text.includes("let x = HashMap"), imported.text);
+	// A snippet together with an auto-import: stops must follow the shifted text.
+	const shifted = applyCompletion(
+		{ label: "impl", text: "impl ${1:T} {\n\t${2}\n}", format: 2, range: { line: 2, col: 13, endLine: 2, endCol: 17 }, extra: [{ line: 1, col: 1, endLine: 1, endCol: 1, text: "use x::Y;\n" }] },
+		rust,
+		rust.indexOf("Hash") + 1,
+	);
+	const at = shifted.text.indexOf("impl T {");
+	check("snippet stops survive a shift from an auto-import", shifted.stops[0].from === at + 5 && shifted.text.slice(shifted.stops[0].from, shifted.stops[0].to) === "T", { at, stops: shifted.stops });
+
+	// Ranking: the server's order stays the spine, the typed prefix decides the top.
+	const items = [
+		{ label: "hash_map", sortText: "00", filterText: "hash_map" },
+		{ label: "HashMap", sortText: "10", filterText: "HashMap", detail: "std" },
+		{ label: "handler", sortText: "05", filterText: "handler" },
+		{ label: "unrelated", sortText: "01", filterText: "unrelated" },
+	];
+	check("an empty query keeps the server's order", rankCompletions(items, "").items.map((i) => i.label).join(",") === items.map((i) => i.label).join(","), null);
+	const ranked = rankCompletions(items, "Ha");
+	check("a same-case prefix outranks a looser one", ranked.items[0].label === "HashMap", ranked.items.map((i) => i.label));
+	check("ties fall back to the server order", ranked.items.slice(1).map((i) => i.label).join(",") === "hash_map,handler", ranked.items.map((i) => i.label));
+	check("an exact match comes first", rankCompletions([{ label: "HashMap", sortText: "9", filterText: "HashMap" }, { label: "HashMapOfThing", sortText: "1", filterText: "HashMapOfThing" }], "HashMap").items[0].label === "HashMap", null);
+	check("subsequences survive and unrelated items drop off", ranked.items.length === 3 && ranked.items.every((i) => i.label !== "unrelated"), ranked.items.map((i) => i.label));
+	check("a preselected item is not displaced by ranking", rankCompletions([{ label: "z", sortText: "9", filterText: "z", preselect: true }, { label: "za", sortText: "1", filterText: "za" }], "z").items[0].label === "z", null);
+	check("nothing matching yields an empty list rather than everything", rankCompletions(items, "qqzz").items.length === 0, null);
+}
+
+// --- completion popup geometry and keys -------------------------------------------------
+{
+	const c = await import("./src/client/complete.js");
+	check("mirror parts split at the caret", (() => { const p = c.mirrorParts("hello world", 6); return p.before === "hello " && p.after === "world"; })(), c.mirrorParts("hello world", 6));
+	check("mirror parts clamp an out-of-range offset", (() => { const p = c.mirrorParts("abc", 99); return p.before === "abc" && p.after === ""; })(), c.mirrorParts("abc", 99));
+	const below = c.popupPlacement({ x: 120, y: 44 }, 5, { top: 0, left: 0, width: 600, height: 300 });
+	check("the popup sits under the caret when there is room", below.top === 44 + c.POPUP_ROW && below.flipped === false, below);
+	check("its height counts rows up to the cap", below.height === 5 * c.POPUP_ROW && c.popupPlacement({ x: 0, y: 0 }, 99, { width: 100, height: 400 }).height === c.POPUP_MAX_ROWS * c.POPUP_ROW, below.height);
+	const flip = c.popupPlacement({ x: 0, y: 300 }, 8, { width: 600, height: 340 });
+	check("it flips above the caret rather than covering it", flip.flipped === true && flip.top === 300 - 8 * c.POPUP_ROW, flip);
+	check("the left edge never goes negative", c.popupPlacement({ x: -40, y: 10 }, 3, { width: 300, height: 300 }).left === 0, c.popupPlacement({ x: -40, y: 10 }, 3, { width: 300, height: 300 }));
+	check("selection clamps at both ends", c.moveSelection(0, -1, 5) === 0 && c.moveSelection(4, 1, 5) === 4 && c.moveSelection(-1, 1, 5) === 0, [c.moveSelection(0, -1, 5), c.moveSelection(4, 1, 5)]);
+	check("an empty list has no selection", c.moveSelection(0, 1, 0) === -1, null);
+	check("typing a word character re-queries", c.shouldQuery("a", true) === true && c.shouldQuery(".", false) === true && c.shouldQuery(">", true) === true, null);
+	check("editing keys do not re-query", c.shouldQuery("ArrowDown", true) === false && c.shouldQuery("Shift", true) === false && c.shouldQuery(" ", true) === false, null);
+	check("a trigger after an empty query still asks", c.shouldQuery(":", false) === true, null);
+	check("every completion kind has a glyph", [1, 3, 7, 12, 25].every((k) => c.kindGlyph(k) !== "") && c.kindGlyph(999) === "·" && c.kindGlyph(undefined) === "·", c.kindGlyph(999));
+	// The popup must be renderable without a live editor: rows, selection, aria.
+	const rows = c.CompletionPopup({
+		items: [{ label: "HashMap", kind: 7, detail: "std::collections" }, { label: "hash_map", kind: 6, doc: "cross-platform path" }],
+		index: 1,
+		t: (key) => key,
+	});
+	const body = JSON.stringify(rows);
+	check("the popup renders one row per item", (body.match(/ce-comp-row/g) ?? []).length === 2, body.slice(0, 160));
+	check("the selected row is marked for assistive tech", body.includes("ce-comp-on") && body.includes("\"aria-selected\":true"), body.slice(0, 200));
+	check("a doc line appears only for the selected item with docs", (body.match(/ce-comp-doc/g) ?? []).length === 1, body.slice(-220));
+}
+
+// --- behaviour: the editing features as the user drives them ----------------------------
+{
+	// Not a render snapshot: this drives the real component through the same props
+	// the browser hands it — typing, Enter, F2, ⌥↵ — against a stubbed Host, and
+	// asserts which requests went out and what the buffer became. The interesting
+	// failures are the ones only a flow shows: an insert that writes to disk, a
+	// rename that overwrites an unsaved file, a popup that never clears.
+	const { createHookRenderer } = await import("./test-support/react-stub.mjs");
+	const { CodeBody } = await import("./src/client/code.js");
+	const reqs = [];
+	const replies = {
+		"fs.read": { kind: "text", content: "package main\n\nfunc helper() {}\n", mtimeMs: 5, size: 30, truncated: false },
+		"fs.list": { entries: [], truncated: false },
+		"git.status": { repo: false, repos: [] },
+		"lsp.status": { state: "ready", message: "", progress: "", label: "gopls" },
+		"lsp.diagnostics": { items: [] },
+		"lsp.workspaceDiagnostics": { files: [] },
+		"task.scripts": { scripts: {}, running: {} },
+		"lsp.completion": {
+			items: [
+				{ label: "helper", kind: 3, text: "helper()", format: 1 },
+				{ label: "if", kind: 15, text: "if ${1:cond} {\n\t${2}\n}", format: 2 },
+			],
+			isIncomplete: false,
+		},
+		"lsp.edit": {
+			files: [
+				{ path: "a.go", textEdits: [{ line: 3, col: 6, endLine: 3, endCol: 12, text: "renamed" }] },
+				{ path: "b.go", textEdits: [{ line: 1, col: 1, endLine: 1, endCol: 7, text: "renamed" }] },
+			],
+			unsupported: ["outside the workspace: /elsewhere/x.go"],
+		},
+		"lsp.codeActions": { actions: [{ title: "Organize Imports", kind: "source", hasEdit: true, preferred: true }], token: "tk1" },
+		"lsp.semanticTokens": { lines: { 3: [{ col: 2, len: 4, type: "function", mods: ["declaration"] }, { col: 6, len: 1, type: "unknown_kind", mods: [] }] }, total: 2, dropped: 0, cached: false },
+		"lsp.inlayHints": { hints: [{ line: 3, col: 12, label: ": int", kind: "type" }, { line: 3, col: 20, label: "a: i32", kind: "parameter" }] },
+		"fs.applyEdits": { applied: [{ path: "b.go", size: 22, mtimeMs: 9, edits: 1 }], skipped: [] },
+	};
+	const fetchReal = globalThis.fetch;
+	const rafReal = globalThis.requestAnimationFrame;
+	const timeoutReal = globalThis.setTimeout;
+	globalThis.fetch = async (url, options) => {
+		const route = String(url).split("/").pop();
+		let body = {};
+		try { body = JSON.parse(options?.body ?? "{}"); } catch { /* a stub sent no body */ }
+		reqs.push({ route, body });
+		return { json: async () => ({ ok: true, value: replies[route] ?? {} }) };
+	};
+	globalThis.requestAnimationFrame = (fn) => { fn(); return 0; };
+	const cancelReal = globalThis.cancelAnimationFrame;
+	globalThis.cancelAnimationFrame = () => {};
+	// A few effects reach for the DOM; the stub keeps them inert so the flow test
+	// exercises props, not listeners.
+	const documentReal = globalThis.document;
+	if (documentReal === undefined) globalThis.document = { addEventListener() { return () => {} }, removeEventListener() {}, querySelector: () => null, createElement: () => ({ style: {}, append() {} }), createTextNode: () => ({}) };
+	const timers = [];
+	globalThis.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+	const runTimers = () => { while (timers.length) timers.shift()(); };
+	const tick = async () => { for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+	try {
+		const render = createHookRenderer(CodeBody, { sessionId: "ed", useSessions: (select) => select({ byId: { ed: { cwd: "/w" } } }), t: (key) => key }, { effects: true });
+		let tree = render();
+		render.flushEffects();
+		tree = render();
+		const find = (test) => collect(tree).find(test);
+		const all = (test) => collect(tree).filter(test);
+		const taNode = () => find((n) => n.type === "textarea" && String(n.props.className).startsWith("ce-edit-ta"));
+
+		// Open the file, enter edit mode, and type a partial word.
+		find((n) => n.type?.name === "TreePanel")?.props.onOpenFile("a.go", 3, 6);
+		await tick(); tree = render();
+		render.flushEffects();
+		runTimers(); await tick(); tree = render();
+		const semReq = reqs.filter((row) => row.route === "lsp.semanticTokens").at(-1);
+		check("an opened LSP file asks for its semantic tokens", semReq !== undefined && semReq.body.path === "a.go", reqs.map((row) => row.route).slice(-4));
+		check("the request is scoped to a line window, not the file", semReq !== undefined && semReq.body.startLine >= 1 && semReq.body.endLine > semReq.body.startLine, semReq?.body);
+		const painted = all((n) => n.type === "span" && typeof n.props.className === "string");
+		check("a semantic token repaints its own span", painted.some((n) => n.props.className.includes("ce-fn")), painted.filter((n) => String(n.props.className).includes("ce-")).slice(0, 6).map((n) => [n.props.className, n.children?.[0]]));
+		check("an unmapped legend name changes nothing", painted.some((n) => n.props.className === "ce-t ce-id ce-jump" || !String(n.props.className).includes("unknown")), null);
+		const semBefore = reqs.filter((row) => row.route === "lsp.semanticTokens").length;
+		const semToggle = all((n) => n.type === "button").find((n) => String(n.props.title).startsWith("sem.title"));
+		check("the semantic toggle is offered", semToggle !== undefined, all((n) => n.type === "button").map((n) => n.props.title).filter(Boolean).slice(0, 14));
+		semToggle.props.onClick();
+		tree = render();
+		render.flushEffects();
+		runTimers(); await tick(); tree = render();
+		check("switching it off repaints without the semantic class", !JSON.stringify(tree).includes("ce-fn"), null);
+		check("and stops asking the server", reqs.filter((row) => row.route === "lsp.semanticTokens").length === semBefore, { before: semBefore, after: reqs.filter((row) => row.route === "lsp.semanticTokens").length });
+		all((n) => n.type === "button").find((n) => String(n.props.title).startsWith("sem.title"))?.props.onClick();
+		tree = render();
+		render.flushEffects();
+		runTimers(); await tick(); tree = render();
+		check("switching it back on asks again", reqs.filter((row) => row.route === "lsp.semanticTokens").length > semBefore, null);
+		find((n) => n.type === "button" && n.props.title === "editor.edit")?.props.onClick();
+		tree = render();
+		// Real typing adds one character to what the editor already holds, which is
+		// also what the request gate looks for.
+		const content = "package main\n\nfunc helper() {}\n";
+		const draft = `${content}h`;
+		const taRef = taNode().props.ref;
+		const caret = { current: { value: draft, selectionStart: draft.length, selectionEnd: draft.length, focus() {} } };
+		taRef.current = caret.current;
+		taNode().props.onChange({ currentTarget: { value: draft, selectionStart: draft.length, selectionEnd: draft.length } });
+		tree = render();
+		runTimers();
+		await tick(); tree = render();
+		const compReq = reqs.filter((row) => row.route === "lsp.completion").at(-1);
+		check("typing in the editor asks the server for completions", compReq !== undefined, reqs.map((r) => r.route).slice(-4));
+		check("the completion request carries the unsaved buffer", compReq?.body?.draft === draft && compReq.body.path === "a.go", compReq?.body);
+		check("the completion popup renders", Boolean(find((n) => n.type?.name === "CompletionPopup")), collect(tree).map((n) => n.type?.name).filter(Boolean).slice(-8));
+		check("the popup rows come from the server list", find((n) => n.type?.name === "CompletionPopup")?.props.items.map((item) => item.label).join(",") === "helper", find((n) => n.type?.name === "CompletionPopup")?.props.items);
+
+		// Enter commits the highlighted item into the buffer, and only the buffer.
+		const beforeWrites = reqs.filter((row) => row.route === "fs.write" || row.route === "fs.applyEdits").length;
+		taNode().props.onKeyDown({ key: "Enter", preventDefault() {}, currentTarget: caret.current });
+		tree = render();
+		check("Enter inserts the highlighted completion", taNode().props.value.endsWith("helper()"), taNode().props.value);
+		check("accepting a completion never touches the disk", reqs.filter((row) => row.route === "fs.write" || row.route === "fs.applyEdits").length === beforeWrites, null);
+		check("the popup is gone once accepted", !find((n) => n.type?.name === "CompletionPopup"), null);
+
+		// ⌃Space asks again with an explicit trigger kind, and because the caret then
+		// sits after no word at all, the whole server list is offered — including
+		// the snippet item, which is what the next two keys accept.
+		taNode().props.onKeyDown({ key: " ", code: "Space", ctrlKey: true, preventDefault() {}, currentTarget: caret.current });
+		await tick(); tree = render();
+		check("⌃Space re-queries with an explicit trigger", reqs.filter((row) => row.route === "lsp.completion" && row.body.triggerKind === 2).length >= 1, reqs.filter((r) => r.route === "lsp.completion").map((r) => r.body.triggerKind));
+		check("an explicit trigger offers the whole list", find((n) => n.type?.name === "CompletionPopup")?.props.items.length === 2, find((n) => n.type?.name === "CompletionPopup")?.props.items?.length);
+		taNode().props.onKeyDown({ key: "ArrowDown", preventDefault() {}, currentTarget: caret.current });
+		tree = render();
+		taNode().props.onKeyDown({ key: "Enter", preventDefault() {}, currentTarget: caret.current });
+		tree = render();
+		check("a snippet is expanded on accept, not inserted literally", taNode().props.value.includes("if cond {") && !taNode().props.value.includes("${1:"), taNode().props.value.slice(-32));
+		// Escape closes the popup without disturbing the buffer.
+		const buffered = taNode().props.value;
+		taNode().props.onKeyDown({ key: "Escape", preventDefault() {}, stopPropagation() {}, currentTarget: caret.current });
+		tree = render();
+		check("Escape closes the popup and keeps the draft", !find((n) => n.type?.name === "CompletionPopup") && taNode().props.value === buffered, null);
+
+		// F2 → preview → confirm. The dirty file must be edited in the buffer, the
+		// rest through the batch route, and nothing may be written blind.
+		taNode().props.onKeyDown({ key: "F2", preventDefault() {}, currentTarget: caret.current });
+		tree = render();
+		const bar = () => find((n) => n.type?.name === "RefactorBar");
+		check("F2 opens the rename bar", bar()?.props.mode === "rename" && bar().props.step === "input", { routes: reqs.map((r) => r.route).slice(-4), props: bar()?.props && { mode: bar().props.mode, step: bar().props.step } });
+		bar().props.onChange("renamed");
+		tree = render();
+		check("the rename bar shows the typed name", bar().props.value === "renamed", bar().props.value);
+		await bar().props.onApply();
+		await tick(); tree = render();
+		const editReq = reqs.filter((row) => row.route === "lsp.edit").at(-1);
+		check("the rename asks the server with the buffer attached", editReq?.body?.kind === "rename" && typeof editReq.body.draft === "string", editReq?.body);
+		check("the rename preview lists the files before anything is written", bar()?.props.step === "preview" && bar().props.files.map((f) => f.path).join(",") === "a.go,b.go", bar()?.props);
+		await bar().props.onApply();
+		await tick(); tree = render();
+		const batch = reqs.filter((row) => row.route === "fs.applyEdits").at(-1);
+		check("the confirmed batch covers only the files the editor is not holding", batch?.body?.files?.map((f) => f.path).join(",") === "b.go", batch?.body?.files);
+		check("the dirty buffer takes its own part of the rename", taNode().props.value.includes("renamed"), taNode().props.value);
+		check("no plain write was issued for the open dirty file", reqs.some((row) => row.route === "fs.write") === false, reqs.filter((r) => r.route === "fs.write").length);
+		check("the bar closes after applying", !bar(), null);
+
+		// ⌥↵ opens the quick-fix menu from the server's action list.
+		taNode().props.onKeyDown({ key: "Enter", altKey: true, preventDefault() {}, currentTarget: caret.current });
+		await tick(); tree = render();
+		check("⌥↵ requests quick fixes", reqs.some((row) => row.route === "lsp.codeActions"), reqs.map((r) => r.route).slice(-3));
+		check("the quick-fix menu shows what the server offered", bar()?.props.mode === "fix" && bar().props.actions.length === 1, bar()?.props.actions);
+
+		// Escape closes the refactor bar too.
+		bar().props.onCancel();
+		tree = render();
+		check("cancelling a refactor leaves the buffer alone", !bar() && taNode().props.value.includes("renamed"), taNode().props.value.slice(-24));
+
+		// Inlay hints belong to the reading view: the edit surface is a textarea with
+		// no token cells to interleave, so leaving edit mode is part of the flow.
+		all((n) => n.type === "button").find((n) => n.children?.[0] === "editor.cancel")?.props.onClick();
+		await tick(); tree = render();
+		// ℹ turns inlay hints on: one request for the window in view, debounced.
+		const hintsBtn = all((n) => n.type === "button").find((n) => String(n.props.title).startsWith("hints.title"));
+		check("the hint toggle is offered for an LSP file", hintsBtn !== undefined, all((n) => n.type === "button").map((n) => n.props.title).filter(Boolean).slice(0, 12));
+		hintsBtn.props.onClick();
+		// React re-renders and then runs the effect with the new state; the stub needs
+		// the same order, or the effect closes over the previous render.
+		tree = render();
+		render.flushEffects();
+		runTimers();
+		await tick(); tree = render();
+		const hintReq = reqs.filter((row) => row.route === "lsp.inlayHints").at(-1);
+		check("turning hints on asks the server about the visible window", hintReq !== undefined && hintReq.body.path === "a.go", reqs.map((row) => row.route).slice(-4));
+		check("the hint request carries a line range, not the whole file", hintReq.body.startLine >= 1 && hintReq.body.endLine > hintReq.body.startLine, hintReq?.body);
+		// Turning them off again must not leave ghost text behind.
+		all((n) => n.type === "button").find((n) => String(n.props.title).startsWith("hints.title")).props.onClick();
+		tree = render();
+		render.flushEffects();
+		await tick(); tree = render();
+		check("switching hints off clears the rows", !JSON.stringify(tree).includes("ce-hint"), null);
+	} finally {
+		globalThis.fetch = fetchReal;
+		globalThis.requestAnimationFrame = rafReal;
+		if (cancelReal === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = cancelReal;
+		globalThis.setTimeout = timeoutReal;
+		if (documentReal === undefined) delete globalThis.document;
+	}
+}
+
+// --- inlay hints: interleaving and the pull that feeds it -------------------------------
+{
+	const { placeHints, buildTokenCells } = await import("./src/client/codeview.js");
+	const { buildLineStates } = await import("./src/client/highlight.js");
+	const runs = [{ cls: "ce-kw", s: "let", startCol: 1 }, { cls: "ce-id", s: "x", startCol: 5 }, { cls: "ce-op", s: "= 1", startCol: 7 }];
+	check("without hints the runs pass through unchanged", placeHints(runs, []).every((slot, i) => slot.kind === "code" && slot.run === runs[i]), placeHints(runs, []));
+	const placed = placeHints(runs, [{ col: 6, label: ": i32", kind: "type" }]);
+	check("a hint lands before the run that follows it", placed[1].kind === "code" && placed[2].kind === "hint" && placed[2].hint.label === ": i32", placed.map((slot) => slot.kind));
+	const tail = placeHints(runs, [{ col: 40, label: "  /* 1 */" }]);
+	check("a hint past the last token lands at the end of the line", tail[tail.length - 1].kind === "hint" && tail.length === runs.length + 1, tail.map((slot) => slot.kind));
+	const multi = placeHints(runs, [{ col: 8, label: "b" }, { col: 2, label: "a" }]);
+	check("hints are ordered by column, not by arrival", multi.filter((slot) => slot.kind === "hint").map((slot) => slot.hint.label).join("") === "ab", multi.map((slot) => slot.kind));
+	check("a hint without a label or column is ignored", placeHints(runs, [{ col: 3 }, { col: 3, label: "" }, null]).every((slot) => slot.kind === "code"), null);
+	check("empty runs still carry their hints", placeHints([], [{ col: 1, label: "x" }]).length === 1, null);
+	const [st] = buildLineStates("let x = 1", "js");
+	const cells = buildTokenCells("let x = 1", "js", st.state ?? st, 3, null, null, [{ col: 6, label: ": i32", kind: "type" }]);
+	const painted = JSON.stringify(cells);
+	check("the painted line keeps every code cell and adds the hint", (painted.match(/ce-hint/g) ?? []).length === 1 && painted.includes("i32") && painted.includes("let"), painted.slice(0, 220));
+	check("the hint is invisible to assistive tech and selection", painted.includes("\"aria-hidden\":\"true\""), null);
+	check("cells are keyed stably with hints present", new Set(cells.map((cell) => cell.props.key)).size === cells.length && cells.every((cell) => cell.props.key !== undefined), cells.map((cell) => cell.props.key));
+}
+
+// --- run configurations: test discovery, tallies and the palette model ------------------
+{
+	const { enclosingTest, summarize, taskGroups, packageDirOf } = await import("./src/client/tasks.js");
+	const goFile = ["package pkg", "", "import 'testing'", "", "func helper() int { return 1 }", "", "func TestSum(t *testing.T) {", "\tif helper() != 1 {", "\t\tt.Fatal('no')", "\t}", "}", "", "func BenchmarkSum(b *testing.B) {}", ""];
+	check("the enclosing Go test is found from inside its body", enclosingTest(goFile, 9).name === "TestSum", enclosingTest(goFile, 9));
+	check("and from the declaration line itself", enclosingTest(goFile, 7)?.name === "TestSum", null);
+	check("a benchmark counts as a runnable test", enclosingTest(goFile, 13)?.name === "BenchmarkSum", enclosingTest(goFile, 13));
+	check("plain code above a test does not resolve to one", enclosingTest(goFile, 5) === null, enclosingTest(goFile, 5));
+	const rsFile = ["use super::*;", "", "#[test]", "fn adds() {", "	assert_eq!(1 + 1, 2);", "}", "", "mod inner {", "	#[tokio::test]", "	async fn fetches() {}", "}"];
+	check("a Rust #[test] fn is found", enclosingTest(rsFile, 5)?.name === "adds", enclosingTest(rsFile, 5));
+	check("an attribute async test is found too", enclosingTest(rsFile, 10)?.name === "fetches", enclosingTest(rsFile, 10));
+	check("a Rust fn without a test attribute is not a test", enclosingTest(["fn helper() {}", "	let x = 1;"], 2) === null, null);
+
+	// Real tool output, verbatim shapes. A tally that lies is worse than none.
+	const goFail = "=== RUN   TestGood\n--- PASS: TestGood (0.00s)\n=== RUN   TestBad\n    sum_test.go:14: want 5\n--- FAIL: TestBad (0.00s)\nFAIL\nFAIL\texample.com/gt/pkg 0.01s\nFAIL\n";
+	const s1 = summarize(goFail);
+	check("a failing go run tallies passes and failures", s1.failed === 1 && s1.passed === 1 && s1.ok === false && s1.kind === "go", s1);
+	const s2 = summarize("--- PASS: TestA (0.00s)\n--- PASS: TestB (0.00s)\nok  \texample.com/x 0.4s\n");
+	check("a clean go run reports success", s2.ok === true && s2.failed === 0 && s2.passed === 2, s2);
+	const s3 = summarize("# ./pkg\nstat /tmp/pkg/pkg: directory not found\nFAIL\t./pkg [setup failed]\nFAIL\n");
+	check("a build failure is a failure, not an empty pass", s3.ok === false && s3.counted === true && s3.failed === 1, s3);
+	const s4 = summarize("running 4 tests\ntest a ... ok\ntest b ... ok\ntest result: ok. 3 passed; 1 failed; 0 ignored; 0 measured;\n");
+	check("a cargo tally is read by the numbers, not by the word ok", s4.kind === "cargo" && s4.passed === 3 && s4.failed === 1 && s4.ok === false, s4);
+	const s5 = summarize("test result: FAILED. 10 passed; 0 failed; 2 ignored; 0 measured;");
+	check("the last cargo tally wins on a multi-target run", s5.passed === 10 && s5.failed === 0 && s5.ok === true, s5);
+	check("skipped counts are carried", s5.skipped === 2, s5);
+	const s6 = summarize("src/index.js 32ms\nbundled fine\n");
+	check("output with no tally is not claimed as a pass", s6.counted === false, s6);
+	check("empty output counts as nothing", summarize("").counted === false && summarize("").passed === 0, null);
+
+	const groups = taskGroups(
+		[
+			{ id: "go.build", label: "go build", group: "build", dir: false },
+			{ id: "go.test", label: "go test ./...", group: "test", dir: false },
+			{ id: "go.test.verbose", label: "go test -v", group: "test", dir: true, arg: "run" },
+			{ id: "cargo.fmt", label: "cargo fmt", group: "format", writes: true },
+		],
+		{ lint: "eslint .", dev: "vite" },
+	);
+	check("groups come out in a stable purpose order", groups.map((group) => group.name).join(",") === "test,build,format,npm", groups.map((group) => group.name));
+	check("each entry carries what the palette needs to run it", groups[0].items.every((item) => item.id && item.label && item.group === "test"), groups[0].items);
+	check("a source-rewriting task stays marked through the model", groups.find((g) => g.name === "format").items[0].writes === true, groups);
+	check("npm scripts keep their command text for display", groups[3].items.find((i) => i.id === "lint").command === "eslint .", groups[3].items);
+	check("a workspace with nothing yields no groups", taskGroups([], {}).length === 0, null);
+	check("package dir comes from the file path", packageDirOf("pkg/sub/x.go") === "pkg/sub" && packageDirOf("main.go") === "" && packageDirOf("a\\b\\c.go") === "a/b", [packageDirOf("pkg/sub/x.go"), packageDirOf("main.go")]);
+}
+
+// --- semantic colouring overlay: the partition must always survive ----------------------
+{
+	const { applySemantic, semanticClass, isJumpableClass } = await import("./src/client/semkit.js");
+	const line = "func Add(a int) int { return a }";
+	const runs = [
+		{ cls: "ce-kw", s: "func" },
+		{ cls: "", s: " " },
+		{ cls: "ce-type", s: "Add" },
+		{ cls: "", s: "(a int) int { return a }" },
+	];
+	const joined = (list) => list.map((run) => run.s).join("");
+
+	check("no spans leave the regex runs untouched", joined(applySemantic(line, runs, [])) === line && applySemantic(line, runs, null) === runs, null);
+	const spanned = applySemantic(line, runs, [{ start: 5, end: 8, type: "function", mods: ["declaration"] }]);
+	check("a semantic span retitles its own characters", joined(spanned) === line, spanned);
+	check("and does not leak colour outside itself", spanned.some((run) => run.cls === "ce-fn" && run.s === "Add") && spanned.some((run) => run.cls === "ce-kw" && run.s === "func"), spanned);
+	const split = applySemantic(line, runs, [{ start: 5, end: 6, type: "method", mods: [] }]);
+	check("a span inside a run splits it instead of repainting the whole run", split.some((run) => run.cls === "ce-fn" && run.s === "A") && split.some((run) => run.cls === "ce-type" && run.s === "dd"), split);
+
+	check("unknown legend types fall back to the approximation", (() => {
+		const out = applySemantic(line, runs, [{ start: 5, end: 8, type: "brand-new-kind", mods: [] }]);
+		return out.find((run) => run.s === "Add")?.cls === "ce-type";
+	})(), null);
+	check("classes are chosen per legend name", semanticClass("macro") === "ce-macro" && semanticClass("namespace") === "ce-ns" && semanticClass("variable") === "ce-id" && semanticClass("string") === "ce-str", null);
+	check("deprecated is shown, not just reported", semanticClass("method", ["deprecated"]).includes("ce-deprecated"), semanticClass("method", ["deprecated"]));
+	check("abstract gets its own marker", semanticClass("class", ["abstract"]).includes("ce-abstract"), null);
+	check("an unknown type has no class so nothing is overridden", semanticClass("whatever") === "" && semanticClass(undefined) === "", null);
+
+	// Adversarial span sets: the partition invariant is what protects the renderer.
+	const messy = [
+		{ start: 30, end: 42, type: "variable", mods: [] }, // past the end of the line
+		{ start: 10, end: 4, type: "function", mods: [] }, // inverted range
+		{ start: 5, end: 8, type: "function", mods: [] },
+		{ start: 6, end: 7, type: "method", mods: [] }, // inside the previous one
+		{ start: 0, end: 4, type: "keyword", mods: [] },
+		{ start: -3, end: 1, type: "number", mods: [] },
+	];
+	const merged = applySemantic(line, runs, messy);
+	check("out-of-range, inverted and overlapping spans still yield an exact partition", joined(merged) === line, merged.map((run) => [run.cls, run.s]));
+	check("no empty runs are emitted", merged.every((run) => run.s !== ""), merged);
+
+	const anchoredRuns = [
+		{ cls: "ce-kw", s: "func", startCol: 1, word: "func" },
+		{ cls: "", s: " ", startCol: 5, word: "" },
+		{ cls: "ce-kw", s: "func", startCol: 6, word: "func" },
+	];
+	const partialRuns = [
+		{ cls: "ce-kw", s: "func", startCol: 1, word: "func" },
+		{ cls: "", s: " ", startCol: 5, word: "" },
+		{ cls: "ce-type", s: "Add", startCol: 6, word: "Add" },
+	];
+
+	check("adjacent runs of one class stay separate so their anchors survive", (() => {
+		const out = applySemantic("func func", anchoredRuns, [{ start: 0, end: 4, type: "keyword", mods: [] }, { start: 5, end: 9, type: "keyword", mods: [] }]);
+		return out.filter((run) => run.cls === "ce-kw").length === 2 && out.at(-1).startCol === 6 && out.at(-1).word === "func";
+	})(), applySemantic("func func", anchoredRuns, []));
+
+	// The regression this guards: the renderer builds the click payload from
+	// startCol/word, so an overlay that repaints a line must carry them through.
+	const anchored = [
+		{ cls: "ce-kw", s: "func", startCol: 1, word: "func" },
+		{ cls: "", s: " ", startCol: 5, word: "" },
+		{ cls: "ce-type", s: "Add", startCol: 6, word: "Add" },
+		{ cls: "", s: "(a int)", startCol: 9, word: "" },
+	];
+	const painted = applySemantic("func Add(a int)", anchored, [{ start: 5, end: 8, type: "function", mods: [] }]);
+	const target = painted.find((run) => run.s === "Add");
+	check("a repainted identifier keeps its column and word", target?.cls === "ce-fn" && target?.startCol === 6 && target?.word === "Add", target);
+	check("untouched runs keep their own anchors", painted.find((run) => run.cls === "ce-kw")?.startCol === 1 && painted.find((run) => run.s === "(a int)")?.startCol === 9, painted);
+	check("a span that only covers part of a run anchors at the covered offset", (() => {
+		const partial = applySemantic("func Add", partialRuns, [{ start: 5, end: 7, type: "method", mods: [] }]);
+		const painted = partial.find((run) => run.cls === "ce-fn");
+		const rest = partial.find((run) => run.cls === "ce-type");
+		return painted?.s === "Ad" && painted.startCol === 6 && rest?.s === "d" && rest.startCol === 8;
+	})(), applySemantic("func Add", partialRuns, [{ start: 5, end: 7, type: "method", mods: [] }]));
+	check("the overlay assumes, correctly, that the tokenizer partitions the line", (() => {
+		for (const line of ["func main() {", "let x: i32 = 中 + 🦀;", "  // c\n", "x := map[string]int{}", "s := \"a b\""]) {
+			const list = tokenizeLine(line, "go", 0);
+			if (list.map((run) => String(run.s ?? "")).join("") !== line) return false;
+			// Only identifier runs carry startCol; the rest are located by length, which
+			// is exactly what the overlay's offset math needs.
+			let at = 1;
+			for (const run of list) {
+				if (run.word !== undefined && run.startCol !== at) return false;
+				at += String(run.s ?? "").length;
+			}
+		}
+		return true;
+	})(), null);
+	check("every painted run has a numeric startCol (no undefined leaking into the DOM)", painted.every((run) => Number.isFinite(run.startCol)), painted);
+
+	const snapshot = JSON.stringify([runs, messy]);
+	applySemantic(line, runs, messy);
+	check("the overlay never mutates its inputs", JSON.stringify([runs, messy]) === snapshot, null);
+
+	check("an empty line with a span paints nothing", applySemantic("", [{ cls: "", s: "" }], [{ start: 0, end: 4, type: "keyword", mods: [] }]).every((run) => run.s === ""), null);
+	check("no regex runs at all still render the semantic text", joined(applySemantic("abc", [], [{ start: 0, end: 3, type: "string", mods: [] }])) === "abc", null);
+	check("a gap the tokenizer missed stays readable", (() => {
+		const gapped = applySemantic("abcdef", [{ cls: "ce-kw", s: "ab" }], [{ start: 4, end: 6, type: "function", mods: [] }]);
+		return joined(gapped) === "abcdef" && gapped.some((run) => run.cls === "" && run.s === "cd");
+	})(), null);
+
+	check("identifier-like semantic classes stay clickable", isJumpableClass("ce-fn") && isJumpableClass("ce-macro") && isJumpableClass("ce-ns") && isJumpableClass("ce-id"), null);
+	check("strings, numbers and comments are not jump targets", !isJumpableClass("ce-str") && !isJumpableClass("ce-num") && !isJumpableClass("ce-com") && !isJumpableClass(""), null);
+	check("a modifier class does not hide the jump affordance", isJumpableClass("ce-fn ce-deprecated") && isJumpableClass("ce-type ce-abstract"), null);
+}
+
+// --- pane navigation parameters: the only safe way to aim a second editor instance ------
+{
+	const { readNavTarget, sameNavTarget, paneOpenOptions } = await import("./src/client/navparams.js");
+	check("a normal target is accepted", JSON.stringify(readNavTarget({ path: "pkg/a.go", line: 12, col: 3 })) === JSON.stringify({ path: "pkg/a.go", line: 12, col: 3 }), readNavTarget({ path: "pkg/a.go", line: 12, col: 3 }));
+	check("surrounding space is trimmed", readNavTarget({ path: " a.go " }).path === "a.go", null);
+	check("a path without a line is still a target", JSON.stringify(readNavTarget({ path: "a.go" })) === JSON.stringify({ path: "a.go", line: null, col: null }), readNavTarget({ path: "a.go" }));
+	for (const bad of [null, undefined, "a.go", 7, [], {}, { path: "" }, { path: "   " }, { path: "/etc/passwd" }, { path: "../outside/a.go" }, { path: "a\0.go" }, { path: 42 }]) {
+		check(`an unusable nav param is refused (${JSON.stringify(bad)})`, readNavTarget(bad) === null, readNavTarget(bad));
+	}
+	check("non-finite coordinates degrade to null rather than NaN", readNavTarget({ path: "a.go", line: "x", col: NaN }).line === null, null);
+	check("absurd coordinates clamp into range", readNavTarget({ path: "a.go", line: -5, col: -9 }).line === 1 && readNavTarget({ path: "a.go", line: -5, col: -9 }).col === 1, null);
+	check("a huge line clamps instead of scrolling to nowhere", readNavTarget({ path: "a.go", line: 1e12 }).line === 10_000_000, null);
+	check("fractional coordinates truncate to integers", readNavTarget({ path: "a.go", line: 3.7, col: 2.9 }).line === 3, null);
+
+	check("identical targets compare equal", sameNavTarget({ path: "a.go", line: 3 }, { path: "a.go", line: 3, col: undefined }) === true, null);
+	check("a different line is a different target", sameNavTarget({ path: "a.go", line: 3 }, { path: "a.go", line: 4 }) === false, null);
+	check("one usable and one junk target are not equal", sameNavTarget({ path: "a.go" }, { path: "/x" }) === false, null);
+	check("two junk targets are equal (both mean nothing)", sameNavTarget(null, undefined) === true, null);
+
+	check("a split pane plus a target yields openTab options", JSON.stringify(paneOpenOptions("p2", { path: "a.go", line: 1 })) === JSON.stringify({ paneId: "p2", params: { path: "a.go", line: 1, col: null } }), paneOpenOptions("p2", { path: "a.go", line: 1 }));
+	check("no pane id means no split happened", paneOpenOptions(undefined, { path: "a.go" }) === null && paneOpenOptions("", { path: "a.go" }) === null, null);
+	check("a numeric pane id is honoured (not treated as empty)", paneOpenOptions(0, { path: "a.go" })?.paneId === 0, paneOpenOptions(0, { path: "a.go" }));
+	check("an unsafe target never reaches the opener", paneOpenOptions("p2", { path: "/etc/hosts" }) === null, null);
+	check("params are copied, not aliased into the caller's object", (() => {
+		const src = { path: "a.go", line: 2 };
+		const out = paneOpenOptions("p2", src);
+		out.params.line = 99;
+		return src.line === 2;
+	})(), null);
+}
+
+// --- host docking: split into a second pane, or float out -------------------------------
+{
+	// The panel no longer draws its own split tree, so these checks are the contract
+	// with the host: ask for a pane on the *current* panel, name this page kind, and
+	// carry the file through navigation params (the second instance reads them the
+	// same way — one mechanism, no action-bus ambiguity across panes).
+	const { createHookRenderer } = await import("./test-support/react-stub.mjs");
+	const { CodeBody } = await import("./src/client/code.js");
+	const fetchReal = globalThis.fetch;
+	const rafReal = globalThis.requestAnimationFrame;
+	const timeoutReal = globalThis.setTimeout;
+	const reqs = [];
+	globalThis.fetch = async (url, options) => {
+		const route = String(url).split("/").pop();
+		let body = {};
+		try { body = JSON.parse(options?.body ?? "{}"); } catch { /* stub */ }
+		reqs.push({ route, body });
+		const value = route === "fs.read"
+			? { kind: "text", content: "package main\n\nfunc B() {}\n", mtimeMs: 4, size: 24, truncated: false }
+			: route === "git.status" ? { repo: false, repos: [] } : route === "fs.list" ? { entries: [], truncated: false } : {};
+		return { json: async () => ({ ok: true, value }) };
+	};
+	globalThis.requestAnimationFrame = (fn) => { fn(); return 0; };
+	const timers = [];
+	globalThis.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+	const runTimers = () => { while (timers.length) timers.shift()(); };
+	const tick = async () => { for (let i = 0; i < 4; i += 1) await new Promise((r) => setImmediate(r)); };
+	// Effects here reach for the DOM (event bridges, dismissal listeners); the stub
+	// keeps them inert so the assertions stay about props and host calls. Declared
+	// above the try so the finally can undo it.
+	const documentReal = globalThis.document;
+	if (documentReal === undefined) globalThis.document = { addEventListener() { return () => {}; }, removeEventListener() {}, querySelector: () => null, createElement: () => ({ style: {}, append() {}, classList: { add() {}, remove() {} } }), createTextNode: () => ({}) };
+
+	try {
+		const calls = [];
+		const right = {
+			split: (paneId) => { calls.push({ fn: "split", paneId }); return "pane-2"; },
+			openTab: (kind, options) => calls.push({ fn: "openTab", kind, options }),
+			float: (tabId) => calls.push({ fn: "float", tabId }),
+		};
+		const useTabInfo = () => ({
+			tab: { id: "tab-1", kind: "code", navigation: { params: { path: "b.go", line: 3, col: 6 }, revision: 3, address: "x" }, actions: { bindCommands: () => () => {}, openTab: () => {}, close: () => {} } },
+			panel: { id: "pane-1" },
+			sidebar: { expanded: true, fullscreen: false },
+		});
+		const render = createHookRenderer(CodeBody, { sessionId: "dk", useSessions: (sel) => sel({ byId: { dk: { cwd: "/w" } } }), t: (k) => k, useTabInfo, right }, { effects: true });
+		let tree = render();
+		render.flushEffects();
+		runTimers(); await tick(); tree = render();
+		check("a tab carrying navigation params opens that file on mount", reqs.some((row) => row.route === "fs.read" && row.body.path === "b.go"), reqs.map((row) => row.route));
+
+		const find = (test) => collect(tree).find(test);
+		const all = (test) => collect(tree).filter(test);
+		const splitBtn = all((n) => n.type === "button" && n.props.title === "split.title")[0];
+		check("the split control is offered when the host provides the service", splitBtn !== undefined, all((n) => n.type === "button").map((n) => n.props.title).filter(Boolean).slice(0, 16));
+		splitBtn.props.onClick();
+		tree = render();
+		check("splitting asks the host about THIS panel", calls.some((c) => c.fn === "split" && c.paneId === "pane-1"), calls);
+		const opened = calls.find((c) => c.fn === "openTab");
+		check("the new pane is seeded with this page kind", opened !== undefined && opened.kind === "code", opened);
+		check("and the file travels as navigation params", opened?.options?.paneId === "pane-2" && opened.options.params.path === "b.go", opened?.options);
+
+		const floatBtn = all((n) => n.type === "button" && n.props.title === "split.floatTitle")[0];
+		floatBtn.props.onClick();
+		tree = render();
+		check("float hands the host this tab's id", calls.some((c) => c.fn === "float" && c.tabId === "tab-1"), calls.filter((c) => c.fn === "float"));
+
+		// No room for another pane: the panel must say so, not duplicate itself here.
+		const noRoomCalls = [];
+		const tightRight = { split: () => undefined, openTab: (k, o) => noRoomCalls.push({ k, o }), float: () => {} };
+		const render2 = createHookRenderer(CodeBody, { sessionId: "dk2", useSessions: (sel) => sel({ byId: { dk2: { cwd: "/w" } } }), t: (k) => k, useTabInfo, right: tightRight }, { effects: true });
+		let tree2 = render2();
+		render2.flushEffects(); await tick(); tree2 = render2();
+		collect(tree2).filter((n) => n.type === "button" && n.props.title === "split.title")[0].props.onClick();
+		await tick(); tree2 = render2();
+		check("a refused split reports no-room instead of opening a duplicate", noRoomCalls.length === 0 && JSON.stringify(tree2).includes("split.noRoom"), { opened: noRoomCalls.length });
+
+		// An older host build without the service: the controls are simply absent.
+		const render3 = createHookRenderer(CodeBody, { sessionId: "dk3", useSessions: (sel) => sel({ byId: { dk3: { cwd: "/w" } } }), t: (k) => k, useTabInfo }, { effects: true });
+		const tree3 = render3();
+		check("without the host service the docking controls are not rendered", !collect(tree3).some((n) => n.type === "button" && (n.props.title === "split.title" || n.props.title === "split.floatTitle")), collect(tree3).filter((n) => n.type === "button").length);
+
+		// A junk params object must not make the panel open an arbitrary path.
+		const render4 = createHookRenderer(CodeBody, {
+			sessionId: "dk4",
+			useSessions: (sel) => sel({ byId: { dk4: { cwd: "/w" } } }),
+			t: (k) => k,
+			useTabInfo: () => ({ tab: { id: "t4", navigation: { params: { path: "/etc/passwd" }, revision: 1 }, actions: { bindCommands: () => () => {} } }, panel: { id: "p4" } }),
+			right,
+		}, { effects: true });
+		const before = reqs.length;
+		render4(); render4.flushEffects(); await tick();
+		check("an absolute navigation path never reaches the opener", reqs.slice(before).every((row) => row.body?.path !== "/etc/passwd"), reqs.slice(before).map((row) => row.body?.path));
+	} finally {
+		globalThis.fetch = fetchReal;
+		globalThis.requestAnimationFrame = rafReal;
+		globalThis.setTimeout = timeoutReal;
+		if (documentReal === undefined) delete globalThis.document;
+	}
+}
+
+// --- keymap: the chord is the single source for matching and for the label --------------
+{
+	const { parseCombo, formatCombo, matchesCombo, resolveKey } = await import("./src/client/keymap.js");
+	check("display form parses", JSON.stringify(parseCombo("⌘⇧P")) === JSON.stringify({ key: "P", mod: true, alt: false, shift: true, ctrl: false }), parseCombo("⌘⇧P"));
+	check("authoring form parses identically", formatCombo(parseCombo("mod+shift+p")) === formatCombo(parseCombo("⌘⇧P")), [formatCombo(parseCombo("mod+shift+p")), formatCombo(parseCombo("⌘⇧P"))]);
+	check("function keys parse", parseCombo("F12").key === "F12" && parseCombo("F12").mod === false, parseCombo("F12"));
+	check("space and enter are named keys, not characters", parseCombo("⌃Space").key === "SPACE" && parseCombo("⌥Enter").key === "ENTER", null);
+	check("an empty or keyless chord is rejected", parseCombo("") === null && parseCombo("⌘") === null && parseCombo(null) === null, null);
+	check("labels render in a fixed part order", formatCombo("shift+mod+p") === "⇧⌘P" && formatCombo("alt+cmd+i") === "⌥⌘I", [formatCombo("shift+mod+p"), formatCombo("alt+cmd+i")]);
+	check("a bare key prints without modifiers", formatCombo("f12") === "F12" && formatCombo("F2") === "F2", null);
+
+	const mod = { key: "p", metaKey: true, shiftKey: true, altKey: false, ctrlKey: false };
+	check("⌘⇧P matches on the letter key", matchesCombo("⌘⇧P", mod) === true, null);
+	check("and on the physical code (non-US layouts)", matchesCombo("⌘⇧P", { code: "KeyP", metaKey: true, shiftKey: true }) === true, null);
+	check("⌘⇧P does not fire without shift", matchesCombo("⌘⇧P", { key: "P", metaKey: true }) === false, null);
+	check("Ctrl counts as mod, so a PC keyboard honours the label", matchesCombo("⌘⇧P", { key: "P", ctrlKey: true, shiftKey: true }) === true, null);
+
+	const f12 = { key: "F12", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
+	check("bare F12 matches F12", matchesCombo("F12", f12) === true, null);
+	check("bare F12 refuses to swallow ⇧F12", matchesCombo("F12", { ...f12, shiftKey: true }) === false, null);
+	check("⇧F12 needs its shift", matchesCombo("⇧F12", f12) === false && matchesCombo("⇧F12", { ...f12, shiftKey: true }) === true, null);
+	check("⌥⌘I needs both", matchesCombo("⌥⌘I", { key: "i", metaKey: true, altKey: true }) === true && matchesCombo("⌥⌘I", { key: "i", metaKey: true }) === false, null);
+	check("⌃Space matches the spacebar under either representation", matchesCombo("⌃Space", { key: " ", ctrlKey: true }) === true && matchesCombo("⌃Space", { code: "Space", ctrlKey: true }) === true, null);
+	check("bracket chords accept key or code", matchesCombo("⌘[", { key: "[", metaKey: true }) === true && matchesCombo("⌘]", { code: "BracketRight", metaKey: true }) === true, null);
+	check("⌥Z is the wrap toggle, unmodified z is not", matchesCombo("⌥Z", { key: "z", altKey: true }) === true && matchesCombo("⌥Z", { key: "z" }) === false, null);
+	check("a junk event never matches", matchesCombo("⌘⇧P", null) === false && matchesCombo("⌘⇧P", {}) === false, null);
+
+	// The specificity rule: one pass over the table must not let F12 eat ⇧F12.
+	const bindings = [
+		{ id: "def", combo: "F12" },
+		{ id: "refs", combo: "⇧F12" },
+		{ id: "rename", combo: "F2" },
+		{ id: "fix", combo: "⌥Enter" },
+	];
+	check("resolveKey picks the specific chord regardless of table order", resolveKey(bindings, { key: "F12", shiftKey: true }) === "refs", resolveKey(bindings, { key: "F12", shiftKey: true }));
+	check("and the bare one when nothing else applies", resolveKey(bindings, f12) === "def", null);
+	check("⌥Enter resolves to the quick fix", resolveKey(bindings, { key: "Enter", altKey: true }) === "fix", null);
+	check("an unmatched key resolves to nothing", resolveKey(bindings, { key: "x" }) === null, null);
+	check("a guard hides a binding without deleting it", resolveKey([{ id: "a", combo: "F5", when: () => false }, { id: "b", combo: "F5", when: () => true }], { key: "F5" }) === "b", null);
+	check("an empty table is not an error", resolveKey(null, f12) === null && resolveKey([], f12) === null, null);
+}
+
+// --- the chord table: labels, matching, and no drift against the handlers ----------------
+{
+	const { EDITOR_CHORDS, chordLabel, chordsFor, formatCombo, parseCombo, resolveKey } = await import("./src/client/keymap.js");
+	check("every chord parses", EDITOR_CHORDS.every((entry) => parseCombo(entry.chord) !== null), EDITOR_CHORDS.filter((e) => parseCombo(e.chord) === null));
+	check("ids are unique", new Set(EDITOR_CHORDS.map((e) => e.id)).size === EDITOR_CHORDS.length, null);
+	check("chords are unique, so two commands cannot claim one key", new Set(EDITOR_CHORDS.map((e) => formatCombo(e.chord))).size === EDITOR_CHORDS.length, EDITOR_CHORDS.map((e) => e.chord));
+	check("every entry names a locale key and a state guard", EDITOR_CHORDS.every((e) => /[a-z]/.test(e.label) && ["doc", "edit", "none"].includes(e.when)), EDITOR_CHORDS.filter((e) => !["doc", "edit", "none"].includes(e.when)));
+	check("chordLabel renders the palette hint", chordLabel("peek-references") === "⇧F12" && chordLabel("toggle-wrap") === "⌥Z" && chordLabel("nav-back") === "⌥←", [chordLabel("peek-references"), chordLabel("nav-back")]);
+	check("an unknown command has no hint instead of a wrong one", chordLabel("no-such-command") === "", chordLabel("no-such-command"));
+
+	const resolve = (event) => resolveKey(EDITOR_CHORDS.map((e) => ({ id: e.id, combo: e.chord })), event);
+	check("F12 means go to definition", resolve({ key: "F12" }) === "go-definition", resolve({ key: "F12" }));
+	check("⇧F12 means peek references, not definition", resolve({ key: "F12", shiftKey: true }) === "peek-references", resolve({ key: "F12", shiftKey: true }));
+	check("⌥⌘I means implementation", resolve({ key: "i", altKey: true, metaKey: true }) === "go-implementation", resolve({ key: "i", altKey: true, metaKey: true }));
+	check("F2 means rename", resolve({ key: "F2" }) === "rename-symbol", null);
+	check("⌥Enter means quick fix", resolve({ key: "Enter", altKey: true }) === "quick-fix", null);
+	check("⌃Space means completion", resolve({ key: " ", ctrlKey: true }) === "trigger-completion", null);
+	check("⌘G means go to line", resolve({ key: "g", metaKey: true }) === "goto-line", null);
+	check("⌥Z means wrap", resolve({ key: "z", altKey: true }) === "toggle-wrap", null);
+	check("⌥← navigates back", resolve({ key: "ArrowLeft", altKey: true }) === "nav-back", resolve({ key: "ArrowLeft", altKey: true }));
+	check("⌥→ navigates forward", resolve({ code: "ArrowRight", altKey: true }) === "nav-forward", null);
+	check("a plain letter belongs to no command", resolve({ key: "z" }) === null, null);
+	check("no two chords collide within a surface", ["view", "root", "edit"].every((surface) => new Set(chordsFor(surface).map((e) => formatCombo(e.chord))).size === chordsFor(surface).length), null);
+	check("every chord belongs to a known surface", EDITOR_CHORDS.every((e) => ["view", "root", "edit"].includes(e.surface)), EDITOR_CHORDS.filter((e) => !["view", "root", "edit"].includes(e.surface)));
+	check("each chord labels a real locale key", EDITOR_CHORDS.every((e) => /^[a-z][a-zA-Z.]+$/.test(e.label)), null);
+	check("the command-centre chord lives on the root surface", resolveKey(chordsFor("root").map((e) => ({ id: e.id, combo: e.chord })), { key: "p", metaKey: true, shiftKey: true }) === "command-palette", null);
+}
+
+// --- preview tabs: one replaceable slot, like every editor the user trusts ---------------
+{
+	const { placePreview, commitPreview, releasePreview } = await import("./src/client/tabs.js");
+	check("a first preview opens as a normal tab", JSON.stringify(placePreview(["a.go"], [], "", "b.go")) === JSON.stringify({ tabs: ["a.go", "b.go"], previewPath: "b.go" }), placePreview(["a.go"], [], "", "b.go"));
+	check("the next preview replaces it in place", JSON.stringify(placePreview(["a.go", "b.go"], [], "b.go", "c.go").tabs) === JSON.stringify(["a.go", "c.go"]), placePreview(["a.go", "b.go"], [], "b.go", "c.go"));
+	check("and keeps the slot position rather than jumping to the end", placePreview(["x.go", "b.go", "y.go"], [], "b.go", "c.go").tabs.join(",") === "x.go,c.go,y.go", placePreview(["x.go", "b.go", "y.go"], [], "b.go", "c.go").tabs);
+	check("opening the same file again does not duplicate it", JSON.stringify(placePreview(["a.go", "b.go"], [], "b.go", "b.go")) === JSON.stringify({ tabs: ["a.go", "b.go"], previewPath: "b.go" }), placePreview(["a.go", "b.go"], [], "b.go", "b.go"));
+	check("a pinned preview is never consumed", placePreview(["a.go", "b.go"], ["b.go"], "b.go", "c.go").tabs.join(",") === "a.go,b.go,c.go", placePreview(["a.go", "b.go"], ["b.go"], "b.go", "c.go"));
+	check("a slot whose tab was closed appends instead of corrupting", placePreview(["a.go"], [], "gone.go", "c.go").tabs.join(",") === "a.go,c.go", null);
+	check("committing a preview ends its slot", commitPreview("b.go", "b.go") === "" && commitPreview("b.go", "a.go") === "b.go", null);
+	check("closing the preview tab releases the slot", releasePreview("b.go", ["b.go"]) === "" && releasePreview("b.go", ["a.go"]) === "b.go", null);
+	check("junk input degrades to a plain append", placePreview(null, null, null, "c.go").tabs.join(",") === "c.go", null);
+}
+
+// --- file-switch invalidation: equal-length files must not share colours/hints ------------
+{
+	const { createHookRenderer } = await import("./test-support/react-stub.mjs");
+	const { CodeBody } = await import("./src/client/code.js");
+	const fetchReal = globalThis.fetch;
+	const rafReal = globalThis.requestAnimationFrame;
+	const timeoutReal = globalThis.setTimeout;
+	const documentReal = globalThis.document;
+	if (documentReal === undefined) globalThis.document = { addEventListener() { return () => {}; }, removeEventListener() {}, querySelector: () => null, createElement: () => ({ style: {}, append() {}, classList: { add() {}, remove() {} } }), createTextNode: () => ({}) };
+	globalThis.requestAnimationFrame = (fn) => { fn(); return 0; };
+	globalThis.cancelAnimationFrame = () => {};
+	const timers = [];
+	globalThis.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+	const tick = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); };
+	const texts = { "a.go": "package p\nfunc Alpha() {}\n", "b.go": "package p\nfunc Bravo() {}\n" };
+	let currentPath = "a.go";
+	const reqs = [];
+	globalThis.fetch = async (url, options) => {
+		const route = String(url).split("/").pop();
+		let body = {};
+		try { body = JSON.parse(options?.body ?? "{}"); } catch { /* stub */ }
+		reqs.push({ route, body });
+		let value = {};
+		if (route === "fs.read") {
+			const p = body.path;
+			value = { kind: "text", content: texts[p] ?? texts["a.go"], mtimeMs: 1, size: 20, truncated: false };
+		} else if (route === "lsp.semanticTokens") {
+			// The number of painted cells is the same for both files; only the name differs.
+			value = { lines: { 2: [{ col: 6, len: body.path === "a.go" ? 5 : 5, type: "function", mods: [] }] }, total: 1, cached: false };
+		} else if (route === "lsp.inlayHints") {
+			value = { hints: [{ line: 2, col: 14, label: body.path === "a.go" ? ": A" : ": B", kind: "type" }] };
+		} else if (route === "git.status") value = { repo: false, repos: [] };
+		else if (route === "fs.list") value = { entries: [], truncated: false };
+		return { json: async () => ({ ok: true, value }) };
+	};
+
+	try {
+		const useTabInfo = () => ({ tab: { id: "t", kind: "code", navigation: { params: {}, revision: 0 }, actions: { bindCommands: () => () => {} } }, panel: { id: "p" } });
+		const render = createHookRenderer(CodeBody, { sessionId: "s", useSessions: (sel) => sel({ byId: { s: { cwd: "/w" } } }), t: (k) => k, useTabInfo }, { effects: true });
+		let tree = render();
+		const open0 = collect(tree).find((n) => n.type?.name === "TreePanel")?.props.onOpenFile;
+		open0("a.go", 2, 6);
+		await tick(); tree = render();
+		render.flushEffects();
+		while (timers.length) timers.shift()();
+		await tick(); tree = render();
+
+		// Hints are off by default; turn them on so both dedup paths are exercised.
+		collect(tree).find((n) => n.type === "button" && String(n.props.title).startsWith("hints.title"))?.props.onClick();
+		tree = render();
+		render.flushEffects();
+		while (timers.length) timers.shift()();
+		await tick(); tree = render();
+		const beforeSem = reqs.filter((r) => r.route === "lsp.semanticTokens").length;
+		const beforeHints = reqs.filter((r) => r.route === "lsp.inlayHints").length;
+		check("the first file got both token kinds", beforeSem >= 1 && beforeHints >= 1, { beforeSem, beforeHints });
+
+		// Switch to another file of exactly the same shape and length.
+		currentPath = "b.go";
+		const open = collect(tree).find((n) => n.type?.name === "TreePanel")?.props.onOpenFile;
+		open("b.go", 2, 6);
+		await tick(); tree = render();
+		render.flushEffects();
+		while (timers.length) timers.shift()();
+		await tick(); tree = render();
+
+		const afterSem = reqs.filter((r) => r.route === "lsp.semanticTokens");
+		const afterHints = reqs.filter((r) => r.route === "lsp.inlayHints");
+		check("switching to an equal-length file re-fetches semantic tokens", afterSem.length > beforeSem && afterSem.at(-1).body.path === "b.go", afterSem.slice(-2));
+		check("and re-fetches inlay hints", afterHints.length > beforeHints && afterHints.at(-1).body.path === "b.go", afterHints.slice(-2));
+		check("the new file's hint actually replaced the old one", JSON.stringify(tree).includes(": B") && !JSON.stringify(tree).includes(": A"), JSON.stringify(tree).slice(-200));
+		void currentPath;
+	} finally {
+		globalThis.fetch = fetchReal;
+		globalThis.requestAnimationFrame = rafReal;
+		globalThis.setTimeout = timeoutReal;
+		if (documentReal === undefined) delete globalThis.document;
+	}
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

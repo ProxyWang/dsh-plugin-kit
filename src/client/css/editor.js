@@ -130,4 +130,43 @@ export const EDITOR_CSS = `
 .ce-problems .ce-note{flex:none}
 
 .ce-id{color:var(--ce-fg)}
+
+/* completion popup — anchored to the caret inside the editor scroller */
+.ce-mirror{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;overflow:hidden;z-index:-1}
+.ce-comp{position:absolute;z-index:12;min-width:220px;max-width:min(520px,92%);background:var(--ce-bg);border:1px solid var(--ce-line-strong);border-radius:var(--ce-radius-sm);box-shadow:var(--ce-shadow-2);font-family:var(--ce-mono);font-size:13px;color:var(--ce-fg);overflow:hidden}
+.ce-comp-row{display:flex;align-items:center;gap:6px;height:${ROW}px;padding:0 8px;cursor:pointer;white-space:nowrap}
+.ce-comp-row:hover{background:var(--ce-hover)}
+.ce-comp-on{background:var(--ce-accent-soft);box-shadow:inset 2px 0 0 var(--ce-accent)}
+.ce-comp-kind{flex:none;width:14px;text-align:center;color:var(--ce-fg-3);font-size:11px}
+.ce-comp-kind.k3,.ce-comp-kind.k6{color:var(--ce-accent)}
+.ce-comp-kind.k7,.ce-comp-kind.k8{color:var(--ce-ok)}
+.ce-comp-label{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.ce-comp-detail{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;color:var(--ce-fg-3);font-size:11px}
+.ce-comp-doc{border-top:1px solid var(--ce-line);padding:5px 8px;color:var(--ce-fg-2);font-size:11px;line-height:1.5;white-space:pre-wrap;max-height:86px;overflow:auto}
+.ce-comp-pref .ce-comp-label{font-weight:600}
+
+/* semantic token classes (from textDocument/semanticTokens), layered on the regex palette */
+.ce-fn{color:var(--ce-fn,var(--ce-accent-line))}
+.ce-ns{color:var(--ce-ns,var(--ce-ok))}
+.ce-param{color:var(--ce-param,var(--ce-fg-2))}
+.ce-macro{color:var(--ce-macro,var(--ce-warn))}
+.ce-deco{color:var(--ce-deco,var(--ce-warn))}
+.ce-deprecated{text-decoration:line-through;opacity:.72}
+.ce-abstract{font-style:italic}
+/* inlay hints: ghost text that must never affect layout or selection */
+.ce-hint{color:var(--ce-fg-3);font-style:normal;user-select:none;pointer-events:none}
+.ce-hint-param::before{content:"› "}
+
+.ce-tgroup{padding:6px 10px 2px;font-size:11px;color:var(--ce-fg-3);text-transform:uppercase;letter-spacing:.04em}
+/* refactor preview (rename, code action): the files a confirmed edit will touch */
+.ce-rf{position:absolute;inset:auto 12px 12px 12px;z-index:14;background:var(--ce-bg);border:1px solid var(--ce-line-strong);border-radius:var(--ce-radius);box-shadow:var(--ce-shadow-2);max-height:56%;display:flex;flex-direction:column;overflow:hidden}
+.ce-rf-head{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--ce-line);font-size:12px;color:var(--ce-fg-2)}
+.ce-rf-list{overflow:auto;padding:4px 0}
+.ce-rf-file{display:flex;align-items:center;gap:8px;padding:3px 10px;font-size:12px;cursor:pointer}
+.ce-rf-file:hover{background:var(--ce-hover)}
+.ce-rf-path{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ce-fg)}
+.ce-rf-hits{flex:none;color:var(--ce-fg-3);font-size:11px}
+.ce-rf-warn{padding:6px 10px;color:var(--ce-warn);font-size:11px;border-top:1px solid var(--ce-line)}
+.ce-rf-actions{display:flex;gap:6px;padding:7px 10px;border-top:1px solid var(--ce-line)}
+.ce-rf-input{flex:1;min-width:0}
 `;

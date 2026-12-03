@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Dev Toolbox",
-    "description": "Right-sidebar development toolbox: file tree (copy path, drag-to-move, auto-reveal), multi-tab code editor (⌘S save with conflict guard, word wrap, ⌘G go-to-line, ⌘F find and ⌘⌥F replace, tab context menu with reopen-closed-editor, Problems panel), full-text search (regex, grouping, highlight, context, replace), LSP jumps (Go/TS/Python), image & Markdown/SVG previews, git stage/commit/amend/push/stash/file-history/hunk-revert with side-by-side word-level diffs, skills manager, Bruno-style API tester (curl import/export, URL↔params sync, named environments, auth, response timeline, code snippets, history/favorites, multipart), grouped sidebar launcher.",
+    "description": "Right-sidebar development toolbox: file tree (copy path, drag-to-move, auto-reveal), multi-tab code editor (⌘S save with conflict guard, word wrap, ⌘G go-to-line, ⌘F find and ⌘⌥F replace, tab context menu with reopen-closed-editor, Problems panel), full-text search (regex, grouping, highlight, context, replace), LSP jumps, completion, rename, quick fixes, inlay hints and semantic colouring (Go/Rust/TS/Python — unsaved edits are synced to the server too), image & Markdown/SVG previews, git stage/commit/amend/push/stash/file-history/hunk-revert with side-by-side word-level diffs, a Go/Rust task runner (go test / cargo test per package or per test, with clickable failure lines), skills manager, Bruno-style API tester (curl import/export, URL↔params sync, named environments, auth, response timeline, code snippets, history/favorites, multipart), grouped sidebar launcher.",
     "detail": "docs/DETAIL.md"
   }
 }

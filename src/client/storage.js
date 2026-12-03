@@ -50,6 +50,7 @@ export const keys = {
 	allowModule: () => "dsh.plugin-kit.db.allowModule",
 	liveRefresh: () => "dsh.plugin-kit.live",
 	formatOnSave: () => "dsh.plugin-kit.format",
+	commandRecents: () => "dsh.plugin-kit.command-recents",
 	// meta flags (never user state)
 	apiMigrated: () => "dsh.ce.api.migrated.v1",
 	orphansCleaned: () => "dsh.plugin-kit.orphans.cleaned",
@@ -71,6 +72,7 @@ export const KEY_SCOPES = {
 	allowModule: GLOBAL,
 	liveRefresh: GLOBAL,
 	formatOnSave: GLOBAL,
+	commandRecents: GLOBAL,
 };
 
 export function defaultStorage() {

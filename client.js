@@ -146,7 +146,8 @@ var zh = {
   "browser.url": "网址",
   "browser.pinFavorite": "加入收藏栏",
   "left.workspace": "工作区",
-  "left.guide": "从左侧选择开发工作台、接口调试、技能或其他工具，在这里继续工作。",
+  "left.guide": "从左侧打开代码、接口、skill 或其他工具，在这里继续工作。",
+  "leftTools.terminal": "终端",
   "left.openFailed": "无法切换工具",
   "api.fieldEnabled": "启用",
   "api.fieldName": "名称",
@@ -173,14 +174,12 @@ var zh = {
   "api.resizePanels": "调整请求与响应区域高度",
   "api.resizeHint": "拖动调整高度 · 方向键微调 · 双击恢复",
   "skills.details": "说明与安装位置",
-  "type.label": "开发工作台",
-  "guide.title": "开发工作台",
+  "type.label": "代码",
+  "guide.title": "代码",
   "guide.description": "文件浏览、代码编辑、搜索、Git 变更与 LSP 导航",
   "command.title": "命令中心",
-  "command.placeholder": "输入命令名称…",
+  "command.placeholder": "输入以筛选命令（中英文、缩写都行）…",
   "command.empty": "没有匹配的命令",
-  "command.files": "打开资源管理器",
-  "command.changes": "打开源码管理",
   "command.search": "搜索工作区代码",
   "command.quickOpen": "快速打开文件",
   "command.outline": "打开当前文件符号",
@@ -188,42 +187,11 @@ var zh = {
   "command.wrap": "切换自动换行",
   "command.toggleRail": "显示或隐藏侧栏",
   "command.refresh": "刷新工作区",
-  "command.terminal": "外部终端",
   "command.replace": "查找并替换",
   "command.replaceUnavailable": "当前视图不支持替换",
   "command.problems": "问题面板",
   "command.reopenTab": "重新打开已关闭的编辑器",
   "command.closeAllTabs": "关闭全部编辑器标签",
-  "toolbar.terminal": "外部终端",
-  "terminal.title": "终端",
-  "terminal.guide": "插件自带的终端：DSH 提供 shell 与数据流，屏幕由插件渲染",
-  "terminal.connecting": "正在连接终端…",
-  "terminal.failed": "终端连接失败",
-  "toolbar.terminal": "终端",
-  "toolbar.terminalHint": "打开插件自带终端，在会话目录启动 shell",
-  "command.terminal": "终端（插件渲染）",
-  "command.externalTerminal": "在系统终端中打开",
-  "toolbar.externalTerminal": "外部终端",
-  "toolbar.externalTerminalHint": "在系统终端（iTerm/Terminal 等）中打开当前会话目录",
-  "toolbar.terminalHint": "在系统终端（iTerm/Terminal 等）中打开当前会话目录",
-  "terminal.fail.noSession": "没有当前会话，无法打开终端",
-  "terminal.fail.unavailable": "当前环境无法打开系统终端",
-  "terminal.fail.failed": "打开系统终端失败",
-  "terminal.searchPlaceholder": "在终端中查找",
-  "terminal.searchNone": "无匹配",
-  "terminal.searchPrevious": "上一个匹配",
-  "terminal.searchNext": "下一个匹配",
-  "terminal.searchClose": "关闭查找",
-  "terminal.reconnect": "重新连接",
-  "terminal.copyMode": "复制模式",
-  "terminal.copyVisual": "选择中",
-  "terminal.copyHint": "h/j/k/l 移动 · v 选择 · y 复制 · Esc 退出",
-  "terminal.copyDone": "已复制",
-  "terminal.copyFailed": "复制失败",
-  "terminal.bell": "终端响铃",
-  "terminal.screenReader": "终端输出",
-  "terminal.commandDone": "命令完成（{seconds}s，退出码 {code}）",
-  "terminal.commandNone": "没有可复制的命令输出",
   "toolbar.files": "资源管理器",
   "toolbar.changes": "变更",
   refresh: "刷新",
@@ -257,7 +225,7 @@ var zh = {
   "jump.noCursor": "先点击一个标识符（函数/变量/类型），再触发跳转",
   "command.definition": "转到定义",
   "command.references": "查找引用",
-  "jump.unsupportedFile": "这个文件类型没有语言服务器（支持 Go / TypeScript / JavaScript / Python）",
+  "jump.unsupportedFile": "这个文件类型没有语言服务器（支持 Go / Rust / TypeScript / JavaScript / Python）",
   "jump.noTarget": "未找到定义",
   "jump.busy": "语言服务器正在索引，稍后重试…",
   "jump.peekTitle": "定义",
@@ -377,7 +345,7 @@ var zh = {
   "tree.fileWord": "文件",
   "tree.dirWord": "文件夹",
   "api.label": "接口",
-  "workbench.title": "接口调试",
+  "workbench.title": "接口",
   "workbench.history": "历史",
   "workbench.historyHint": "HTTP 与 gRPC 的调用记录，点击恢复到对应面板",
   "workbench.http": "HTTP",
@@ -569,7 +537,7 @@ var zh = {
   "rpc.emptyResponse": "调用成功，但没有返回消息",
   "rpc.welcome": "选择一个方法并发起调用",
   "rpc.welcomeHint": "填写 grpc:// 或 grpcs:// 地址与工作区内的 .proto 路径，加载后从左侧选择方法。请求体是该消息的 JSON 形式，⌘/Ctrl+Enter 直接调用。",
-  "apiGuide.title": "接口调试",
+  "apiGuide.title": "接口",
   "apiGuide.description": "HTTP 与 gRPC 同一个工作台：curl 导入、环境变量、批量集合与 SSE；切到 gRPC 用工作区 .proto 调服务（含流式）",
   "api.send": "发送",
   "api.sending": "发送中…",
@@ -604,6 +572,15 @@ var zh = {
   "api.respHeaders": "响应头",
   "api.urlPlaceholder": "https://…",
   "api.err": "请求失败",
+  "api.kind.tls": "证书校验失败",
+  "api.kind.dns": "域名解析失败",
+  "api.kind.unreachable": "无法连接",
+  "api.kind.timeout": "请求超时",
+  "api.kind.reset": "连接被中断",
+  "api.kind.network": "网络错误",
+  "api.insecureTls": "跳过证书校验",
+  "api.insecureTlsOn": "仅对本请求关闭校验：适用于内网 / 自签证书，此时中间人可读取明文。",
+  "api.retryInsecure": "跳过证书校验后重试",
   "api.history": "历史",
   "api.saved": "收藏",
   "api.saveBtn": "收藏",
@@ -804,6 +781,48 @@ var zh = {
   "editor.dirty": "未保存",
   "editor.tooBig": "文件过大，无法编辑",
   "editor.find": "文件内查找",
+  "task.runTest": "运行光标处的测试",
+  "task.noTest": "光标不在测试函数内",
+  "task.writes": "会改写源码",
+  "task.atPackage": "在当前包运行",
+  "task.tally": "{passed} 通过 · {failed} 失败 · 退出 {code}",
+  "task.group.test": "测试",
+  "task.group.build": "构建",
+  "task.group.vet": "静态检查",
+  "task.group.lint": "检查",
+  "task.group.run": "运行",
+  "task.group.format": "格式化",
+  "task.group.npm": "npm 脚本",
+  "split.title": "在新分栏打开当前文件",
+  "split.command": "在新分栏打开当前文件",
+  "split.floatTitle": "把代码面板浮出为独立窗口",
+  "split.floatCommand": "把代码面板浮出为独立窗口",
+  "split.applied": "已应用到 {n} 个文件",
+  "split.noFile": "还没有打开文件",
+  "split.noRoom": "宿主没有更多分栏空间（面板数或宽度已达上限）",
+  "split.unsupported": "当前宿主未暴露分栏/浮窗能力",
+  "sem.title": "语义着色（服务器提供的真实类型）",
+  "sem.command": "切换语义着色",
+  "comp.title": "补全建议",
+  "comp.loading": "补全中…",
+  "comp.command": "触发补全",
+  "rename.title": "重命名符号",
+  "rename.command": "重命名符号",
+  "rename.apply": "应用重命名",
+  "rename.cancel": "取消",
+  "rename.preview": "{n} 个文件 · {m} 处修改",
+  "rename.none": "光标处不能重命名",
+  "rename.badName": "这不是一个合法的标识符",
+  "rename.unsupported": "{n} 项无法应用",
+  "rename.applied": "已重命名 {n} 个文件",
+  "rename.conflict": "文件已被外部修改，未应用任何改动",
+  "fix.title": "快速修复",
+  "fix.command": "快速修复",
+  "fix.none": "这里没有可用的修复",
+  "fix.apply": "应用 {n} 个文件的修改",
+  "hints.title": "类型提示",
+  "hints.on": "显示内联类型提示",
+  "hints.off": "隐藏内联类型提示",
   "editor.noMatch": "无匹配",
   "editor.replace": "替换",
   "editor.replaceAll": "全部替换",
@@ -817,6 +836,8 @@ var zh = {
   "editor.wrapCapped": "文件过大，换行模式仅渲染前 {n} 行",
   "goto.placeholder": "跳转到行（1-{n}）",
   "goto.title": "跳转到行 (⌘G / Ctrl+G)",
+  "goto.to": "跳转到行",
+  "goto.number": "输入行号…",
   "editor.findPlaceholder": "查找…",
   "find.case": "区分大小写",
   "find.words": "全词匹配",
@@ -844,10 +865,10 @@ var zh = {
   "editor.preview": "预览",
   "editor.raw": "原始",
   "editor.previewToggle": "预览 / 原始态切换",
-  "skillsTab.label": "技能",
-  "skillsGuide.title": "技能管理",
+  "skillsTab.label": "skill",
+  "skillsGuide.title": "skill",
   "skillsGuide.description": "浏览、编辑、新建与删除已安装的 agent skills（SKILL.md）",
-  "launcher.code": "开发工作台",
+  "launcher.code": "代码",
   "launcher.run": "终端与网页",
   "launcher.skills": "Agent 扩展",
   "launcher.more": "更多",
@@ -952,7 +973,7 @@ var zh = {
   "worktree.needsName": "请输入分支名",
   "worktree.noLocal": "这个仓库还没有可用的本地分支",
   "worktree.noServices": "会话/工作区服务不可用，检出已创建",
-  "worktree.poolHint": "检出会放在仓库同级的 <仓库名>-<分支> 目录下；一个分支一个检出。",
+  "worktree.poolHint": "检出统一放在仓库上级目录的 .worktrees/<仓库名>-<分支> 下；一个分支一个检出。",
   "worktree.manageMenu": "管理工作树…",
   "worktree.manageTitle": "工作树（检出）",
   "worktree.repo": "仓库",
@@ -1042,7 +1063,8 @@ var en = {
   "browser.url": "URL",
   "browser.pinFavorite": "Add to favorites bar",
   "left.workspace": "Workspace",
-  "left.guide": "Choose Dev Workspace, API Tester, Skills or another tool on the left to work here.",
+  "left.guide": "Choose Code, API, Skills or another tool on the left to work here.",
+  "leftTools.terminal": "Terminal",
   "left.openFailed": "Could not toggle tool",
   "api.fieldEnabled": "Enabled",
   "api.fieldName": "Name",
@@ -1069,14 +1091,12 @@ var en = {
   "api.resizePanels": "Resize request and response panes",
   "api.resizeHint": "Drag to resize · Arrow keys to adjust · Double-click to reset",
   "skills.details": "Description & installation",
-  "type.label": "Dev Workspace",
-  "guide.title": "Dev Workspace",
+  "type.label": "Code",
+  "guide.title": "Code",
   "guide.description": "Explore files, edit code, search, review Git changes, and navigate with LSP",
   "command.title": "Command Center",
-  "command.placeholder": "Type a command…",
+  "command.placeholder": "Type to filter commands…",
   "command.empty": "No matching commands",
-  "command.files": "Open Explorer",
-  "command.changes": "Open Source Control",
   "command.search": "Search Workspace",
   "command.quickOpen": "Quick Open File",
   "command.outline": "Open Current File Symbols",
@@ -1084,42 +1104,11 @@ var en = {
   "command.wrap": "Toggle Word Wrap",
   "command.toggleRail": "Toggle Side Panel",
   "command.refresh": "Refresh Workspace",
-  "command.terminal": "External Terminal",
   "command.replace": "Find and Replace",
   "command.replaceUnavailable": "Replace is unavailable in the current view",
   "command.problems": "Toggle Problems",
   "command.reopenTab": "Reopen Closed Editor",
   "command.closeAllTabs": "Close All Editors",
-  "toolbar.terminal": "External Terminal",
-  "terminal.title": "Terminal",
-  "terminal.guide": "The plugin’s own terminal: DSH runs the shell and the stream, the plugin paints the screen",
-  "terminal.connecting": "Connecting to the terminal…",
-  "terminal.failed": "The terminal could not connect",
-  "toolbar.terminal": "Terminal",
-  "toolbar.terminalHint": "Open the plugin’s terminal, running a shell in the session directory",
-  "command.terminal": "Terminal (plugin-rendered)",
-  "command.externalTerminal": "Open in System Terminal",
-  "toolbar.externalTerminal": "External Terminal",
-  "toolbar.externalTerminalHint": "Open the session directory in the system terminal (iTerm/Terminal, …)",
-  "toolbar.terminalHint": "Open the session directory in the system terminal (iTerm/Terminal, …)",
-  "terminal.fail.noSession": "No session is on screen to open a terminal",
-  "terminal.fail.unavailable": "This environment cannot open a system terminal",
-  "terminal.fail.failed": "Could not open the system terminal",
-  "terminal.searchPlaceholder": "Find in terminal",
-  "terminal.searchNone": "No matches",
-  "terminal.searchPrevious": "Previous match",
-  "terminal.searchNext": "Next match",
-  "terminal.searchClose": "Close find",
-  "terminal.reconnect": "Reconnect",
-  "terminal.copyMode": "Copy mode",
-  "terminal.copyVisual": "Visual",
-  "terminal.copyHint": "h/j/k/l move · v select · y copy · Esc exit",
-  "terminal.copyDone": "Copied",
-  "terminal.copyFailed": "Copy failed",
-  "terminal.bell": "Terminal bell",
-  "terminal.screenReader": "Terminal output",
-  "terminal.commandDone": "Command finished ({seconds}s, exit {code})",
-  "terminal.commandNone": "No command output to copy",
   "toolbar.files": "Explorer",
   "toolbar.changes": "Changes",
   refresh: "Refresh",
@@ -1153,7 +1142,7 @@ var en = {
   "jump.noCursor": "Click an identifier first, then jump",
   "command.definition": "Go to definition",
   "command.references": "Find references",
-  "jump.unsupportedFile": "No language server covers this file type (Go / TypeScript / JavaScript / Python)",
+  "jump.unsupportedFile": "No language server covers this file type (Go / Rust / TypeScript / JavaScript / Python)",
   "jump.noTarget": "no definition found",
   "jump.busy": "language server is indexing; retry shortly…",
   "jump.peekTitle": "Definition",
@@ -1273,7 +1262,7 @@ var en = {
   "tree.fileWord": "file",
   "tree.dirWord": "folder",
   "api.label": "API",
-  "workbench.title": "Request Workbench",
+  "workbench.title": "API",
   "workbench.history": "History",
   "workbench.historyHint": "HTTP and gRPC calls together; pick one to restore it in its pane",
   "workbench.http": "HTTP",
@@ -1465,7 +1454,7 @@ var en = {
   "rpc.emptyResponse": "The call succeeded but returned no message",
   "rpc.welcome": "Pick a method and invoke it",
   "rpc.welcomeHint": "Fill in a grpc:// or grpcs:// address and a workspace .proto path, then pick a method on the left. The body is that message as JSON; ⌘/Ctrl+Enter invokes.",
-  "apiGuide.title": "Request Workbench",
+  "apiGuide.title": "API",
   "apiGuide.description": "HTTP and gRPC in one workbench: curl import, environments, collections and SSE; switch to gRPC to call a workspace .proto (streaming included)",
   "api.send": "Send",
   "api.sending": "Sending…",
@@ -1500,6 +1489,15 @@ var en = {
   "api.respHeaders": "Headers",
   "api.urlPlaceholder": "https://…",
   "api.err": "Request failed",
+  "api.kind.tls": "certificate check failed",
+  "api.kind.dns": "name lookup failed",
+  "api.kind.unreachable": "cannot connect",
+  "api.kind.timeout": "timed out",
+  "api.kind.reset": "connection dropped",
+  "api.kind.network": "network error",
+  "api.insecureTls": "Skip certificate check",
+  "api.insecureTlsOn": "Verification is off for this request only: meant for internal / self-signed certificates, where a man-in-the-middle can read the plaintext.",
+  "api.retryInsecure": "Retry without certificate check",
   "api.history": "History",
   "api.saved": "Saved",
   "api.saveBtn": "Save",
@@ -1700,6 +1698,48 @@ var en = {
   "editor.dirty": "unsaved",
   "editor.tooBig": "File too large to edit",
   "editor.find": "Find in file",
+  "task.runTest": "Run the test at the caret",
+  "task.noTest": "The caret is not inside a test function",
+  "task.writes": "rewrites sources",
+  "task.atPackage": "runs in this package",
+  "task.tally": "{passed} passed · {failed} failed · exit {code}",
+  "task.group.test": "Tests",
+  "task.group.build": "Build",
+  "task.group.vet": "Vet",
+  "task.group.lint": "Lint",
+  "task.group.run": "Run",
+  "task.group.format": "Format",
+  "task.group.npm": "npm scripts",
+  "split.title": "Open this file in a new pane",
+  "split.command": "Open this file in a new pane",
+  "split.floatTitle": "Float the code panel into its own window",
+  "split.floatCommand": "Float the code panel into its own window",
+  "split.applied": "Applied to {n} file(s)",
+  "split.noFile": "No file is open",
+  "split.noRoom": "The host has no room for another pane (pane budget or width limit)",
+  "split.unsupported": "This host build does not expose pane splitting",
+  "sem.title": "Semantic colouring (from the language server)",
+  "sem.command": "Toggle semantic colouring",
+  "comp.title": "Completions",
+  "comp.loading": "completing…",
+  "comp.command": "Trigger completion",
+  "rename.title": "Rename symbol",
+  "rename.command": "Rename symbol",
+  "rename.apply": "Apply rename",
+  "rename.cancel": "Cancel",
+  "rename.preview": "{n} file(s) · {m} edit(s)",
+  "rename.none": "Nothing renameable at the caret",
+  "rename.badName": "That is not an identifier",
+  "rename.unsupported": "{n} change(s) cannot be applied",
+  "rename.applied": "Renamed across {n} file(s)",
+  "rename.conflict": "a file changed on disk; nothing was written",
+  "fix.title": "Quick fixes",
+  "fix.command": "Quick fixes",
+  "fix.none": "No fixes available here",
+  "fix.apply": "Apply to {n} file(s)",
+  "hints.title": "Inlay hints",
+  "hints.on": "Show inline type hints",
+  "hints.off": "Hide inline type hints",
   "editor.noMatch": "No matches",
   "editor.replace": "Replace",
   "editor.replaceAll": "Replace All",
@@ -1713,6 +1753,8 @@ var en = {
   "editor.wrapCapped": "File too large; wrap mode renders the first {n} lines only",
   "goto.placeholder": "Go to line (1-{n})",
   "goto.title": "Go to line (⌘G / Ctrl+G)",
+  "goto.to": "Go to line",
+  "goto.number": "Type a line number…",
   "editor.findPlaceholder": "Find…",
   "find.case": "Match case",
   "find.words": "Match whole word",
@@ -1741,9 +1783,9 @@ var en = {
   "editor.raw": "Raw",
   "editor.previewToggle": "Toggle preview / raw",
   "skillsTab.label": "Skills",
-  "skillsGuide.title": "Skills manager",
+  "skillsGuide.title": "Skills",
   "skillsGuide.description": "Browse, edit, create and delete installed agent skills (SKILL.md)",
-  "launcher.code": "Dev Workspace",
+  "launcher.code": "Code",
   "launcher.run": "Terminal & web",
   "launcher.skills": "Agent extensions",
   "launcher.more": "More",
@@ -1848,7 +1890,7 @@ var en = {
   "worktree.needsName": "Enter a branch name",
   "worktree.noLocal": "This repository has no local branches yet",
   "worktree.noServices": "Session/workspace services are unavailable; the checkout was created",
-  "worktree.poolHint": "The checkout goes next to the repository as <repo>-<branch> — one checkout per branch.",
+  "worktree.poolHint": "Checkouts are pooled under the repository's parent in .worktrees/<repo>-<branch> — one checkout per branch.",
   "worktree.manageMenu": "Manage worktrees…",
   "worktree.manageTitle": "Worktrees (checkouts)",
   "worktree.repo": "Repository",
@@ -1895,6 +1937,7 @@ var keys = {
   allowModule: () => "dsh.plugin-kit.db.allowModule",
   liveRefresh: () => "dsh.plugin-kit.live",
   formatOnSave: () => "dsh.plugin-kit.format",
+  commandRecents: () => "dsh.plugin-kit.command-recents",
   // meta flags (never user state)
   apiMigrated: () => "dsh.ce.api.migrated.v1",
   orphansCleaned: () => "dsh.plugin-kit.orphans.cleaned"
@@ -1905,6 +1948,22 @@ function defaultStorage() {
     return globalThis.localStorage;
   } catch {
     return void 0;
+  }
+}
+function readJson(key, storage = defaultStorage()) {
+  try {
+    const raw = storage?.getItem(key);
+    return raw === null || raw === void 0 ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+function writeJson(key, value, storage = defaultStorage()) {
+  try {
+    storage?.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
   }
 }
 function readRaw(key, storage = defaultStorage()) {
@@ -2157,45 +2216,10 @@ function svg(children, size = 16) {
 var IconCode = ({ size }) => svg([h("path", { key: "a", d: "M9 6 3.5 12 9 18" }), h("path", { key: "b", d: "M15 6 20.5 12 15 18" })], size ?? 16);
 var IconFolder = ({ open }) => svg(open ? h("path", { key: "p", d: "M3 19 6 8h13l-3 11Z M6 8V5h5l2 3" }) : h("path", { key: "p", d: "M3 6h6l2 2h10v12H3Z" }));
 var IconRefresh = () => svg([h("path", { key: "p", d: "M20 12a8 8 0 1 1-2.3-5.7" }), h("path", { key: "q", d: "M20 3v5h-5" })]);
-var IconTerminal = () => svg([h("rect", { key: "r", x: 2.5, y: 4, width: 19, height: 16, rx: 2 }), h("path", { key: "p", d: "M6.5 9.5 10 12.5 6.5 15.5" }), h("path", { key: "c", d: "M12.5 16h5" })]);
 var IconArrowLeft = () => svg([h("path", { key: "p", d: "M20 12H5" }), h("path", { key: "q", d: "M11 6 5 12l6 6" })]);
 var IconArrowRight = () => svg([h("path", { key: "p", d: "M4 12h15" }), h("path", { key: "q", d: "M13 6l6 6-6 6" })]);
 var IconSearch = () => svg([h("circle", { key: "c", cx: 10.5, cy: 10.5, r: 6.5 }), h("path", { key: "p", d: "M16 16l5 5" })]);
 var IconTextSearch = () => svg([h("path", { key: "a", d: "M4 5h16" }), h("path", { key: "b", d: "M4 10h11" }), h("path", { key: "c2", d: "M4 15h8" }), h("path", { key: "d", d: "M18 14.5l2.5 2.5" })]);
-
-// src/client/terminal.js
-var OPEN_DEBOUNCE_MS = 900;
-function externalTerminalAvailable(desktop = globalThis.dshDesktop) {
-  return Boolean(desktop);
-}
-function createTerminalEntry({
-  call = api,
-  desktop = globalThis.dshDesktop,
-  now = () => Date.now(),
-  debounceMs = OPEN_DEBOUNCE_MS
-} = {}) {
-  let openedAt = Number.NEGATIVE_INFINITY;
-  const available = () => externalTerminalAvailable(desktop);
-  const open = async (cwd) => {
-    if (!available()) return { ok: false, reason: "unavailable" };
-    if (typeof cwd !== "string" || cwd === "") return { ok: false, reason: "noSession" };
-    const at = now();
-    if (at - openedAt < debounceMs) return { ok: false, reason: "busy" };
-    openedAt = at;
-    try {
-      const res = await call("terminal.open", { cwd });
-      if (res && res.ok) return { ok: true, value: res.value };
-      return { ok: false, reason: "failed", error: String(res?.error ?? "") };
-    } catch (error) {
-      return { ok: false, reason: "failed", error: String(error?.message ?? error) };
-    }
-  };
-  return { available, open };
-}
-var inertTerminalEntry = {
-  available: () => false,
-  open: async () => ({ ok: false, reason: "unavailable" })
-};
 
 // src/client/dismiss.js
 var registries = /* @__PURE__ */ new WeakMap();
@@ -4516,6 +4540,102 @@ function countLines(chunks) {
   for (const c of chunks) for (let i = 0; i < c.text.length; i++) if (c.text.charCodeAt(i) === 10) n++;
   return n + 1;
 }
+function enclosingTest(lines, lineNo) {
+  const list = Array.isArray(lines) ? lines : [];
+  const from = Math.max(0, Math.min(list.length, lineNo ?? 1) - 1);
+  for (let i = from; i >= 0 && from - i <= 80; i--) {
+    const line = list[i] ?? "";
+    const go = /^\s*func\s+(Test[A-Za-z0-9_]*|Benchmark[A-Za-z0-9_]+|Example[A-Za-z0-9_]+)\s*\(/.exec(line);
+    if (go !== null) return { name: go[1], kind: "go", line: i + 1 };
+    const rust = /^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)\s*\(/.exec(line);
+    if (rust !== null) {
+      for (let j = i - 1; j >= 0 && i - j <= 4; j--) {
+        if (/^\s*#\[tokio::?test\]|^\s*#\[(test|bench)\b/.test(list[j] ?? "")) return { name: rust[1], kind: "rust", line: i + 1 };
+      }
+    }
+  }
+  return null;
+}
+function summarize(text) {
+  const src = String(text ?? "");
+  let cargo = null;
+  for (const match of src.matchAll(/test result:\s*\w+\.\s*(\d+) passed;\s*(\d+) failed(?:;\s*(\d+) ignored)?/g)) {
+    cargo = { passed: Number(match[1]), failed: Number(match[2]), skipped: Number(match[3] ?? 0), kind: "cargo", ok: Number(match[2]) === 0, counted: true };
+  }
+  if (cargo !== null) return cargo;
+  const failed = [...src.matchAll(/^--- FAIL:\s+(\S+)/gm)].map((match) => match[1]);
+  const passed = [...src.matchAll(/^--- PASS:\s+(\S+)/gm)].map((match) => match[1]);
+  if (failed.length + passed.length > 0) {
+    return { passed: new Set(passed).size, failed: new Set(failed).size, skipped: 0, kind: "go", ok: failed.length === 0 && !/^FAIL\b/m.test(src), counted: true };
+  }
+  const pkgFail = [...src.matchAll(/^FAIL\s+\S+/gm)].length;
+  const pkgOk = [...src.matchAll(/^ok\s+\S+/gm)].length;
+  if (pkgOk + pkgFail > 0) return { passed: pkgOk, failed: pkgFail, skipped: 0, kind: "go", ok: pkgFail === 0, counted: true };
+  return { passed: 0, failed: 0, skipped: 0, kind: "other", ok: /^exit status|error|Error/.test(src) === false, counted: false };
+}
+function taskGroups(configs, scripts) {
+  const order = ["test", "build", "vet", "lint", "run", "format"];
+  const byName2 = /* @__PURE__ */ new Map();
+  for (const config of Array.isArray(configs) ? configs : []) {
+    if (!byName2.has(config.group)) byName2.set(config.group, []);
+    byName2.get(config.group).push({ id: config.id, label: config.label, arg: config.arg, dir: config.dir === true, writes: config.writes === true, group: config.group });
+  }
+  const groups = [];
+  for (const name of order) if (byName2.has(name)) groups.push({ name, items: byName2.get(name) });
+  for (const [name, items] of byName2) if (!order.includes(name)) groups.push({ name, items });
+  const npm = Object.entries(scripts ?? {}).map(([name, command]) => ({ id: name, label: name, command, group: "npm" }));
+  if (npm.length > 0) groups.push({ name: "npm", items: npm });
+  return groups;
+}
+function packageDirOf(path) {
+  const clean = String(path ?? "").replace(/\\/g, "/");
+  const slash = clean.lastIndexOf("/");
+  return slash < 0 ? "" : clean.slice(0, slash);
+}
+function allText(chunks) {
+  let out = "";
+  for (const chunk of chunks ?? []) out += chunk.text ?? "";
+  return out;
+}
+
+// src/client/fuzzy.js
+function fuzzyScore(query, text) {
+  const needle = String(query ?? "").trim().toLowerCase();
+  const haystack = String(text ?? "").toLowerCase();
+  if (needle === "") return 0;
+  let index = 0;
+  let last = -1;
+  let score = 0;
+  for (let i = 0; i < haystack.length && index < needle.length; i += 1) {
+    if (haystack[i] !== needle[index]) continue;
+    let bonus = 1;
+    if (index === 0) bonus += 3;
+    if (i === 0) bonus += 6;
+    if (i > 0 && "/-_.".includes(haystack[i - 1])) bonus += 4;
+    if (last >= 0 && i === last + 1) bonus += 2;
+    score += bonus;
+    last = i;
+    index += 1;
+  }
+  if (index !== needle.length) return null;
+  return score - haystack.length * 0.01;
+}
+function matchScore(query, fields) {
+  const words = String(query ?? "").trim().split(/\s+/).filter((word) => word !== "");
+  if (words.length === 0) return 0;
+  const texts = (fields ?? []).map((value) => String(value ?? "")).filter((value) => value !== "");
+  let total = 0;
+  for (const word of words) {
+    let best = null;
+    for (const text of texts) {
+      const score = fuzzyScore(word, text);
+      if (score !== null && (best === null || score > best)) best = score;
+    }
+    if (best === null) return null;
+    total += best;
+  }
+  return total;
+}
 
 // src/client/overlays.js
 function LocationList({ t, overlay, cwd, onPick, onClose }) {
@@ -4543,30 +4663,122 @@ function LocationList({ t, overlay, cwd, onPick, onClose }) {
     )
   );
 }
-function CommandPalette({ t, commands, onClose }) {
-  const [query, setQuery] = useState("");
+function paletteMode(query) {
+  const head = String(query ?? "").trimStart().charAt(0);
+  if (head === ">") return "commands";
+  if (head === "@") return "symbols";
+  if (head === "#") return "wsymbols";
+  if (head === ":") return "line";
+  return "files";
+}
+function paletteTail(query) {
+  return String(query ?? "").replace(/^\s*[>@#:]/, "").trimStart();
+}
+function FileRow({ item, index, selected: selected2, onSelect, onPickAt }) {
+  const slash = item.path.lastIndexOf("/");
+  return h(
+    "button",
+    {
+      key: item.path,
+      type: "button",
+      "data-qi": index,
+      className: `ce-qitem${selected2 ? " ce-qitem-sel" : ""}`,
+      onMouseEnter: () => onSelect(index),
+      onClick: () => onPickAt(index)
+    },
+    h("span", { className: "ce-qbase" }, slash >= 0 ? item.path.slice(slash + 1) : item.path),
+    slash >= 0 ? h("span", { className: "ce-qdir" }, item.path.slice(0, slash)) : null
+  );
+}
+function SymbolRow({ symbol, index, selected: selected2, onSelect, onPickAt }) {
+  return h(
+    "button",
+    {
+      key: `${symbol.name}-${symbol.line}-${index}`,
+      type: "button",
+      "data-si": index,
+      className: `ce-qitem${selected2 ? " ce-qitem-sel" : ""}`,
+      onMouseEnter: () => onSelect(index),
+      onClick: () => onPickAt(index)
+    },
+    h("span", { className: "ce-symglyph" }, SYMBOL_GLYPHS[symbol.kind] ?? "•"),
+    h("span", { className: "ce-qbase" }, symbol.name),
+    h("span", { className: "ce-qdir" }, `:${symbol.line}:${symbol.col}`)
+  );
+}
+function WorkspaceSymbolRow({ symbol, index, cwd, selected: selected2, onSelect, onPickAt }) {
+  return h(
+    "button",
+    {
+      key: `${symbol.name}-${symbol.path}-${symbol.line}-${index}`,
+      type: "button",
+      "data-wi": index,
+      className: `ce-qitem${selected2 ? " ce-qitem-sel" : ""}`,
+      onMouseEnter: () => onSelect(index),
+      onClick: () => onPickAt(index)
+    },
+    h("span", { className: "ce-symglyph" }, SYMBOL_GLYPHS[symbol.kind] ?? "•"),
+    h("span", { className: "ce-qbase" }, symbol.container ? `${symbol.name} · ${symbol.container}` : symbol.name),
+    h("span", { className: "ce-qdir" }, RelPath(cwd, symbol.path)),
+    h("span", { className: "ce-qdir" }, `:${symbol.line}`)
+  );
+}
+function CommandPalette({ t, commands, recents = [], onUse, onClose, files, symbols, wsymbols, gotoLine, initial = "" }) {
+  const [query, setQuery] = useState(initial);
   const [sel, setSel] = useState(0);
   const inputRef = useRef(null);
   const listRef = useRef(null);
-  const panelRef = useDismissLayer({ onDismiss: onClose, ignoreSelector: ".ce-command-trigger" });
-  const items = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (commands ?? []).filter((item) => !q || `${item.label} ${item.hint ?? ""}`.toLowerCase().includes(q));
-  }, [commands, query]);
+  const panelRef = useDismissLayer({ onDismiss: onClose });
+  const mode = paletteMode(query);
+  const tail = paletteTail(query);
+  const rows = useMemo(() => {
+    if (mode === "commands") {
+      const list = commands ?? [];
+      const q = tail.trim();
+      if (q === "") {
+        const order = new Map((recents ?? []).map((id, index) => [id, index]));
+        const rank = (item) => order.has(item.id) ? order.get(item.id) : order.size + 1;
+        return [...list].sort((a, b) => rank(a) - rank(b));
+      }
+      return list.map((item) => ({ item, score: matchScore(q, [item.label, item.keywords, item.hint]) })).filter((row) => row.score !== null).sort((a, b) => b.score - a.score || (recents ?? []).indexOf(a.item.id) - (recents ?? []).indexOf(b.item.id)).map((row) => row.item);
+    }
+    if (mode === "symbols") {
+      const list = symbols?.items ?? [];
+      const q = tail.trim().toLowerCase();
+      return (q === "" ? list : list.filter((symbol) => fuzzyScore(q, symbol.name) !== null)).slice(0, 120);
+    }
+    if (mode === "wsymbols") return (wsymbols?.state?.results ?? []).slice(0, 120);
+    if (mode === "files") return (files?.state?.results ?? []).slice(0, 120);
+    return [];
+  }, [mode, tail, commands, recents, symbols, wsymbols, files]);
+  const lineTarget = mode === "line" ? Number.parseInt(tail, 10) : NaN;
+  const items = mode === "line" ? Number.isFinite(lineTarget) ? [lineTarget] : [] : rows;
+  const placeholderKey = mode === "commands" ? "command.placeholder" : mode === "symbols" ? "symbols.placeholder" : mode === "wsymbols" ? "wsym.placeholder" : mode === "line" ? "goto.to" : "quickopen.placeholder";
   useEffect(() => {
     setSel(0);
   }, [query]);
   useEffect(() => {
+    if (mode === "files") files?.onQuery?.(tail);
+    else if (mode === "wsymbols") wsymbols?.onQuery?.(tail);
+  }, [mode, tail]);
+  useEffect(() => {
     inputRef.current?.focus();
   }, []);
+  const marker = mode === "commands" ? "data-command" : mode === "symbols" ? "data-si" : mode === "wsymbols" ? "data-wi" : "data-qi";
   useEffect(() => {
-    listRef.current?.querySelector(`[data-command="${sel}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [sel]);
+    listRef.current?.querySelector(`[${marker}="${sel}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [sel, marker]);
   const choose = (index) => {
     const item = items[index];
-    if (!item) return;
+    if (item === void 0) return;
     onClose();
-    item.run();
+    if (mode === "commands") {
+      onUse?.(item.id);
+      item.run();
+    } else if (mode === "line") gotoLine?.onGo?.(item);
+    else if (mode === "files") files?.onPick?.(item.path);
+    else if (mode === "symbols") symbols?.onPick?.(item);
+    else wsymbols?.onPick?.(item);
   };
   const onKeyDown = (event) => {
     if (event.key === "Escape") {
@@ -4584,6 +4796,7 @@ function CommandPalette({ t, commands, onClose }) {
       choose(sel);
     }
   };
+  const emptyNote = mode === "commands" ? t("command.empty") : mode === "line" ? t("goto.number") : mode === "files" ? files?.state?.busy ? t("quickopen.loading") : tail.trim() === "" ? t("loading") : t("quickopen.empty") : mode === "wsymbols" ? wsymbols?.state?.busy ? t("loading") : wsymbols?.state?.error || (tail.trim() === "" ? t("wsym.needQuery") : t("wsym.none")) : t("symbols.none");
   return h(
     "div",
     { className: "ce-palette ce-command-palette", ref: panelRef, role: "dialog", "aria-label": t("command.title"), onKeyDown },
@@ -4591,23 +4804,28 @@ function CommandPalette({ t, commands, onClose }) {
       "div",
       { className: "ce-palette-head" },
       h("span", { className: "ce-command-mark", "aria-hidden": true }, ">_"),
-      h("input", { ref: inputRef, className: "ce-input", type: "search", placeholder: t("command.placeholder"), "aria-label": t("command.placeholder"), value: query, onChange: (event) => setQuery(event.target.value), onKeyDown: (event) => {
+      h("input", { ref: inputRef, className: "ce-input", type: "search", placeholder: t(placeholderKey), "aria-label": t(placeholderKey), value: query, onChange: (event) => setQuery(event.target.value), onKeyDown: (event) => {
         event.stopPropagation();
         onKeyDown(event);
-      }, autoComplete: "off" }),
+      }, autoComplete: "off", spellcheck: false }),
       h("button", { className: "ce-tool ce-tiny", type: "button", title: `${t("close")} (Esc)`, onClick: onClose }, "✕")
     ),
     h(
       "div",
       { className: "ce-palette-list ce-scroll", ref: listRef },
-      items.length === 0 ? h("div", { className: "ce-note" }, t("command.empty")) : null,
-      items.map((item, index) => h(
+      items.length === 0 ? h("div", { className: "ce-note" }, emptyNote) : null,
+      mode === "commands" ? items.map((item, index) => h(
         "button",
         { key: item.id, type: "button", "data-command": index, className: `ce-command-item${index === sel ? " ce-qitem-sel" : ""}`, onMouseEnter: () => setSel(index), onClick: () => choose(index) },
         h("span", { className: "ce-command-icon", "aria-hidden": true }, item.icon ?? "·"),
         h("span", { className: "ce-command-label" }, item.label),
         item.hint ? h("kbd", { className: "ce-command-hint" }, item.hint) : null
-      ))
+      )) : mode === "line" ? h(
+        "button",
+        { key: "line", type: "button", "data-qi": 0, className: `ce-qitem${sel === 0 ? " ce-qitem-sel" : ""}`, onMouseEnter: () => setSel(0), onClick: () => choose(0) },
+        h("span", { className: "ce-qbase" }, `${t("goto.to")} ${items[0]}`),
+        gotoLine?.totalLines ? h("span", { className: "ce-qdir" }, `/${gotoLine.totalLines}`) : null
+      ) : mode === "files" ? items.map((item, index) => h(FileRow, { key: item.path, item, index, selected: index === sel, onSelect: setSel, onPickAt: choose })) : mode === "wsymbols" ? items.map((item, index) => h(WorkspaceSymbolRow, { key: `${item.name}-${item.line}-${index}`, symbol: item, index, cwd: wsymbols?.cwd ?? "", selected: index === sel, onSelect: setSel, onPickAt: choose })) : items.map((item, index) => h(SymbolRow, { key: `${item.name}-${item.line}-${index}`, symbol: item, index, selected: index === sel, onSelect: setSel, onPickAt: choose }))
     )
   );
 }
@@ -4674,22 +4892,7 @@ function QuickOpen({ t, state, onQuery, onPick, onClose }) {
       { className: "ce-palette-list ce-scroll", ref: listRef },
       state.busy && items.length === 0 ? h("div", { className: "ce-note" }, t("quickopen.loading")) : null,
       !state.busy && items.length === 0 ? h("div", { className: "ce-note" }, state.query ? t("quickopen.empty") : t("loading")) : null,
-      items.map((item, i) => {
-        const slash = item.path.lastIndexOf("/");
-        return h(
-          "button",
-          {
-            key: item.path,
-            type: "button",
-            "data-qi": i,
-            className: `ce-qitem${i === sel ? " ce-qitem-sel" : ""}`,
-            onMouseEnter: () => setSel(i),
-            onClick: () => choose(i)
-          },
-          h("span", { className: "ce-qbase" }, slash >= 0 ? item.path.slice(slash + 1) : item.path),
-          slash >= 0 ? h("span", { className: "ce-qdir" }, item.path.slice(0, slash)) : null
-        );
-      })
+      items.map((item, i) => h(FileRow, { key: item.path, item, index: i, selected: i === sel, onSelect: setSel, onPickAt: choose }))
     )
   );
 }
@@ -4854,22 +5057,7 @@ function SymbolPalette({ t, symbols, onPick, onClose }) {
       "div",
       { className: "ce-palette-list ce-scroll", ref: listRef },
       items.length === 0 ? h("div", { className: "ce-note" }, t("symbols.none")) : null,
-      items.map(
-        (s, i) => h(
-          "button",
-          {
-            key: `${s.name}-${s.line}-${i}`,
-            type: "button",
-            "data-si": i,
-            className: `ce-qitem${i === sel ? " ce-qitem-sel" : ""}`,
-            onMouseEnter: () => setSel(i),
-            onClick: () => onPick(s)
-          },
-          h("span", { className: "ce-symglyph" }, SYMBOL_GLYPHS[s.kind] ?? "•"),
-          h("span", { className: "ce-qbase" }, s.name),
-          h("span", { className: "ce-qdir" }, `:${s.line}:${s.col}`)
-        )
-      )
+      items.map((s, i) => h(SymbolRow, { key: `${s.name}-${s.line}-${i}`, symbol: s, index: i, selected: i === sel, onSelect: setSel, onPickAt: (index) => onPick(items[index]) }))
     )
   );
 }
@@ -4927,23 +5115,7 @@ function WorkspaceSymbolPalette({ t, cwd, state, onQuery, onPick, onClose }) {
       state.busy && items.length === 0 ? h("div", { className: "ce-note" }, t("loading")) : null,
       !state.busy && state.error ? h("div", { className: "ce-note" }, state.error) : null,
       !state.busy && !state.error && items.length === 0 ? h("div", { className: "ce-note" }, state.query.trim() === "" ? t("wsym.needQuery") : t("wsym.none")) : null,
-      items.map(
-        (s, i) => h(
-          "button",
-          {
-            key: `${s.name}-${s.path}-${s.line}-${i}`,
-            type: "button",
-            "data-wi": i,
-            className: `ce-qitem${i === sel ? " ce-qitem-sel" : ""}`,
-            onMouseEnter: () => setSel(i),
-            onClick: () => onPick(s)
-          },
-          h("span", { className: "ce-symglyph" }, SYMBOL_GLYPHS[s.kind] ?? "•"),
-          h("span", { className: "ce-qbase" }, s.container ? `${s.name} · ${s.container}` : s.name),
-          h("span", { className: "ce-qdir" }, RelPath(cwd, s.path)),
-          h("span", { className: "ce-qdir" }, `:${s.line}`)
-        )
-      )
+      items.map((s, i) => h(WorkspaceSymbolRow, { key: `${s.name}-${s.path}-${s.line}-${i}`, symbol: s, index: i, cwd, selected: i === sel, onSelect: setSel, onPickAt: (index) => onPick(items[index]) }))
     )
   );
 }
@@ -5000,7 +5172,8 @@ function CompareRefsPalette({ t, busy, branches: branches2, onRun, onClose }) {
 }
 function TaskPalette({ t, state, onRun, onClose }) {
   const panelRef = useDismissLayer({ onDismiss: onClose });
-  const names = useMemo(() => Object.keys(state.scripts ?? {}), [state.scripts]);
+  const groups = state.groups ?? taskGroups(state.configs ?? [], state.scripts ?? {});
+  const busy = state.busy === true;
   return h(
     "div",
     { className: "ce-palette", ref: panelRef, role: "dialog", "aria-label": t("task.title"), onKeyDown: (e) => {
@@ -5018,18 +5191,29 @@ function TaskPalette({ t, state, onRun, onClose }) {
     h(
       "div",
       { className: "ce-palette-list ce-scroll" },
-      state.busy ? h("div", { className: "ce-note" }, t("loading")) : null,
+      busy ? h("div", { className: "ce-note" }, t("loading")) : null,
       state.error ? h("div", { className: "ce-note" }, state.error) : null,
-      !state.busy && !state.error && names.length === 0 ? h("div", { className: "ce-note" }, t("task.noScripts")) : null,
-      names.map(
-        (name) => h(
+      !busy && !state.error && groups.length === 0 ? h("div", { className: "ce-note" }, state.note || t("task.noScripts")) : null,
+      // A toolchain the tasks need but this machine lacks is said once, up
+      // front: clicking a task that cannot run is a worse teacher.
+      (state.missing ?? []).map((row) => h("div", { key: `miss-${row.tool}`, className: "ce-note" }, `${row.tool}: ${row.hint}`)),
+      groups.map((group) => h(
+        Fragment,
+        { key: group.name },
+        h("div", { className: "ce-tgroup" }, t(`task.group.${group.name}`) !== `task.group.${group.name}` ? t(`task.group.${group.name}`) : group.name),
+        group.items.map((item) => h(
           "button",
-          { key: name, type: "button", className: "ce-qitem", onClick: () => onRun(name) },
-          h("span", { className: "ce-symglyph" }, (state.running ?? {})[name] ? "●" : "‣"),
-          h("span", { className: "ce-qbase" }, name),
-          h("span", { className: "ce-qdir" }, state.scripts[name])
-        )
-      )
+          {
+            key: item.id,
+            type: "button",
+            className: "ce-qitem",
+            onClick: () => onRun(item.id, { label: item.label, dir: item.dir, writes: item.writes })
+          },
+          h("span", { className: "ce-symglyph" }, (state.running ?? {})[item.id] ? "●" : "‣"),
+          h("span", { className: "ce-qbase" }, item.label ?? item.id),
+          h("span", { className: "ce-qdir" }, item.command ?? (item.writes ? t("task.writes") : item.dir ? t("task.atPackage") : ""))
+        ))
+      ))
     )
   );
 }
@@ -5037,9 +5221,7 @@ function TaskOutputPanel({ t, state, onStop, onClose, onOpenFile, tail = 2e3 }) 
   const panelRef = useDismissLayer({ onDismiss: onClose, ignoreSelector: '[data-ce-popup-trigger="task-stop"]' });
   const bodyRef = useRef(null);
   const lines = useMemo(() => {
-    const all = [];
-    for (const c of state.chunks) all.push(c);
-    const text = all.map((c) => c.text).join("");
+    const text = allText(state.chunks);
     const rows = text.split("\n");
     if (rows.length > tail) return rows.slice(-tail).map((line, i) => ({ line, n: rows.length - tail + i + 1 }));
     return rows.map((line, i) => ({ line, n: i + 1 }));
@@ -5052,10 +5234,11 @@ function TaskOutputPanel({ t, state, onStop, onClose, onOpenFile, tail = 2e3 }) 
       el2.scrollTop = el2.scrollHeight;
     }
   }, [state.seq]);
-  const status = state.done ? state.code === 0 ? t("task.exited", { code: String(state.code) }) : t("task.failed", { code: String(state.code ?? "?") }) : t("task.running");
+  const tally = state.done ? summarize(allText(state.chunks)) : null;
+  const status = state.done ? tally !== null && tally.counted ? t("task.tally", { passed: String(tally.passed), failed: String(tally.failed), code: String(state.code ?? "?") }) : state.code === 0 ? t("task.exited", { code: String(state.code) }) : t("task.failed", { code: String(state.code ?? "?") }) : t("task.running");
   return h(
     "div",
-    { className: "ce-palette ce-task-panel", ref: panelRef, role: "dialog", "aria-label": `${t("task.output")}: ${state.script}`, onKeyDown: (e) => {
+    { className: "ce-palette ce-task-panel", ref: panelRef, role: "dialog", "aria-label": `${t("task.output")}: ${state.label ?? state.script}`, onKeyDown: (e) => {
       if (e.key === "Escape") onClose();
     } },
     h(
@@ -5601,23 +5784,147 @@ function SearchPanel({ t, cwd, state, onQuery, onInclude, onDirectory, onToggleR
   );
 }
 
+// src/client/semkit.js
+var SEM_CLASS = {
+  namespace: "ce-ns",
+  type: "ce-type",
+  class: "ce-type",
+  enum: "ce-type",
+  interface: "ce-type",
+  struct: "ce-type",
+  typeParameter: "ce-param",
+  parameter: "ce-param",
+  variable: "ce-id",
+  property: "ce-prop",
+  enumMember: "ce-prop",
+  event: "ce-prop",
+  function: "ce-fn",
+  method: "ce-fn",
+  macro: "ce-macro",
+  keyword: "ce-kw",
+  modifier: "ce-kw",
+  comment: "ce-com",
+  string: "ce-str",
+  number: "ce-num",
+  regexp: "ce-str",
+  operator: "ce-id",
+  decorator: "ce-deco",
+  annotation: "ce-deco"
+};
+var JUMPABLE_CLASS_RE = /^ce-(id|type|kw|fn|ns|macro|prop|param|deco)$/;
+function semanticClass(type, mods) {
+  const base = SEM_CLASS[String(type ?? "")];
+  if (base === void 0) return "";
+  const list = Array.isArray(mods) ? mods : [];
+  const extra = list.includes("deprecated") ? " ce-deprecated" : list.includes("abstract") ? " ce-abstract" : "";
+  return base + extra;
+}
+function applySemantic(text, runs, spans) {
+  const line = String(text ?? "");
+  const list = Array.isArray(runs) ? runs : [];
+  const clean = (Array.isArray(spans) ? spans : []).map((span) => ({
+    start: Math.max(0, Math.min(Number(span?.start ?? 0), line.length)),
+    end: Math.max(0, Math.min(Number(span?.end ?? span?.start ?? 0), line.length)),
+    cls: semanticClass(span?.type, span?.mods)
+  })).filter((span) => span.end > span.start && span.cls !== "").sort((a, b) => a.start - b.start);
+  if (clean.length === 0) return list;
+  const flat = [];
+  let at = 0;
+  for (const run of list) {
+    const s = String(run.s ?? "");
+    flat.push({ start: at, end: at + s.length, cls: run.cls ?? "", startCol: run.startCol, word: run.word });
+    at += s.length;
+  }
+  const out = [];
+  const push = (cls, s, startCol, word) => {
+    if (s !== "") out.push({ cls, s, startCol, word });
+  };
+  const spanWord = (text2) => /^[A-Za-z_$][\w$]*$/.test(text2) ? text2 : "";
+  let cursor = 0;
+  let fi = 0;
+  const paint = (from, to) => {
+    let pos = from;
+    while (pos < to && fi < flat.length) {
+      while (fi < flat.length && flat[fi].end <= pos) fi += 1;
+      if (fi >= flat.length) break;
+      const seg = flat[fi];
+      const start = Math.max(pos, seg.start);
+      const end = Math.min(to, seg.end);
+      if (end > start) {
+        const piece = line.slice(start, end);
+        const word = start === seg.start && end === seg.end ? seg.word ?? "" : spanWord(piece);
+        push(seg.cls, piece, (seg.startCol ?? seg.start + 1) + (start - seg.start), word);
+      }
+      pos = Math.max(pos, end);
+      if (seg.end <= pos) fi += 1;
+    }
+    if (pos < to) push("", line.slice(pos, to), pos + 1, "");
+  };
+  for (const span of clean) {
+    if (span.end <= cursor) continue;
+    const start = Math.max(span.start, cursor);
+    paint(cursor, start);
+    const piece = line.slice(start, span.end);
+    push(span.cls, piece, start + 1, spanWord(piece));
+    cursor = span.end;
+  }
+  paint(cursor, line.length);
+  return out;
+}
+function isJumpableClass(cls) {
+  return JUMPABLE_CLASS_RE.test(String(cls ?? "").split(" ")[0]);
+}
+function toSpans(tokens) {
+  if (!Array.isArray(tokens)) return [];
+  return tokens.map((token) => {
+    const start = Math.max(0, (Number(token?.col) || 1) - 1);
+    return { start, end: start + Math.max(0, Number(token?.len) || 0), type: token?.type, mods: token?.mods };
+  });
+}
+
 // src/client/codeview.js
-function buildTokenCells(text, lang, state, lineNo, flash, current) {
-  const runs = tokenizeLine(text, lang, state);
+function placeHints(runs, hints) {
+  const list = Array.isArray(hints) ? hints.filter((hint) => hint && Number.isFinite(hint.col) && hint.label) : [];
+  if (list.length === 0) return runs.map((run) => ({ kind: "code", run }));
+  const sorted = [...list].sort((a, b) => a.col - b.col);
+  const out = [];
+  let pending2 = 0;
+  for (const run of runs) {
+    while (pending2 < sorted.length && sorted[pending2].col < (run.startCol ?? 1) + (run.s?.length ?? 0) && sorted[pending2].col <= run.startCol) {
+      out.push({ kind: "hint", hint: sorted[pending2] });
+      pending2 += 1;
+    }
+    out.push({ kind: "code", run });
+  }
+  while (pending2 < sorted.length) {
+    out.push({ kind: "hint", hint: sorted[pending2] });
+    pending2 += 1;
+  }
+  return out;
+}
+function buildTokenCells(text, lang, state, lineNo, flash, current, hints, semantic) {
+  const runs = applySemantic(text, tokenizeLine(text, lang, state), toSpans(semantic));
   const jumpable = lang === "go" || lang === "js" || lang === "py";
-  const curStart = current && current.line === lineNo ? (current.col ?? 1) - 1 : null;
-  const curEnd = curStart !== null ? curStart + String(current.text ?? "").length : null;
+  const curWord = String(current?.text ?? current?.word ?? "");
+  const curRaw = current && current.line === lineNo ? (current.col ?? 1) - 1 : null;
+  const curStart = curRaw !== null && curWord !== "" && String(text ?? "").startsWith(curWord, curRaw) ? curRaw : null;
+  const curEnd = curStart === null ? null : curStart + curWord.length;
   const cells = [];
-  runs.forEach((run, r) => {
+  placeHints(runs, hints).forEach((slot, index) => {
+    if (slot.kind === "hint") {
+      cells.push(h("span", { key: `h${index}:${slot.hint.col}`, className: `ce-hint${slot.hint.kind === "parameter" ? " ce-hint-param" : ""}`, "aria-hidden": "true", title: slot.hint.tooltip || "" }, slot.hint.label));
+      return;
+    }
+    const run = slot.run;
     const marked = flash && flash.col != null && run.startCol === flash.col && flash.word && run.s === flash.word;
     const segments = curStart !== null ? splitRunAt(run, curStart, curEnd) : [{ s: run.s, in: false, offset: 0 }];
     for (const seg of segments) {
       const cls = `ce-t ${run.cls}${jumpable ? " ce-jump" : ""}${marked ? " ce-mark" : ""}${seg.in ? " ce-mark-cur" : ""}`;
-      const hookable = run.cls === "ce-id" || run.cls === "ce-type" || run.cls === "ce-kw";
+      const hookable = isJumpableClass(run.cls);
       cells.push(h(
         "span",
         {
-          key: `${r}:${seg.offset}`,
+          key: `${index}:${seg.offset}`,
           className: cls,
           ...hookable && jumpable ? { "data-ce-l": lineNo, "data-ce-c": (run.startCol ?? 1) + seg.offset, "data-ce-w": run.word ?? "" } : {}
         },
@@ -5639,7 +5946,7 @@ function splitRunAt(run, start, end) {
   if (to < run.s.length) out.push({ s: run.s.slice(to), in: false, offset: to });
   return out;
 }
-function computeVisible({ doc, scroll, viewport, diagByLine, flash, current, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview }) {
+function computeVisible({ doc, scroll, viewport, diagByLine, flash, current, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview, hints, semantic }) {
   if (!doc) return null;
   const extraAt = (line) => {
     let n = 0;
@@ -5665,7 +5972,7 @@ function computeVisible({ doc, scroll, viewport, diagByLine, flash, current, dif
   for (let i = start; i < doc.lines.length && yOf(i) <= scroll + viewport + 8 * ROW; i++) {
     const lineFlash = flash && flash.line === i + 1 ? flash : null;
     const lineChanged = diffMarks !== null && diffMarks.has(i + 1);
-    const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], i + 1, lineFlash, current);
+    const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], i + 1, lineFlash, current, hints?.[i + 1], semantic?.[i + 1]);
     const lineDiags = diagByLine.get(i + 1);
     const underlines = (lineDiags ?? []).map((item, d) => {
       const endCol = item.endLine === item.line ? Math.min(item.endCol, item.startCol + 200) : item.startCol + 200;
@@ -5747,7 +6054,7 @@ function computeGutter({ doc, scroll, viewport, cursor, findLines, current, diff
   return rows;
 }
 var WRAP_LINE_CAP = 5e3;
-function computeWrapRows({ doc, flash, current, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview }) {
+function computeWrapRows({ doc, flash, current, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview, hints, semantic }) {
   if (!doc) return null;
   const lang = langFor(doc.path);
   const total = doc.lines.length;
@@ -5769,7 +6076,7 @@ function computeWrapRows({ doc, flash, current, diffMarks, delAnchors, delGroups
     const lineNo = i + 1;
     const lineFlash = flash && flash.line === lineNo ? flash : null;
     const lineChanged = diffMarks !== null && diffMarks.has(lineNo);
-    const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], lineNo, lineFlash, current);
+    const cells = buildTokenCells(doc.lines[i], lang, doc.states[i], lineNo, lineFlash, current, hints?.[lineNo], semantic?.[lineNo]);
     rows.push(h(
       "div",
       {
@@ -5877,6 +6184,22 @@ function applyReplace(lines, matches, replaceText, { all = false, index = 0, reg
 }
 
 // src/client/tabs.js
+function placePreview(tabs, pinned, previewPath, path) {
+  const list = Array.isArray(tabs) ? tabs : [];
+  if (list.includes(path)) return { tabs: list, previewPath: previewPath === path ? path : "" };
+  const pinnedSet = new Set(Array.isArray(pinned) ? pinned : []);
+  if (previewPath !== "" && previewPath !== path && list.includes(previewPath) && !pinnedSet.has(previewPath)) {
+    return { tabs: list.map((entry) => entry === previewPath ? path : entry), previewPath: path };
+  }
+  return { tabs: [...list, path], previewPath: path };
+}
+function releasePreview(previewPath, removed) {
+  const gone = new Set(Array.isArray(removed) ? removed : []);
+  return gone.has(previewPath) ? "" : previewPath;
+}
+function commitPreview(previewPath, path) {
+  return previewPath === path ? "" : previewPath;
+}
 function closeOtherTabs(tabs, keep) {
   const list = Array.isArray(tabs) ? tabs : [];
   return list.filter((p) => p === keep);
@@ -6114,6 +6437,8 @@ function useNavPersistence(params) {
     railW,
     railVisible,
     wrapOn,
+    hintsOn,
+    semOn,
     findOpts,
     tabs,
     pinned,
@@ -6130,7 +6455,9 @@ function useNavPersistence(params) {
     setPinned,
     setMode,
     setHistTick,
-    setScroll
+    setScroll,
+    setHintsOn,
+    setSemOn
   } = params;
   const restoredFor = useRef(null);
   const latestPersistRef = useRef(null);
@@ -6147,6 +6474,8 @@ function useNavPersistence(params) {
     if (Number.isFinite(blob.railW)) setRailW(Math.max(150, Math.min(760, blob.railW)));
     if (typeof blob.railVisible === "boolean") setRailVisible(blob.railVisible);
     if (typeof blob.wrapOn === "boolean") setWrapOn(blob.wrapOn);
+    if (typeof blob.hintsOn === "boolean" && setHintsOn) setHintsOn(blob.hintsOn);
+    if (typeof blob.semOn === "boolean" && setSemOn) setSemOn(blob.semOn);
     if (blob.findOpts && typeof blob.findOpts === "object") setFindOpts({ regex: blob.findOpts.regex === true, caseSensitive: blob.findOpts.caseSensitive === true, words: blob.findOpts.words === true });
     if (Array.isArray(blob.tabs)) setTabs(blob.tabs.filter((p) => typeof p === "string" && p !== "").slice(0, 15));
     if (Array.isArray(blob.pinned) && setPinned) setPinned(blob.pinned.filter((p) => typeof p === "string" && p !== "").slice(0, 15));
@@ -6173,6 +6502,8 @@ function useNavPersistence(params) {
       railW,
       railVisible,
       wrapOn,
+      hintsOn,
+      semOn,
       findOpts,
       tabs,
       pinned,
@@ -6187,7 +6518,7 @@ function useNavPersistence(params) {
       } catch {
       }
     }, 700);
-  }, [persistKey, doc, cursor, scroll, mode, railW, railVisible, wrapOn, findOpts, tabs, pinned, histTick]);
+  }, [persistKey, doc, cursor, scroll, mode, railW, railVisible, wrapOn, hintsOn, semOn, findOpts, tabs, pinned, histTick]);
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     const last = latestPersistRef.current;
@@ -6384,11 +6715,11 @@ function buildEditGutter(lineCount) {
 }
 function handleTabIndent(text, start, end, shift) {
   const before = text.slice(0, start);
-  const selected = text.slice(start, end);
+  const selected2 = text.slice(start, end);
   const after = text.slice(end);
   const lineStart = before.lastIndexOf("\n") + 1;
   const lineEnd = after.indexOf("\n");
-  const blockEnd = lineEnd < 0 ? text.length : start + selected.length + lineEnd;
+  const blockEnd = lineEnd < 0 ? text.length : start + selected2.length + lineEnd;
   const block = text.slice(lineStart, blockEnd);
   const lines = block.split("\n");
   let delta = 0;
@@ -6470,12 +6801,715 @@ function expandReplacement(replacement, matched, isRegex) {
   if (!isRegex || !replacement.includes("$")) return replacement;
   return replacement.replace(/\$&/g, matched);
 }
+function lineStarts(text) {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) starts.push(i + 1);
+  }
+  return starts;
+}
+function offsetToPosition(starts, offset) {
+  if (starts.length === 0) return { line: 1, col: 1 };
+  const at = Math.max(0, Math.min(offset, Number.isFinite(offset) ? offset : 0));
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = lo + hi + 1 >> 1;
+    if (starts[mid] <= at) lo = mid;
+    else hi = mid - 1;
+  }
+  return { line: lo + 1, col: at - starts[lo] + 1 };
+}
+function positionToOffset(starts, text, line, col) {
+  if (starts.length === 0) return 0;
+  const index = Math.max(0, Math.min(Math.trunc(line) - 1, starts.length - 1));
+  const from = starts[index];
+  const to = index + 1 < starts.length ? starts[index + 1] - 1 : text.length;
+  const shift = Math.max(0, Math.trunc(col) - 1);
+  return Math.min(from + shift, to);
+}
+
+// src/client/snippet.js
+var KNOWN_VARS = /* @__PURE__ */ new Set([
+  "TM_SELECTED_TEXT",
+  "TM_CURRENT_LINE",
+  "TM_LINE_INDEX",
+  "TM_LINE_NUMBER",
+  "TM_CURSOR_INDEX",
+  "TM_FILENAME",
+  "TM_FILENAME_BASE",
+  "TM_DIRECTORY",
+  "TM_FILEPATH",
+  "CLIPBOARD",
+  "RANDOM",
+  "UUID",
+  "SELECTION",
+  "LINE_CONTENT",
+  "CURRENT_SECOND",
+  "CURRENT_MINUTE",
+  "CURRENT_HOUR",
+  "CURRENT_DAY",
+  "CURRENT_MONTH",
+  "CURRENT_YEAR"
+]);
+function longestVarName(run, values) {
+  for (let end = run.length; end > 0; end -= 1) {
+    const candidate = run.slice(0, end);
+    if (KNOWN_VARS.has(candidate) || Object.prototype.hasOwnProperty.call(values, candidate)) return candidate;
+  }
+  return "";
+}
+function expandSnippet(source, values = {}) {
+  const text = [];
+  const stops = [];
+  let offset = 0;
+  let i = 0;
+  const src = String(source ?? "");
+  const seen = /* @__PURE__ */ new Set();
+  const push = (chunk) => {
+    if (chunk === "") return;
+    text.push(chunk);
+    offset += chunk.length;
+  };
+  const readBraced = (from) => {
+    let depth = 1;
+    let j = from;
+    while (j < src.length) {
+      const ch = src[j];
+      if (ch === "\\") {
+        j += 2;
+        continue;
+      }
+      if (ch === "{") depth += 1;
+      else if (ch === "}") {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+      j += 1;
+    }
+    return { body: src.slice(from, j), end: j + 1 };
+  };
+  let steps = 0;
+  while (i < src.length) {
+    if (++steps > src.length * 4 + 64) break;
+    const ch = src[i];
+    if (ch === "\\") {
+      const next = src[i + 1];
+      if (next === "$" || next === "}" || next === "{" || next === "\\") {
+        push(next);
+        i += 2;
+        continue;
+      }
+      push(ch);
+      i += 1;
+      continue;
+    }
+    if (ch !== "$") {
+      push(ch);
+      i += 1;
+      continue;
+    }
+    const after = src[i + 1];
+    if (after === void 0) {
+      i += 1;
+      continue;
+    }
+    if (after === "(") {
+      const close = src.indexOf(")", i + 2);
+      i = close < 0 ? src.length : close + 1;
+      continue;
+    }
+    if (after === "{") {
+      const { body, end } = readBraced(i + 2);
+      i = end;
+      emitBraced(body);
+      continue;
+    }
+    if (after === "$") {
+      push("$");
+      i += 2;
+      continue;
+    }
+    const match = /^\$\d+/.exec(src.slice(i));
+    if (match !== null) {
+      place(match[0].slice(1), void 0, "");
+      i += match[0].length;
+      continue;
+    }
+    const run = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i + 1));
+    if (run !== null) {
+      const name = longestVarName(run[0], values);
+      if (name !== "") {
+        push(valueOf(name, values, ""));
+        i += 1 + name.length;
+        continue;
+      }
+    }
+    push("$");
+    i += 1;
+  }
+  function emitBraced(body) {
+    const pipe = body.indexOf("|");
+    if (pipe > 0 && body.endsWith("|")) {
+      const head2 = body.slice(0, pipe);
+      const choice = body.slice(pipe + 1, -1).split(",")[0] ?? "";
+      place(head2, choice, choice);
+      return;
+    }
+    const colon = findFirstColon(body);
+    const head = colon < 0 ? body : body.slice(0, colon);
+    const tail = colon < 0 ? "" : body.slice(colon + 1);
+    if (!/^\d+$/.test(head)) {
+      push(valueOf(head, values, tail));
+      return;
+    }
+    const inner = tail === "" ? null : expandSnippet(tail, values);
+    place(head, inner === null ? void 0 : inner.text, tail, inner === null ? [] : inner.stops);
+  }
+  function place(indexRaw, inner, fallback, nested = []) {
+    const index = Number(indexRaw);
+    if (!Number.isFinite(index)) return;
+    const from = offset;
+    if (inner !== void 0 && inner !== "") push(inner);
+    else if (fallback !== void 0 && fallback !== "" && index > 0) push(fallback);
+    if (!seen.has(index)) {
+      seen.add(index);
+      stops.push({ index, from, to: offset, placeholder: inner ?? "" });
+    }
+    for (const stop of nested) {
+      if (seen.has(stop.index)) continue;
+      seen.add(stop.index);
+      stops.push({ index: stop.index, from: from + stop.from, to: from + stop.to, placeholder: stop.placeholder });
+    }
+  }
+  function valueOf(name, bag, fallback) {
+    if (Object.prototype.hasOwnProperty.call(bag, name)) return String(bag[name]);
+    if (name === "TM_SELECTED_TEXT" || name === "CLIPBOARD") return "";
+    return fallback ?? "";
+  }
+  return { text: text.join(""), stops: stops.sort((a, b) => a.index - b.index) };
+}
+function findFirstColon(body) {
+  let depth = 0;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === "\\") i += 1;
+    else if (ch === "$" && body[i + 1] === "{") depth += 1;
+    else if (ch === "}" && depth > 0) depth -= 1;
+    else if (ch === ":" && depth === 0) return i;
+  }
+  return -1;
+}
+function caretAfterInsertion(stops, textLength) {
+  const zero = stops.find((stop) => stop.index === 0);
+  if (zero !== void 0) return zero.to;
+  const first = stops.find((stop) => stop.index > 0);
+  return first === void 0 ? textLength : first.to;
+}
+function nextStop(stops, caret) {
+  const byPosition = (stops ?? []).slice().sort((a, b) => a.from - b.from || a.index - b.index);
+  const ahead = byPosition.find((stop) => stop.index > 0 && stop.from >= caret);
+  if (ahead !== void 0) return ahead;
+  return byPosition.find((stop) => stop.index === 0) ?? null;
+}
+
+// src/client/edits.js
+var WORD_RE = /[\p{L}\p{N}_$]/u;
+function applyTextEdits(text, edits) {
+  if (!Array.isArray(edits) || edits.length === 0) return { text, applied: 0, skipped: 0 };
+  const starts = lineStarts(text);
+  const at = (line, col) => positionToOffset(starts, text, line, col);
+  const items = edits.map((edit) => ({ s: at(edit.line ?? 1, edit.col ?? 1), t: at(edit.endLine ?? edit.line ?? 1, edit.endCol ?? edit.col ?? 1), n: typeof edit.text === "string" ? edit.text : "" })).filter((item) => item.s <= item.t).sort((a, b) => b.s - a.s || b.t - a.t);
+  let out = text;
+  let floor = Infinity;
+  let applied = 0;
+  let skipped = 0;
+  for (const item of items) {
+    if (item.t > floor) {
+      skipped += 1;
+      continue;
+    }
+    out = out.slice(0, item.s) + item.n + out.slice(item.t);
+    floor = item.s;
+    applied += 1;
+  }
+  return { text: out, applied, skipped };
+}
+function wordRange(text, offset) {
+  const from = Math.max(0, Math.min(offset, text.length));
+  let start = from;
+  while (start > 0 && WORD_RE.test(text[start - 1] ?? "")) start -= 1;
+  let end = from;
+  while (end < text.length && WORD_RE.test(text[end] ?? "")) end += 1;
+  return { start, end };
+}
+function applyCompletion(item, text, offset, values = {}, mode = "insert") {
+  const starts = lineStarts(text);
+  const main = insertionRange(item, text, starts, offset, mode);
+  const snippet = Number(item.format) === 2;
+  const expanded = snippet ? expandSnippet(item.text ?? "", values) : { text: String(item.text ?? ""), stops: [] };
+  const extras = (item.extra ?? []).map((extra) => ({
+    s: positionToOffset(starts, text, extra.line ?? 1, extra.col ?? 1),
+    t: positionToOffset(starts, text, extra.endLine ?? extra.line ?? 1, extra.endCol ?? extra.col ?? 1),
+    n: typeof extra.text === "string" ? extra.text : ""
+  }));
+  const sorted = extras.slice().sort((a, b) => b.s - a.s || b.t - a.t);
+  let out = text;
+  let floor = Infinity;
+  let applied = 0;
+  let skipped = 0;
+  for (const edit of sorted) {
+    if (edit.t > floor) {
+      skipped += 1;
+      continue;
+    }
+    out = out.slice(0, edit.s) + edit.n + out.slice(edit.t);
+    floor = edit.s;
+    edit.applied = true;
+    applied += 1;
+  }
+  const appliedEdits = sorted.filter((edit) => edit.applied === true);
+  const map = (at) => at + appliedEdits.filter((edit) => edit.t <= at && edit.s < at).reduce((sum, edit) => sum + (edit.n.length - (edit.t - edit.s)), 0);
+  const base = map(main.start);
+  const until = Math.max(base, map(main.end));
+  out = out.slice(0, base) + expanded.text + out.slice(until);
+  applied += 1;
+  const stops = expanded.stops.map((entry) => ({ index: entry.index, from: base + entry.from, to: base + entry.to, placeholder: entry.placeholder }));
+  return { text: out, caret: base + caretAfterInsertion(expanded.stops, expanded.text.length), stops, snippet, applied, skipped };
+}
+function insertionRange(item, text, starts, offset, mode) {
+  const chosen = mode === "replace" ? item.replace ?? item.insert ?? item.range : item.insert ?? item.range;
+  if (chosen) {
+    return {
+      start: positionToOffset(starts, text, chosen.line ?? 1, chosen.col ?? 1),
+      end: positionToOffset(starts, text, chosen.endLine ?? chosen.line ?? 1, chosen.endCol ?? chosen.col ?? 1)
+    };
+  }
+  return wordRange(text, offset);
+}
+function rankCompletions(items, query) {
+  const list = Array.isArray(items) ? items : [];
+  const needle = String(query ?? "");
+  if (needle === "") return { items: list, hidden: 0 };
+  const lower = needle.toLowerCase();
+  const kept = [];
+  for (const item of list) {
+    const haystack = String(item.filterText ?? item.label ?? "").toLowerCase();
+    if (haystack.includes(lower) || subsequence(haystack, lower)) kept.push(item);
+  }
+  const scored = kept.map((item, index) => {
+    const label = String(item.filterText ?? item.label ?? "");
+    let quality = 0;
+    if (label === needle) quality = 4;
+    else if (label.startsWith(needle)) quality = 3;
+    else if (label.toLowerCase().startsWith(lower)) quality = 2;
+    else if (haystackOf(label).includes(lower)) quality = 1;
+    return { item, index, quality, preferred: item.preselect === true ? 1 : 0 };
+  });
+  scored.sort((a, b) => b.preferred - a.preferred || b.quality - a.quality || String(a.item.sortText ?? "").localeCompare(String(b.item.sortText ?? "")) || a.index - b.index);
+  return { items: scored.map((row) => row.item), hidden: list.length - scored.length };
+}
+function haystackOf(label) {
+  return String(label ?? "").toLowerCase();
+}
+function subsequence(haystack, needle) {
+  let at = 0;
+  for (const ch of needle) {
+    at = haystack.indexOf(ch, at);
+    if (at < 0) return false;
+    at += 1;
+  }
+  return needle.length > 0;
+}
+
+// src/client/complete.js
+var POPUP_ROW = 22;
+var POPUP_MAX_ROWS = 9;
+var KIND_GLYPH = {
+  1: "◇",
+  2: "▸",
+  3: "f",
+  4: "◇",
+  5: "≡",
+  6: "◆",
+  7: "C",
+  8: "↘",
+  9: "#",
+  10: "?",
+  11: "☰",
+  12: "↪",
+  13: "▤",
+  14: "·",
+  15: "▫",
+  16: "⚙",
+  17: "ℯ",
+  18: "⊙",
+  19: "⧉",
+  20: "⬦",
+  21: "⚠",
+  22: "✧",
+  23: "🏷",
+  24: "◇",
+  25: "⊕"
+};
+function kindGlyph(kind) {
+  return KIND_GLYPH[Number(kind)] ?? "·";
+}
+function mirrorParts(text, offset) {
+  const at = Math.max(0, Math.min(Number.isFinite(offset) ? offset : 0, (text ?? "").length));
+  return { before: (text ?? "").slice(0, at), after: (text ?? "").slice(at) };
+}
+function popupPlacement(point, rows, viewport, space = 0) {
+  const count = Math.max(1, Math.min(rows, POPUP_MAX_ROWS));
+  const height = count * POPUP_ROW;
+  const below = (point?.y ?? 0) + (space || POPUP_ROW);
+  const fitsBelow = below + height <= (viewport?.height ?? 0);
+  const flip = !fitsBelow && (point?.y ?? 0) - height >= 0;
+  return {
+    left: Math.max(0, Math.min(point?.x ?? 0, Math.max(0, (viewport?.width ?? 0) - 1))),
+    top: flip ? (point?.y ?? 0) - height : below,
+    height,
+    flipped: flip
+  };
+}
+function moveSelection(index, delta, count) {
+  const total = Math.max(0, Number(count) ?? 0);
+  if (total === 0) return -1;
+  const at = index < 0 ? delta > 0 ? 0 : total - 1 : Math.max(0, Math.min(total - 1, index + delta));
+  return at;
+}
+function shouldQuery(key, hadQuery) {
+  if (key === " " || key.length !== 1) return false;
+  if (/[\w$.[\]<>()]/.test(key)) return true;
+  if (key === ":" || key === "-" || key === ">" || key === "*" || key === "&" || key === "@") return true;
+  return !hadQuery;
+}
+function CompletionPopup({ items = [], index = 0, onPick, onHover, placement, t }) {
+  const active = Math.max(0, Math.min(index, items.length - 1));
+  const box = placement ?? { left: 0, top: 0, height: Math.min(items.length, POPUP_MAX_ROWS) * POPUP_ROW };
+  return h(
+    "div",
+    { className: "ce-comp", role: "listbox", "aria-label": t && t("comp.title") || "completions", style: { left: `${box.left}px`, top: `${box.top}px` } },
+    items.map((item, at) => {
+      const selected2 = at === active;
+      return h(
+        "div",
+        {
+          key: `${item.label}-${at}`,
+          className: `ce-comp-row${selected2 ? " ce-comp-on" : ""}${item.preselect ? " ce-comp-pref" : ""}`,
+          role: "option",
+          "aria-selected": selected2,
+          onMouseDown: (event) => {
+            event.preventDefault();
+            if (typeof onHover === "function") onHover(at);
+          },
+          onClick: (event) => {
+            event.preventDefault();
+            if (typeof onPick === "function") onPick(at);
+          }
+        },
+        h("span", { className: `ce-comp-kind k${item.kind ?? 1}` }, kindGlyph(item.kind)),
+        h("span", { className: "ce-comp-label" }, item.label ?? ""),
+        item.detail ? h("span", { className: "ce-comp-detail" }, item.detail) : null
+      );
+    }),
+    selected(items[active]) ? h("div", { className: "ce-comp-doc" }, String(items[active].doc).split("\n").slice(0, 4).join(" ")) : null
+  );
+}
+function selected(item) {
+  return Boolean(item && item.doc);
+}
+
+// src/client/refactor.js
+function renameValid(name) {
+  const value = String(name ?? "").trim();
+  return value !== "" && !/\s/.test(value) && !value.includes("/") && !value.includes("\\");
+}
+function previewTotals(files) {
+  const list = Array.isArray(files) ? files : [];
+  return { files: list.length, edits: list.reduce((sum, file) => sum + (file.textEdits?.length ?? 0), 0) };
+}
+function splitTargets(files, activePath, dirty) {
+  const list = Array.isArray(files) ? files : [];
+  const target = list.find((file) => file.path === activePath) ?? null;
+  if (!target || !dirty) return { local: null, remote: list };
+  return { local: target, remote: list.filter((file) => file.path !== activePath) };
+}
+function applyToLocal(text, textEdits, caret) {
+  const source = text ?? "";
+  const edits = textEdits ?? [];
+  const done = applyTextEdits(source, edits);
+  const starts = lineStarts(source);
+  const at = Math.max(0, Math.min(caret ?? 0, source.length));
+  let next = at;
+  for (const edit of edits) {
+    const from = positionToOffset(starts, source, edit.line ?? 1, edit.col ?? 1);
+    const to = positionToOffset(starts, source, edit.endLine ?? edit.line ?? 1, edit.endCol ?? edit.col ?? 1);
+    const length = (edit.text ?? "").length;
+    if (to <= at) next += length - (to - from);
+    else if (from <= at && at < to) next = at - (at - from) + length;
+  }
+  return { text: done.text, caret: Math.max(0, Math.min(next, done.text.length)), applied: done.applied, skipped: done.skipped };
+}
+function BarRow({ title, badge, selected: selected2, onSelect }) {
+  return h(
+    "div",
+    {
+      className: `ce-rf-file${selected2 ? " ce-comp-on" : ""}`,
+      role: "button",
+      tabIndex: 0,
+      title,
+      onClick: onSelect,
+      onKeyDown: (event) => {
+        if (event.key === "Enter" || event.key === " ") onSelect();
+      }
+    },
+    h("span", { className: "ce-rf-path" }, title),
+    badge ? h("span", { className: "ce-rf-hits" }, badge) : null
+  );
+}
+function RefactorBar({ mode = "rename", value, onChange, step, files, unsupported, actions, actionIndex, onPickAction, onApply, onCancel, busy, error, t, onOpen }) {
+  const totals = previewTotals(files);
+  const title = mode === "fix" ? t("fix.title") : t("rename.title");
+  return h(
+    "div",
+    { className: "ce-rf", role: "dialog", "aria-label": title },
+    h(
+      "div",
+      { className: "ce-rf-head" },
+      h("span", { className: "ce-rf-title" }, title),
+      mode === "rename" ? h("input", {
+        className: "ce-input ce-rf-input",
+        value: value ?? "",
+        autoFocus: true,
+        spellcheck: false,
+        disabled: step === "preview",
+        onChange: (event) => onChange?.(event.target.value),
+        onKeyDown: (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onApply?.();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel?.();
+          }
+        }
+      }) : null,
+      step === "preview" ? h("span", { className: "ce-rf-hits" }, t("rename.preview", { n: totals.files, m: totals.edits })) : null
+    ),
+    mode === "fix" && step === "menu" ? h(
+      "div",
+      { className: "ce-rf-list" },
+      (actions ?? []).length === 0 ? h("div", { className: "ce-rf-warn" }, t("fix.none")) : null,
+      (actions ?? []).map((action, index) => h(BarRow, {
+        key: `${action.title}-${index}`,
+        title: action.title,
+        badge: action.preferred ? "★" : action.disabled || "",
+        selected: index === actionIndex,
+        onSelect: () => onPickAction?.(index)
+      }))
+    ) : null,
+    step === "preview" ? h(
+      "div",
+      { className: "ce-rf-list" },
+      (files ?? []).map((file) => h(BarRow, {
+        key: file.path,
+        title: file.path,
+        badge: `×${file.textEdits?.length ?? 0}`,
+        onSelect: () => onOpen?.(file.path)
+      }))
+    ) : null,
+    unsupported?.length ? h("div", { className: "ce-rf-warn" }, t("rename.unsupported", { n: unsupported.length })) : null,
+    error ? h("div", { className: "ce-rf-warn" }, error) : null,
+    h(
+      "div",
+      { className: "ce-rf-actions" },
+      h("button", { type: "button", className: "ce-tool ce-tiny", onClick: onCancel }, t("rename.cancel")),
+      step === "preview" ? h("button", { type: "button", className: "ce-tool ce-tiny ce-tool-on", disabled: busy || totals.files === 0, onClick: onApply }, t("fix.apply", { n: totals.files })) : h("button", { type: "button", className: "ce-tool ce-tiny", disabled: busy, onClick: onApply }, t("rename.apply"))
+    )
+  );
+}
+
+// src/client/navparams.js
+var MIN_LINE = 1;
+var MAX_LINE = 1e7;
+function readNavTarget(params) {
+  if (params === null || typeof params !== "object" || Array.isArray(params)) return null;
+  const path = typeof params.path === "string" ? params.path.trim() : "";
+  if (path === "" || path.startsWith("/") || path.startsWith("../") || path.includes("\0")) return null;
+  const line = Number.isFinite(params.line) ? Math.min(Math.max(Math.trunc(params.line), MIN_LINE), MAX_LINE) : null;
+  const col = Number.isFinite(params.col) ? Math.max(Math.trunc(params.col), MIN_LINE) : null;
+  return { path, line, col };
+}
+function sameNavTarget(a, b) {
+  const x = readNavTarget(a);
+  const y = readNavTarget(b);
+  if (x === null || y === null) return x === y;
+  return x.path === y.path && x.line === y.line && x.col === y.col;
+}
+function paneOpenOptions(paneId, target) {
+  if (paneId === void 0 || paneId === null || paneId === "") return null;
+  const safe = readNavTarget(target);
+  if (safe === null) return null;
+  return { paneId, params: safe };
+}
+
+// src/client/keymap.js
+var PART_GLYPH = { mod: "⌘", alt: "⌥", shift: "⇧", ctrl: "⌃" };
+var PART_ORDER = ["ctrl", "alt", "shift", "mod"];
+function tokenize(raw) {
+  if (raw.includes("+")) return raw.toLowerCase().split("+").filter((token) => token.trim() !== "");
+  const out = [];
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (ch === " " || ch === "-") {
+      i += 1;
+      continue;
+    }
+    if ("⌘⌥⇧⌃".includes(ch)) {
+      out.push(ch);
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < raw.length && !"⌘⌥⇧⌃ ".includes(raw[j])) j += 1;
+    out.push(raw.slice(i, j));
+    i = j;
+  }
+  return out;
+}
+function parseCombo(combo) {
+  const raw = String(combo ?? "").trim();
+  if (raw === "") return null;
+  const out = { key: "", mod: false, alt: false, shift: false, ctrl: false };
+  for (const token of tokenize(raw)) {
+    const part = token.trim().toLowerCase();
+    if (part === "⌘" || part === "cmd" || part === "command" || part === "mod") out.mod = true;
+    else if (part === "⌃" || part === "ctrl" || part === "control") out.ctrl = true;
+    else if (part === "⌥" || part === "alt" || part === "option") out.alt = true;
+    else if (part === "⇧" || part === "shift") out.shift = true;
+    else if (part !== "") out.key = part.toUpperCase();
+  }
+  if (out.key === "") return null;
+  return out;
+}
+var KEY_GLYPH = { LEFT: "←", RIGHT: "→", UP: "↑", DOWN: "↓", ENTER: "⏎", SPACE: "Space", TAB: "⇥", ESCAPE: "Esc", BACKSPACE: "⌫" };
+function formatCombo(combo) {
+  const parsed = typeof combo === "string" ? parseCombo(combo) : combo;
+  if (parsed === null || parsed === void 0 || parsed.key === "") return "";
+  const prefix = PART_ORDER.filter((part) => parsed[part]).map((part) => PART_GLYPH[part]).join("");
+  return prefix + (KEY_GLYPH[parsed.key] ?? parsed.key);
+}
+var CODE_FOR_KEY = {
+  "[": "BracketLeft",
+  "]": "BracketRight",
+  "\\": "Backslash",
+  "`": "Backquote",
+  ";": "Semicolon",
+  "'": "Quote",
+  ",": "Comma",
+  ".": "Period",
+  "/": "Slash",
+  "=": "Equal",
+  "-": "Minus",
+  "1": "Digit1",
+  "2": "Digit2",
+  "3": "Digit3",
+  "4": "Digit4",
+  "5": "Digit5",
+  "6": "Digit6",
+  "7": "Digit7",
+  "8": "Digit8",
+  "9": "Digit9",
+  "0": "Digit0"
+};
+function matchesCombo(combo, event) {
+  const parsed = typeof combo === "string" ? parseCombo(combo) : combo;
+  if (parsed === null || parsed === void 0 || event === void 0 || event === null) return false;
+  const key = event.key !== void 0 ? String(event.key).toUpperCase() : "";
+  const code = event.code !== void 0 ? String(event.code) : "";
+  const wanted = parsed.key;
+  const isEnter = wanted === "ENTER" && (key === "ENTER" || code === "Enter");
+  const isSpace = wanted === "SPACE" && (key === " " || code === "Space");
+  const isLetter = /^[A-Z]$/.test(wanted) && (key === wanted || code === `Key${wanted}`);
+  const isFkey = /^F\d{1,2}$/.test(wanted) && (key === wanted || code === wanted);
+  const isTab = wanted === "TAB" && (key === "TAB" || code === "Tab");
+  const arrowName = /^(LEFT|RIGHT|UP|DOWN)$/.test(wanted) ? `ARROW${wanted}` : "";
+  const isArrow = arrowName !== "" && (key === arrowName || code === `Arrow${wanted[0]}${wanted.slice(1).toLowerCase()}`);
+  const wantedCode = CODE_FOR_KEY[wanted.toLowerCase()];
+  const isOther = !isEnter && !isSpace && !isLetter && !isFkey && !isTab && !isArrow && (key === wanted || wantedCode !== void 0 && code === wantedCode);
+  const hit = isEnter || isSpace || isLetter || isFkey || isTab || isArrow || isOther;
+  if (!hit) return false;
+  const mod = event.metaKey === true || event.ctrlKey === true;
+  if (parsed.mod && !mod) return false;
+  if (parsed.ctrl && event.ctrlKey !== true && !(parsed.mod && event.metaKey === true)) return false;
+  if (parsed.alt && event.altKey !== true) return false;
+  if (parsed.shift && event.shiftKey !== true) return false;
+  const bareModPressed = (event.metaKey === true || event.ctrlKey === true) && !parsed.mod && !parsed.ctrl;
+  const bareShiftPressed = event.shiftKey === true && !parsed.shift;
+  const bareAltPressed = event.altKey === true && !parsed.alt;
+  if (bareModPressed || bareShiftPressed || bareAltPressed) return false;
+  return true;
+}
+function resolveKey(bindings, event) {
+  const list = Array.isArray(bindings) ? bindings : [];
+  let best = null;
+  let bestWeight = -1;
+  for (const binding of list) {
+    if (typeof binding?.when === "function" && binding.when(event) !== true) continue;
+    const parsed = parseCombo(binding?.combo);
+    if (!matchesCombo(parsed, event)) continue;
+    const weight = (parsed.mod ? 1 : 0) + (parsed.ctrl ? 1 : 0) + (parsed.alt ? 1 : 0) + (parsed.shift ? 1 : 0);
+    if (weight > bestWeight) {
+      best = binding.id;
+      bestWeight = weight;
+    }
+  }
+  return best;
+}
+var EDITOR_CHORDS = [
+  // jump / refactor surface: resolved by the read-only view's keydown
+  { id: "go-definition", chord: "F12", label: "jump.definition", surface: "view", when: "doc" },
+  { id: "peek-references", chord: "⇧F12", label: "jump.references", surface: "view", when: "doc" },
+  { id: "go-implementation", chord: "⌥⌘I", label: "jump.implementation", surface: "view", when: "doc" },
+  { id: "rename-symbol", chord: "F2", label: "rename.command", surface: "view", when: "doc" },
+  { id: "quick-fix", chord: "⌥Enter", label: "fix.command", surface: "view", when: "doc" },
+  { id: "nav-back", chord: "⌥Left", label: "nav.back", surface: "view", when: "none" },
+  { id: "nav-forward", chord: "⌥Right", label: "nav.forward", surface: "view", when: "none" },
+  // panel surface: resolved by the root keydown, which also keeps focus rules
+  { id: "quick-open", chord: "⌘P", label: "command.quickOpen", surface: "root", when: "none" },
+  { id: "command-palette", chord: "⌘⇧P", label: "command.center", surface: "root", when: "none" },
+  { id: "find-in-file", chord: "⌘F", label: "command.find", surface: "root", when: "doc" },
+  { id: "replace-in-file", chord: "⌘⌥F", label: "command.replace", surface: "root", when: "doc" },
+  { id: "workspace-search", chord: "⇧⌘F", label: "command.search", surface: "root", when: "none" },
+  { id: "goto-line", chord: "⌘G", label: "command.gotoLine", surface: "root", when: "doc" },
+  { id: "outline", chord: "⌘⇧O", label: "command.outline", surface: "root", when: "doc" },
+  { id: "workspace-symbol", chord: "⌥⌘O", label: "command.wsym", surface: "root", when: "none" },
+  { id: "problems", chord: "⌘⇧M", label: "command.problems", surface: "root", when: "none" },
+  { id: "reopen-tab", chord: "⌘⇧T", label: "command.reopenTab", surface: "root", when: "none" },
+  { id: "toggle-rail", chord: "⌘B", label: "command.toggleRail", surface: "root", when: "none" },
+  { id: "toggle-wrap", chord: "⌥Z", label: "command.wrap", surface: "root", when: "doc" },
+  { id: "toggle-hints", chord: "⌥⌘H", label: "hints.title", surface: "root", when: "doc" },
+  { id: "format-document", chord: "⌥⇧F", label: "command.format", surface: "root", when: "doc" },
+  { id: "save", chord: "⌘S", label: "editor.save", surface: "root", when: "edit" },
+  // edit surface: the textarea owns these while a draft is open
+  { id: "trigger-completion", chord: "⌃Space", label: "comp.command", surface: "edit", when: "edit" }
+];
+function chordsFor(surface) {
+  return EDITOR_CHORDS.filter((entry) => entry.surface === surface);
+}
+function chordLabel(id) {
+  const entry = EDITOR_CHORDS.find((chord) => chord.id === id);
+  return entry === void 0 ? "" : formatCombo(entry.chord);
+}
 
 // src/client/code.js
 var PREVIEW_RE = /\.(md|markdown|html?|svg)$/i;
 var MD_RE = /\.(md|markdown)$/i;
 var SVG_RE = /\.svg$/i;
-var LSP_RE = /\.(go|ts|tsx|js|jsx|mjs|cjs|py|pyi)$/i;
+var LSP_RE = /\.(go|rs|ts|tsx|js|jsx|mjs|cjs|py|pyi)$/i;
+var RECENT_COMMANDS = 6;
 function addTabPath(list, path, cap = 15) {
   const prev = Array.isArray(list) ? list : [];
   if (typeof path !== "string" || path === "" || prev.includes(path)) return prev;
@@ -6516,9 +7550,7 @@ function warmLanguage(cwd, path, onState) {
   });
 }
 function CodeBody(props) {
-  const { useTabInfo, sessionId, useSessions, t, terminal, openBuiltinTerminal, builtinTerminal } = props;
-  const terminalEntry = terminal ?? inertTerminalEntry;
-  const builtinAvailable = () => Boolean(builtinTerminal?.()) && typeof openBuiltinTerminal === "function";
+  const { useTabInfo, sessionId, useSessions, t, right } = props;
   const tabInfo = useTabInfo ? useTabInfo() : null;
   const tab = tabInfo?.tab;
   const cwd = useSessions ? useSessions((sessions) => sessionId ? sessions.byId[sessionId]?.cwd : void 0) : void 0;
@@ -6574,6 +7606,18 @@ function CodeBody(props) {
   const [blameOn, setBlameOn] = useState(false);
   const [blame, setBlame] = useState(null);
   const [wrapOn, setWrapOn] = useState(false);
+  const [hintsOn, setHintsOn] = useState(false);
+  const [hintRows, setHintRows] = useState(null);
+  const [semOn, setSemOn] = useState(true);
+  const [semRows, setSemRows] = useState(null);
+  const semWindow = useRef("");
+  const semSeq = useRef(0);
+  const semTimer = useRef(null);
+  const semPath = useRef("");
+  const hintSeq = useRef(0);
+  const hintTimer = useRef(null);
+  const hintRange = useRef("");
+  const hintPath = useRef("");
   const [gotoOpen, setGotoOpen] = useState(false);
   const [fileHist, setFileHist] = useState(null);
   const [tabs, setTabs] = useState([]);
@@ -6596,6 +7640,18 @@ function CodeBody(props) {
     }
   });
   const [commandOpen, setCommandOpen] = useState(false);
+  const [commandRecents, setCommandRecents] = useState(() => {
+    const stored = readJson(keys.commandRecents());
+    return Array.isArray(stored) ? stored.filter((id) => typeof id === "string").slice(0, RECENT_COMMANDS) : [];
+  });
+  const commandRecentsRef = useRef(commandRecents);
+  const rememberCommand = useCallback((id) => {
+    if (typeof id !== "string" || id === "") return;
+    const next = [id, ...commandRecentsRef.current.filter((value) => value !== id)].slice(0, RECENT_COMMANDS);
+    commandRecentsRef.current = next;
+    writeJson(keys.commandRecents(), next);
+    setCommandRecents(next);
+  }, []);
   const [fileDropOver, setFileDropOver] = useState(false);
   const [tabDropOver, setTabDropOver] = useState(null);
   const [commitsOpen, setCommitsOpen] = useState(false);
@@ -6631,21 +7687,167 @@ function CodeBody(props) {
   const wrapOnRef = useRef(false);
   const tabViewRef = useRef({});
   const autoMarksTimer = useRef(null);
+  const [previewPath, setPreviewPath] = useState("");
+  const previewRef = useRef("");
+  previewRef.current = previewPath;
+  const pinnedRef = useRef([]);
+  pinnedRef.current = pinned ?? [];
+  const previewNext = useRef(false);
   const tabsRef = useRef(null);
   const closedTabsRef = useRef([]);
   const dirtyRef = useRef(false);
+  const say = useCallback((text, kind = "info") => {
+    setNotice({ text, kind });
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    if (kind !== "error") noticeTimer.current = setTimeout(() => setNotice({ text: "", kind: "info" }), 3800);
+  }, []);
   dirtyRef.current = editing && editText !== (doc?.raw ?? "");
+  const draftSeq = useRef(0);
+  const editTextRef = useRef("");
+  editTextRef.current = editText;
+  const editLineStarts = useMemo(() => editing ? lineStarts(editText) : [0], [editing, editText]);
+  useEffect(() => {
+    if (editing) draftSeq.current += 1;
+  }, [editText, editing]);
+  const draftParams = useCallback(
+    () => editing && editTextRef.current !== (docRef.current?.raw ?? "") ? { draft: editTextRef.current, draftVersion: draftSeq.current } : {},
+    [editing]
+  );
+  const draftParamsRef = useRef(draftParams);
+  draftParamsRef.current = draftParams;
+  const editCaret = useCallback(() => {
+    const ta = editTaRef.current;
+    if (!ta) return null;
+    const starts = editLineStarts;
+    const at = offsetToPosition(starts, ta.selectionStart ?? 0);
+    const from = starts[at.line - 1] ?? 0;
+    const to = at.line < starts.length ? starts[at.line] - 1 : editTextRef.current.length;
+    return { line: at.line, col: at.col, word: wordAt(editTextRef.current.slice(from, to), at.col)?.word ?? "" };
+  }, [editLineStarts]);
+  const [comp, setComp] = useState(null);
+  const compRef = useRef(null);
+  compRef.current = comp;
+  const compTimer = useRef(null);
+  const compSeq = useRef(0);
+  const compStops = useRef([]);
+  const mirrorRef = useRef(null);
+  const closeCompletions = useCallback(() => {
+    if (compTimer.current) {
+      clearTimeout(compTimer.current);
+      compTimer.current = null;
+    }
+    compSeq.current += 1;
+    setComp(null);
+  }, []);
+  const typedPrefix = (text, offset) => {
+    let start = offset;
+    while (start > 0 && /[\w$.]/.test(text[start - 1] ?? "")) start -= 1;
+    return text.slice(start, offset);
+  };
+  const measureCaret = useCallback(() => {
+    const ta = editTaRef.current;
+    const mirror = mirrorRef.current;
+    if (!ta || !mirror) return { x: 0, y: 0 };
+    const computed = window.getComputedStyle(ta);
+    for (const prop of ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight", "tabSize", "whiteSpace", "overflowWrap", "paddingTop", "paddingLeft", "borderLeftWidth", "borderTopWidth"]) {
+      mirror.style[prop] = computed[prop];
+    }
+    mirror.style.width = `${ta.clientWidth}px`;
+    const parts = mirrorParts(ta.value, ta.selectionStart ?? 0);
+    mirror.textContent = "";
+    mirror.append(document.createTextNode(parts.before));
+    const mark = document.createElement("span");
+    mirror.append(mark);
+    mirror.append(document.createTextNode(parts.after));
+    const taBox = ta.getBoundingClientRect();
+    const wrapBox = mirror.parentElement?.getBoundingClientRect() ?? taBox;
+    return {
+      x: taBox.left - wrapBox.left + mark.offsetLeft - ta.scrollLeft,
+      y: taBox.top - wrapBox.top + mark.offsetTop - ta.scrollTop
+    };
+  }, []);
+  const openCompletions = useCallback(
+    async (triggerKind = 1) => {
+      const ta = editTaRef.current;
+      const path = docRef.current?.path;
+      if (!ta || !editing || !cwd || !path || !LSP_RE.test(path)) return;
+      const starts = lineStarts(ta.value);
+      const at = offsetToPosition(starts, ta.selectionStart ?? 0);
+      const word = triggerKind === 2 ? "" : typedPrefix(ta.value, ta.selectionStart ?? 0);
+      const seq = ++compSeq.current;
+      setComp((prev) => prev ? { ...prev, loading: true } : { raw: [], items: [], index: 0, word, at: null, loading: true });
+      const res = await api("lsp.completion", { cwd, path, line: at.line, col: at.col, triggerKind, ...draftParams() });
+      if (compSeq.current !== seq) return;
+      if (!res.ok) {
+        setComp(null);
+        say(res.error, "error");
+        return;
+      }
+      const raw = res.value.items ?? [];
+      const ranked = rankCompletions(raw, word);
+      const wrap = mirrorRef.current?.parentElement ?? null;
+      const box = { width: wrap?.clientWidth ?? 480, height: wrap?.clientHeight ?? 320 };
+      setComp({
+        raw,
+        items: ranked.items,
+        index: Math.max(0, ranked.items.findIndex((item) => item.preselect === true)),
+        word,
+        at: ranked.items.length > 0 ? popupPlacement(measureCaret(), ranked.items.length, box) : null,
+        loading: false,
+        note: res.value.note ?? ""
+      });
+    },
+    [cwd, editing, draftParams, measureCaret, say]
+  );
+  const refreshCompletion = useCallback((text, offset) => {
+    const current = compRef.current;
+    if (!current || !Array.isArray(current.raw) || current.raw.length === 0) return false;
+    const word = typedPrefix(text, offset);
+    const ranked = rankCompletions(current.raw, word);
+    if (ranked.items.length === 0) return true;
+    setComp({ ...current, items: ranked.items, word, index: 0 });
+    return true;
+  }, []);
+  const acceptCompletion = useCallback(
+    (at) => {
+      const current = compRef.current;
+      const ta = editTaRef.current;
+      if (!current || !ta) return;
+      const item = current.items[at ?? current.index];
+      closeCompletions();
+      if (!item) return;
+      const from = ta.selectionStart ?? 0;
+      const to = ta.selectionEnd ?? from;
+      const result = applyCompletion(item, ta.value, from, { TM_SELECTED_TEXT: ta.value.slice(Math.min(from, to), Math.max(from, to)) }, "replace");
+      compStops.current = result.stops ?? [];
+      setEditText(result.text);
+      requestAnimationFrame(() => {
+        const node = editTaRef.current;
+        if (!node) return;
+        node.focus();
+        node.selectionStart = node.selectionEnd = result.caret;
+      });
+    },
+    [closeCompletions]
+  );
+  const advanceStop = useCallback(() => {
+    const ta = editTaRef.current;
+    if (!ta || compStops.current.length === 0) return false;
+    const next = nextStop(compStops.current, ta.selectionStart ?? 0);
+    if (!next) {
+      compStops.current = [];
+      return false;
+    }
+    ta.selectionStart = next.from;
+    ta.selectionEnd = next.to;
+    return true;
+  }, []);
   docRef.current = doc;
   cursorRef.current = cursor;
   const diffRef = useRef(null);
   diffRef.current = diff;
   peekRef.current = peek;
   wrapOnRef.current = wrapOn;
-  const say = useCallback((text, kind = "info") => {
-    setNotice({ text, kind });
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    if (kind !== "error") noticeTimer.current = setTimeout(() => setNotice({ text: "", kind: "info" }), 3800);
-  }, []);
   useToolCloseGuard({ sessionId, kind: TAB_KIND, dirty: dirtyRef.current, onBlocked: () => say(t("editor.dirtyGuard"), "error") });
   const scrollAreaToLine = useCallback((line) => {
     const area = codeRef.current;
@@ -6709,7 +7911,7 @@ function CodeBody(props) {
     if (!cwd || !LSP_RE.test(path)) return;
     const pull = () => {
       if (openSeqRef.current !== seq) return;
-      api("lsp.diagnostics", { cwd, path }).then((res) => {
+      api("lsp.diagnostics", { cwd, path, ...draftParamsRef.current?.() ?? {} }).then((res) => {
         if (res.ok && openSeqRef.current === seq) setDiagnostics(res.value.items ?? []);
       });
     };
@@ -6719,6 +7921,8 @@ function CodeBody(props) {
   }, [cwd]);
   const dismissPanels = useCallback(() => {
     setSearchOpen(false);
+    closeCompletions();
+    setRefactor(null);
     setPalette(null);
     if (paletteTimer.current) clearTimeout(paletteTimer.current);
     setCommandOpen(false);
@@ -6735,7 +7939,7 @@ function CodeBody(props) {
     setTabMenu(null);
     setProblemsOpen(false);
     setCompareOpen(false);
-  }, []);
+  }, [closeCompletions]);
   useEffect(() => {
     if (tab?.visible === false) dismissPanels();
   }, [tab?.visible, dismissPanels]);
@@ -6748,6 +7952,7 @@ function CodeBody(props) {
     const clean = String(path ?? "");
     if (clean === "") return;
     setTabs((prev) => prev.filter((p) => p !== clean && !p.startsWith(`${clean}/`)));
+    setPreviewPath((current) => releasePreview(current, [clean]));
     const open = docRef.current?.path;
     if (open && (open === clean || open.startsWith(`${clean}/`))) {
       setDoc(null);
@@ -6756,11 +7961,115 @@ function CodeBody(props) {
       setDelGroups(null);
     }
   }, []);
+  const pullHints = useCallback((force) => {
+    const path = docRef.current?.path;
+    if (!hintsOn || !cwd || !path || !LSP_RE.test(path) || editing) return;
+    const first = Math.max(1, Math.floor((scroll || 0) / ROW) + 1 - 6);
+    const last = first + Math.ceil((viewport || 480) / ROW) + 12;
+    const range = `${path}\0${first}-${last}`;
+    if (hintPath.current !== path) {
+      hintPath.current = path;
+      hintRange.current = "";
+      hintSeq.current += 1;
+      setHintRows(null);
+    }
+    if (!force && range === hintRange.current) return;
+    hintRange.current = range;
+    const seq = ++hintSeq.current;
+    api("lsp.inlayHints", { cwd, path, startLine: first, endLine: last, ...draftParamsRef.current?.() ?? {} }).then((res) => {
+      if (!res.ok || hintSeq.current !== seq) return;
+      const byLine = {};
+      for (const hint of res.value.hints ?? []) {
+        if (!byLine[hint.line]) byLine[hint.line] = [];
+        byLine[hint.line].push(hint);
+      }
+      setHintRows(byLine);
+    }).catch(() => {
+    });
+  }, [cwd, hintsOn, editing, scroll, viewport]);
+  useEffect(() => {
+    if (!hintsOn) {
+      hintRange.current = "";
+      setHintRows((prev) => prev === null ? prev : null);
+      return void 0;
+    }
+    if (hintTimer.current) clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => {
+      hintTimer.current = null;
+      pullHints(false);
+    }, 240);
+    return () => {
+      if (hintTimer.current) clearTimeout(hintTimer.current);
+    };
+  }, [hintsOn, pullHints, doc?.path, editing]);
+  const toggleHints = useCallback(() => {
+    hintRange.current = "";
+    setHintsOn((on) => {
+      if (on) setHintRows(null);
+      return !on;
+    });
+  }, []);
+  const pullSemantic = useCallback(() => {
+    const path = docRef.current?.path;
+    if (!semOn || !cwd || !path || !LSP_RE.test(path) || modeRef.current !== "code" || diff) return;
+    const total = docRef.current?.lines?.length ?? 0;
+    const first = Math.max(1, Math.floor((scroll || 0) / ROW) + 1 - 40);
+    const last = Math.min(total || first + 400, first + Math.ceil((viewport || 600) / ROW) + 120);
+    const window2 = `${path}\0${first}-${last}-${editing ? draftSeq.current : 0}`;
+    if (semPath.current !== path) {
+      semPath.current = path;
+      semWindow.current = "";
+      semSeq.current += 1;
+      setSemRows(null);
+    }
+    if (window2 === semWindow.current) return;
+    semWindow.current = window2;
+    const seq = ++semSeq.current;
+    api("lsp.semanticTokens", { cwd, path, startLine: first, endLine: last, ...draftParamsRef.current?.() ?? {} }).then((res) => {
+      if (!res.ok || semSeq.current !== seq) return;
+      if (res.value.unsupported === true) {
+        setSemRows(null);
+        return;
+      }
+      setSemRows((prev) => {
+        const lines = { ...prev?.lines ?? {}, ...res.value.lines ?? {} };
+        if (res.value.cached !== true) {
+          for (const key of Object.keys(lines)) if (Number(key) < first || Number(key) > last) delete lines[key];
+        }
+        return { lines };
+      });
+    }).catch(() => {
+    });
+  }, [cwd, semOn, editing, scroll, viewport, diff]);
+  useEffect(() => {
+    if (!semOn) {
+      semWindow.current = "";
+      setSemRows((prev) => prev === null ? prev : null);
+      return void 0;
+    }
+    if (semTimer.current) clearTimeout(semTimer.current);
+    semTimer.current = setTimeout(() => {
+      semTimer.current = null;
+      pullSemantic();
+    }, 180);
+    return () => {
+      if (semTimer.current) clearTimeout(semTimer.current);
+    };
+  }, [semOn, pullSemantic, doc?.path, editing, editText]);
+  const toggleSemantic = useCallback(() => {
+    semWindow.current = "";
+    setSemOn((on) => {
+      if (on) setSemRows(null);
+      return !on;
+    });
+  }, []);
   const loadFile = useCallback(
     async (path, line, col, mark, opts) => {
       if (!cwd || !opts?.background && !canNavigate()) return null;
+      const seq = ++openSeqRef.current;
       if (!opts?.background) dismissPanels();
       const res = await api("fs.read", { cwd, path });
+      if (openSeqRef.current !== seq) return null;
       if (!res.ok) {
         if (opts?.checkExternal) say(t("watch.fileGone"), "error");
         else say(`${t("error")}: ${res.error}`, "error");
@@ -6781,7 +8090,6 @@ function CodeBody(props) {
         }
       }
       if (res.value.kind === "image") {
-        openSeqRef.current++;
         peekNonce.current++;
         const entry2 = {
           path,
@@ -6828,7 +8136,6 @@ function CodeBody(props) {
       const lines = text.split("\n");
       if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
       const entry = { path, lines, states: buildLineStates(lines, langFor(path)), truncated: res.value.truncated, raw: text, mtimeMs: res.value.mtimeMs };
-      const seq = ++openSeqRef.current;
       peekNonce.current++;
       setPeek(null);
       setEditing(false);
@@ -6899,6 +8206,7 @@ function CodeBody(props) {
   const openFile = useCallback(
     async (path, line, col, record = true, mark) => {
       if (!canNavigate()) return;
+      previewNext.current = mark?.preview === true;
       const current = docRef.current;
       if (record && current && modeRef.current === "code") {
         const cur = cursorRef.current;
@@ -6937,6 +8245,200 @@ function CodeBody(props) {
     const summary = files.length <= 3 ? files.join(", ") : `${files.length} files`;
     return `chore: update ${summary} (+${adds} -${dels})`;
   }, [cwd]);
+  const [refactor, setRefactor] = useState(null);
+  const refactorRef = useRef(null);
+  refactorRef.current = refactor;
+  const editPosition = useCallback(() => editing ? editCaret() : cursorRef.current, [editing, editCaret]);
+  const startRename = useCallback(() => {
+    const path = docRef.current?.path;
+    if (!cwd || !path || !LSP_RE.test(path)) {
+      say(t("jump.unsupportedFile"), "error");
+      return;
+    }
+    const pos = editPosition();
+    if (!pos) {
+      say(t("jump.noCursor"));
+      return;
+    }
+    closeCompletions();
+    setRefactor({ mode: "rename", step: "input", value: pos.word ?? "", files: [], unsupported: [], error: "", busy: false });
+  }, [cwd, editPosition, say, t, closeCompletions]);
+  const previewRename = useCallback(async () => {
+    const current = refactorRef.current;
+    if (!current || current.mode !== "rename") return;
+    const name = String(current.value ?? "").trim();
+    if (!renameValid(name)) {
+      setRefactor({ ...current, error: t("rename.badName") });
+      return;
+    }
+    const pos = editPosition();
+    const path = docRef.current?.path;
+    if (!path || !pos) return;
+    setRefactor({ ...current, busy: true, error: "" });
+    const res = await api("lsp.edit", { cwd, path, kind: "rename", line: pos.line, col: pos.col, newName: name, ...draftParams() });
+    if (!res.ok) {
+      setRefactor({ ...current, busy: false, error: res.error });
+      return;
+    }
+    const value = res.value;
+    if (value.notRenameable === true) {
+      setRefactor(null);
+      say(t("rename.none"), "error");
+      return;
+    }
+    if (!value.files?.length) {
+      setRefactor({ ...current, busy: false, error: value.note || t("rename.none") });
+      return;
+    }
+    setRefactor({ ...current, busy: false, step: "preview", files: value.files, unsupported: value.unsupported ?? [] });
+  }, [cwd, draftParams, editPosition, say, t]);
+  const openQuickFixes = useCallback(async () => {
+    const path = docRef.current?.path;
+    const pos = editPosition();
+    if (!cwd || !path || !LSP_RE.test(path)) {
+      say(t("jump.unsupportedFile"), "error");
+      return;
+    }
+    if (!pos) {
+      say(t("jump.noCursor"));
+      return;
+    }
+    closeCompletions();
+    setRefactor({ mode: "fix", step: "menu", value: "", actions: [], actionIndex: 0, files: [], unsupported: [], error: "", busy: true });
+    const res = await api("lsp.codeActions", { cwd, path, line: pos.line, col: pos.col, ...draftParams() });
+    if (!res.ok) {
+      setRefactor(null);
+      say(res.error, "error");
+      return;
+    }
+    const actions = res.value.actions ?? [];
+    if (actions.length === 0) {
+      setRefactor(null);
+      say(t("fix.none"));
+      return;
+    }
+    setRefactor((prev) => prev ? { ...prev, busy: false, actions, token: res.value.token } : prev);
+  }, [cwd, draftParams, editPosition, say, t, closeCompletions]);
+  const pickFix = useCallback(
+    async (index) => {
+      const current = refactorRef.current;
+      if (!current?.token) return;
+      const path = docRef.current?.path;
+      setRefactor({ ...current, actionIndex: index, busy: true, error: "" });
+      const res = await api("lsp.edit", { cwd, path, kind: "codeAction", token: current.token, index, ...draftParams() });
+      if (!res.ok) {
+        setRefactor({ ...current, busy: false, error: res.error });
+        return;
+      }
+      const files = res.value.files ?? [];
+      if (files.length === 0) {
+        setRefactor({ ...current, busy: false, step: "menu", error: res.value.note ?? t("fix.none") });
+        return;
+      }
+      setRefactor({ ...current, busy: false, step: "preview", files, unsupported: res.value.unsupported ?? [] });
+    },
+    [cwd, draftParams, t]
+  );
+  const applyRefactor = useCallback(async () => {
+    const current = refactorRef.current;
+    if (!current?.files?.length) return;
+    const path = docRef.current?.path ?? "";
+    const { local, remote } = splitTargets(current.files, path, dirtyRef.current);
+    setRefactor({ ...current, busy: true, error: "" });
+    if (remote.length > 0) {
+      const res = await api("fs.applyEdits", { cwd, files: remote.map((file) => ({ path: file.path, textEdits: file.textEdits })) });
+      const value = res.ok ? res.value : null;
+      if (!res.ok || value.conflict || value.error) {
+        const reason = !res.ok ? res.error : value.error ?? `${value.conflict.path}: ${value.conflict.reason}`;
+        setRefactor(null);
+        say(reason, "error");
+        return;
+      }
+      for (const row of value.applied ?? []) {
+        if (row.path !== path && tabs.includes(row.path)) void loadFile(row.path, 1, 1, false, { background: true, force: true });
+      }
+    }
+    if (local) {
+      const ta = editTaRef.current;
+      const done = applyToLocal(ta?.value ?? editTextRef.current, local.textEdits, ta?.selectionStart ?? 0);
+      setEditText(done.text);
+      requestAnimationFrame(() => {
+        const node = editTaRef.current;
+        if (!node) return;
+        node.selectionStart = node.selectionEnd = done.caret;
+      });
+    }
+    setRefactor(null);
+    say(t("rename.applied", { n: current.files.length }));
+  }, [cwd, loadFile, say, t, tabs]);
+  const cancelRefactor = useCallback(() => setRefactor(null), []);
+  const applyExternalEdit = useCallback(
+    async (files) => {
+      const list = Array.isArray(files) ? files : [];
+      if (list.length === 0 || !cwd) return;
+      const path = docRef.current?.path ?? "";
+      const { local, remote } = splitTargets(list, path, dirtyRef.current);
+      if (remote.length > 0) {
+        const res = await api("fs.applyEdits", { cwd, files: remote.map((file) => ({ path: file.path, textEdits: file.textEdits })) });
+        const value = res.ok ? res.value : null;
+        if (!res.ok || value.conflict || value.error) {
+          say(!res.ok ? res.error : value.error ?? `${value.conflict.path}: ${value.conflict.reason}`, "error");
+          return;
+        }
+        for (const row of value.applied ?? []) {
+          if (row.path !== path && tabs.includes(row.path)) void loadFile(row.path, 1, 1, false, { background: true, force: true });
+        }
+      }
+      if (local) {
+        const ta = editTaRef.current;
+        const done = applyToLocal(ta?.value ?? editTextRef.current, local.textEdits, ta?.selectionStart ?? 0);
+        setEditText(done.text);
+        requestAnimationFrame(() => {
+          const node = editTaRef.current;
+          if (!node) return;
+          node.selectionStart = node.selectionEnd = done.caret;
+        });
+      }
+      say(t("split.applied", { n: list.length }));
+    },
+    [cwd, loadFile, say, t, tabs]
+  );
+  const navApplied = useRef(null);
+  useEffect(() => {
+    const navigation = tab?.navigation;
+    const target = readNavTarget(navigation?.params);
+    if (!cwd || target === null) return;
+    const seen = navApplied.current;
+    if (seen !== null && seen.__rev === navigation.revision && sameNavTarget(seen, navigation.params)) return;
+    navApplied.current = { ...navigation.params, __rev: navigation.revision };
+    void openFile(target.path, target.line ?? 1, target.col ?? 1, true, target.line ? { line: target.line, col: target.col ?? 1 } : null);
+  }, [tab?.navigation, cwd, openFile]);
+  const openInSplit = useCallback(() => {
+    const path = docRef.current?.path;
+    if (!path) {
+      say(t("split.noFile"), "error");
+      return;
+    }
+    if (typeof right?.split !== "function" || typeof right?.openTab !== "function") {
+      say(t("split.unsupported"), "error");
+      return;
+    }
+    const pos = editing ? editCaret() : cursorRef.current;
+    const pane = right.split(tabInfo?.panel?.id);
+    const options = paneOpenOptions(pane, { path, line: pos?.line ?? 1, col: pos?.col ?? 1 });
+    if (options === null) {
+      say(t("split.noRoom"), "error");
+      return;
+    }
+    right.openTab(TAB_KIND, options);
+  }, [right, tabInfo, editing, editCaret, say, t]);
+  const floatThisTab = useCallback(() => {
+    if (typeof right?.float !== "function" || !tab?.id) {
+      say(t("split.unsupported"), "error");
+      return;
+    }
+    right.float(tab.id);
+  }, [right, tab, say, t]);
   useEffect(() => {
     repoSelRef.current = repoSel;
     if (repoSel) refreshGit();
@@ -6979,7 +8481,16 @@ function CodeBody(props) {
   useEffect(() => {
     const p = doc?.path;
     if (typeof p !== "string" || p === "") return;
-    setTabs((prev) => addTabPath(prev, p));
+    setTabs((prev) => {
+      if (previewNext.current) {
+        const placed = placePreview(prev, pinnedRef.current, previewRef.current, p);
+        if (placed.previewPath !== previewRef.current) setPreviewPath(placed.previewPath);
+        previewNext.current = false;
+        return placed.tabs;
+      }
+      if (p === previewRef.current) setPreviewPath(commitPreview(previewRef.current, p));
+      return addTabPath(prev, p);
+    });
   }, [doc]);
   useEffect(() => {
     const p = doc?.path;
@@ -7022,6 +8533,7 @@ function CodeBody(props) {
     closedTabsRef.current = stack;
     const next = tabs.filter((p) => !remove.has(p));
     setTabs(next);
+    setPreviewPath((cur) => releasePreview(cur, [...remove]));
     setPinned((prev) => prev.filter((p) => !remove.has(p)));
     setTabMenu(null);
     if (current && remove.has(current.path)) {
@@ -7074,6 +8586,7 @@ function CodeBody(props) {
     railW,
     railVisible,
     wrapOn,
+    hintsOn,
     findOpts,
     tabs,
     pinned,
@@ -7085,6 +8598,8 @@ function CodeBody(props) {
     setRailW,
     setRailVisible,
     setWrapOn,
+    setHintsOn,
+    setSemOn,
     setFindOpts,
     setTabs,
     setPinned,
@@ -7101,8 +8616,9 @@ function CodeBody(props) {
     if (histRef.current.back.length > 80) histRef.current.back.shift();
     histRef.current.forward = [];
     setHistTick((v) => v + 1);
-    setCursor({ line, col, word: word ?? wordAt(current.lines[line - 1] ?? "", col)?.word ?? "" });
-    setFlash({ line, col, word });
+    const landed = { line, col, word: word ?? wordAt(current.lines[line - 1] ?? "", col)?.word ?? "" };
+    setCursor(landed);
+    setFlash(landed);
     setTimeout(() => setFlash((f) => f && f.line === line ? null : f), 1800);
     scrollAreaToLine(line);
     codeRef.current?.focus({ preventScroll: true });
@@ -7131,11 +8647,14 @@ function CodeBody(props) {
   useEffect(() => subscribeActions((action) => {
     if (action.type === "open-file") {
       setMode("files");
-      void loadFile(action.path, action.line ?? 1, action.column ?? 1, null);
+      previewNext.current = action.preview === true;
+      void loadFile(action.path, action.line ?? 1, action.column ?? 1);
     } else if (action.type === "open-diff") {
       void openDiff(action.path, action.scope ?? "working");
+    } else if (action.type === "apply-workspace-edit") {
+      applyExternalEdit(action.files);
     }
-  }), [loadFile, openDiff]);
+  }), [loadFile, openDiff, applyExternalEdit]);
   const openChangeSource = useCallback(async (path, scope) => {
     if (!cwd || !canNavigate()) return;
     dismissPanels();
@@ -7305,24 +8824,46 @@ function CodeBody(props) {
   const openTasks = useCallback(async () => {
     if (!cwd) return;
     dismissPanels();
-    setTasks({ scripts: {}, running: {}, busy: true, error: "" });
+    setTasks({ scripts: {}, configs: [], groups: [], running: {}, busy: true, error: "" });
     const res = await api("task.scripts", { cwd });
-    setTasks((cur) => cur === null ? cur : res.ok && !res.value.error ? { scripts: res.value.scripts ?? {}, running: res.value.running ?? {}, busy: false, error: "" } : { scripts: {}, running: {}, busy: false, error: res.value?.error ?? res.error ?? t("error") });
+    setTasks((cur) => cur === null ? cur : res.ok && !res.value.error ? {
+      scripts: res.value.scripts ?? {},
+      configs: res.value.configs ?? [],
+      groups: taskGroups(res.value.configs ?? [], res.value.scripts ?? {}),
+      tools: res.value.tools ?? {},
+      missing: res.value.missing ?? [],
+      note: res.value.note ?? "",
+      running: res.value.running ?? {},
+      busy: false,
+      error: ""
+    } : { scripts: {}, configs: [], groups: [], running: {}, busy: false, error: res.value?.error ?? res.error ?? t("error") });
   }, [cwd, dismissPanels, t]);
   const startTask = useCallback(
-    async (script) => {
+    async (script, options = {}) => {
       if (!cwd) return;
-      const res = await api("task.start", { cwd, script });
+      const res = await api("task.start", { cwd, script, ...options.arg !== void 0 ? { arg: options.arg } : {}, ...options.dir ? { dir: options.dir } : {} });
       if (!res.ok || res.value.error) {
         say(`${t("error")}: ${res.value?.error ?? res.error}`, "error");
         return;
       }
       setTasks(null);
       taskSeq.current += 1;
-      setTask({ id: res.value.id, script, chunks: [], seq: 0, baseSeq: 0, lineCount: 1, done: false, code: null, dropped: false, pollSeq: taskSeq.current });
+      setTask({ id: res.value.id, script, label: options.label ?? script, dir: options.dir ?? "", chunks: [], seq: 0, baseSeq: 0, lineCount: 1, done: false, code: null, dropped: false, pollSeq: taskSeq.current });
     },
     [cwd, say, t]
   );
+  const runTestHere = useCallback(async () => {
+    const path = docRef.current?.path;
+    if (!cwd || !path) return;
+    const lines = editing ? editTextRef.current.split("\n") : docRef.current?.lines ?? [];
+    const found = enclosingTest(lines, (editing ? editCaret()?.line : cursorRef.current?.line) ?? 1);
+    if (found === null) {
+      say(t("task.noTest"), "error");
+      return;
+    }
+    if (found.kind === "go") await startTask("go.test.verbose", { arg: found.name, dir: packageDirOf(path), label: `go test -run ${found.name}` });
+    else await startTask("cargo.test.filter", { arg: found.name, label: `cargo test ${found.name}` });
+  }, [cwd, editing, editCaret, startTask, say, t]);
   const stopTask = useCallback(async () => {
     if (!task) return;
     const res = await api("task.kill", { id: task.id });
@@ -7455,7 +8996,7 @@ function CodeBody(props) {
   }, [cwd, dismissPanels]);
   const onPaletteQuery = useCallback(
     (query) => {
-      setPalette((p) => p ? { ...p, query, busy: true } : p);
+      setPalette((p) => p ? { ...p, query, busy: true } : { query, results: [], busy: true });
       if (paletteTimer.current) clearTimeout(paletteTimer.current);
       paletteTimer.current = setTimeout(() => {
         if (!cwd) return;
@@ -7470,6 +9011,15 @@ function CodeBody(props) {
     if (paletteTimer.current) clearTimeout(paletteTimer.current);
     setPalette(null);
   }, []);
+  const wsymQuery = useCallback((query) => setWsym((cur) => cur === null ? { query, results: [], busy: query.trim() !== "", error: "", seq: 1 } : { ...cur, query, busy: query.trim() !== "", seq: cur.seq + 1 }), []);
+  const wsymPick = useCallback((symbol) => {
+    setWsym(null);
+    if (typeof symbol.path === "string" && symbol.path !== "") void openFile(symbol.path, symbol.line, symbol.col, true, { line: symbol.line, col: symbol.col, word: symbol.name });
+  }, [openFile]);
+  const symbolPick = useCallback((symbol) => {
+    setSymPalette(null);
+    revealPosition(symbol.line, symbol.col, symbol.name);
+  }, [revealPosition]);
   const onPalettePick = useCallback(
     (path) => {
       closePalette();
@@ -7538,8 +9088,8 @@ function CodeBody(props) {
       const nonce = ++peekNonce.current;
       setPeek({ symbol, anchorLine: line, busy: true, def: [], refs: [], focus: options.focus !== false });
       const [dres, rres] = await Promise.all([
-        api("lsp.request", { cwd, path, kind: "definition", line, col }),
-        api("lsp.request", { cwd, path, kind: "references", line, col })
+        api("lsp.request", { cwd, path, kind: "definition", line, col, ...draftParamsRef.current?.() ?? {} }),
+        api("lsp.request", { cwd, path, kind: "references", line, col, ...draftParamsRef.current?.() ?? {} })
       ]);
       if (peekNonce.current !== nonce) return;
       if (dres.ok && dres.value.status) setStatus(dres.value.status);
@@ -7648,6 +9198,7 @@ function CodeBody(props) {
     }
     setEditText(doc.raw);
     setEditing(true);
+    setPreviewPath((current) => commitPreview(current, doc.path));
   }, [doc, say, t]);
   const saveEdit = useCallback((opts) => {
     if (!doc || !editing) return;
@@ -7839,6 +9390,26 @@ function CodeBody(props) {
         }
         return;
       }
+      if (event.altKey && event.metaKey && event.code === "KeyH" && !event.shiftKey) {
+        if (LSP_RE.test(docRef.current?.path ?? "")) {
+          event.preventDefault();
+          toggleHints();
+        }
+        return;
+      }
+      if (event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey && event.code === "KeyF") {
+        event.preventDefault();
+        setFormatOnSave((on) => {
+          const next = !on;
+          try {
+            writeRaw(keys.formatOnSave(), next ? "on" : "off");
+          } catch {
+          }
+          say(t(next ? "editor.formatOn" : "editor.formatOff"));
+          return next;
+        });
+        return;
+      }
       if (event.key === "Escape") {
         if (searchOpen || palette || commandOpen || branchPickOpen || fileHist || gotoOpen || symPalette || wsym || compareOpen || peek || overlay || problemsOpen || tabMenu) {
           event.preventDefault();
@@ -7890,13 +9461,13 @@ function CodeBody(props) {
         say(t("jump.unsupportedFile"), "error");
         return;
       }
-      const cur = pos ?? cursorRef.current;
+      const cur = pos ?? (editing ? editCaret() : cursorRef.current);
       if (!cur) {
         say(t("jump.noCursor"));
         return;
       }
       say(t("status.starting"));
-      const res = await api("lsp.request", { cwd, path: docRef.current.path, kind, line: cur.line, col: cur.col });
+      const res = await api("lsp.request", { cwd, path: docRef.current.path, kind, line: cur.line, col: cur.col, ...draftParams() });
       setNotice({ text: "", kind: "info" });
       if (!res.ok) {
         say(res.error, "error");
@@ -7921,25 +9492,24 @@ function CodeBody(props) {
       const title = kind === "references" ? t("jump.refsTitle") : kind === "implementation" ? t("jump.implTitle") : kind === "typeDefinition" ? t("jump.typeTitle") : t("jump.peekTitle");
       setOverlay({ title, items: targets });
     },
-    [cwd, openFile, say, t]
+    [cwd, openFile, say, t, editing, editCaret, draftParams]
   );
+  const viewKeys = {
+    "go-definition": () => void doJump("definition"),
+    "peek-references": () => findReferences(),
+    "go-implementation": () => void doJump("implementation"),
+    "rename-symbol": () => startRename(),
+    "quick-fix": () => void openQuickFixes(),
+    "nav-back": () => goBack(),
+    "nav-forward": () => goForward()
+  };
+  const viewKeysRef = useRef(viewKeys);
+  viewKeysRef.current = viewKeys;
   const onKeyDown = useCallback(
     (event) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (event.key === "F12") {
+      if (event.key === "Escape" && refactorRef.current) {
         event.preventDefault();
-        if (event.shiftKey) findReferences();
-        else void doJump("definition");
-        return;
-      }
-      if (event.altKey && event.key === "ArrowLeft") {
-        event.preventDefault();
-        goBack();
-        return;
-      }
-      if (event.altKey && event.key === "ArrowRight") {
-        event.preventDefault();
-        goForward();
+        setRefactor(null);
         return;
       }
       if (event.key === "Escape") {
@@ -7947,13 +9517,14 @@ function CodeBody(props) {
         else if (hover) setHover(null);
         return;
       }
-      if ((event.key === "i" || event.key === "I") && mod && event.altKey) {
-        event.preventDefault();
-        void doJump("implementation");
-        return;
-      }
+      const id = resolveKey(chordsFor("view"), event);
+      if (id === null) return;
+      const run = viewKeysRef.current[id];
+      if (run === void 0) return;
+      event.preventDefault();
+      run();
     },
-    [doJump, openPeek, findReferences, say, t, goBack, goForward, hover, overlay]
+    [doJump, openPeek, findReferences, say, t, goBack, goForward, hover, overlay, startRename, openQuickFixes]
   );
   const cancelHover = useCallback(() => {
     hoverNonce.current++;
@@ -8090,7 +9661,7 @@ function CodeBody(props) {
     setTimeout(() => setFlash((f) => f && f.line === line ? null : f), 1200);
   }, [scrollAreaToLine]);
   const visible = useMemo(
-    () => wrapOn ? null : computeVisible({ doc, scroll, viewport, diagByLine, flash, current: currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview: setDelPreview }),
+    () => wrapOn ? null : computeVisible({ doc, scroll, viewport, diagByLine, flash, current: currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null }),
     [wrapOn, doc, scroll, viewport, diagByLine, flash, currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit]
   );
   const gutter = useMemo(
@@ -8098,7 +9669,7 @@ function CodeBody(props) {
     [wrapOn, doc, scroll, viewport, cursor, findLines, currentFind, diffMarks, delAnchors]
   );
   const wrapDoc = useMemo(
-    () => wrapOn ? computeWrapRows({ doc, flash, current: currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview: setDelPreview }) : null,
+    () => wrapOn ? computeWrapRows({ doc, flash, current: currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null }) : null,
     [wrapOn, doc, flash, currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t]
   );
   const statusTitle = (status.state === "error" ? `${t("status.error")}: ${status.message}` : status.state === "starting" ? t("status.starting") : status.state === "ready" ? t("status.ready") : t("status.off")) + (status.progress ? ` · ${status.progress}` : "");
@@ -8115,91 +9686,74 @@ function CodeBody(props) {
     }
     return best;
   }, [symbols, cursor]);
-  const openBuiltin = useCallback(() => {
-    if (builtinAvailable() && openBuiltinTerminal()) {
-      say("");
-      return true;
-    }
-    return false;
-  }, [say, openBuiltinTerminal, builtinTerminal]);
-  const openTerminal = useCallback(async () => {
-    const res = await terminalEntry.open(cwd);
-    if (res.ok) {
-      say("");
-      return;
-    }
-    if (res.reason === "busy") return;
-    const key = res.reason === "noSession" ? "terminal.fail.noSession" : res.reason === "unavailable" ? "terminal.fail.unavailable" : "terminal.fail.failed";
-    say(res.error ? `${t(key)}: ${res.error}` : t(key), "error");
-  }, [say, t, terminalEntry, cwd]);
-  const commands = useMemo(() => [
-    { id: "files", icon: "▱", label: t("command.files"), run: () => {
-      setMode("files");
-      dismissPanels();
-      setRailVisible(true);
-      setMobileView("files");
-    } },
-    { id: "changes", icon: "⑂", label: t("command.changes"), run: () => {
-      setMode("changes");
-      dismissPanels();
-      setRailVisible(true);
-      setMobileView("files");
-      refreshGit();
-    } },
-    { id: "search", icon: "⌕", label: t("command.search"), hint: "⇧⌘F", run: () => openSearch() },
-    { id: "compare", icon: "≷", label: t("command.compare"), run: () => void openCompare() },
-    { id: "tasks", icon: "▶", label: t("command.tasks"), run: () => void openTasks() },
-    { id: "quick-open", icon: "↗", label: t("command.quickOpen"), hint: "⌘P", run: () => openPalette() },
-    { id: "outline", icon: "☷", label: t("command.outline"), hint: "⌘⇧O", run: () => {
-      if (LSP_RE.test(docRef.current?.path ?? "")) setSymPalette({});
-      else say(t("command.outlineUnavailable"), "error");
-    } },
-    { id: "definition", icon: "⇢", label: t("command.definition"), hint: "F12", run: () => void doJump("definition") },
-    { id: "references", icon: "⌖", label: t("command.references"), hint: "⇧F12", run: () => findReferences() },
-    { id: "wsym", icon: "#", label: t("command.wsym"), hint: "⌘⇧#", run: () => {
-      if (!cwd) return;
-      dismissPanels();
-      setWsym({ query: "", results: [], busy: false, error: "", seq: 0 });
-    } },
-    { id: "replace", icon: "⇄", label: t("command.replace"), hint: "⌘⌥F", run: () => {
-      if (modeRef.current === "code" && docRef.current && !editing && !docRef.current.image) {
-        setFindOpen(true);
-        setReplaceOpen(true);
-      } else say(t("command.replaceUnavailable"), "error");
-    } },
-    { id: "problems", icon: "⚠", label: t("command.problems"), hint: "⇧⌘M", run: toggleProblems },
-    { id: "reopen-tab", icon: "↺", label: t("command.reopenTab"), hint: "⌘⇧T", run: reopenClosedTab },
-    { id: "close-all-tabs", icon: "✕", label: t("command.closeAllTabs"), run: () => closeTabs(tabs, { respectPins: true }) },
-    { id: "wrap", icon: "↩", label: t("command.wrap"), hint: "⌥Z", run: () => toggleWrap() },
-    { id: "toggle-rail", icon: "◧", label: t("command.toggleRail"), hint: "⌘B", run: () => setRailVisible((value) => !value) },
-    { id: "refresh", icon: "⟳", label: t("command.refresh"), run: () => {
-      refreshGit();
-      setTreeKey((key) => key + 1);
-      if (docRef.current) void loadFile(docRef.current.path, cursorRef.current?.line ?? 1, cursorRef.current?.col ?? 1);
-    } },
-    { id: "live", icon: liveOn ? "◉" : "○", label: `${t("command.live")} — ${t(liveOn ? "watch.state.on" : "watch.state.off")}`, run: () => {
-      const next = !liveOn;
-      setLiveOn(next);
-      try {
-        writeRaw(keys.liveRefresh(), next ? "on" : "off");
-      } catch {
-      }
-      say(t(next ? "watch.on" : "watch.off"));
-    } },
-    { id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, hint: "⌥⇧F", run: () => {
-      const next = !formatOnSave;
-      setFormatOnSave(next);
-      try {
-        writeRaw(keys.formatOnSave(), next ? "on" : "off");
-      } catch {
-      }
-      say(t(next ? "editor.formatOn" : "editor.formatOff"));
-    } },
-    ...builtinAvailable() ? [{ id: "terminal", icon: "‣", label: t("command.terminal"), run: () => {
-      if (!openBuiltin()) void openTerminal();
-    } }] : [],
-    ...terminalEntry.available() ? [{ id: "terminal-external", icon: "↗", label: t("command.externalTerminal"), run: () => void openTerminal() }] : []
-  ], [t, refreshGit, openSearch, openPalette, toggleWrap, say, loadFile, dismissPanels, openTerminal, openBuiltin, terminalEntry, builtinTerminal, openBuiltinTerminal, editing, toggleProblems, reopenClosedTab, closeTabs, tabs, liveOn, cwd, formatOnSave, openCompare, openTasks, findReferences, doJump]);
+  const commands = useMemo(
+    () => [
+      { id: "search", icon: "⌕", label: t("command.search"), chord: "workspace-search", hint: "", keywords: "search find grep text workspace 全文", run: () => openSearch() },
+      { id: "compare", icon: "≷", label: t("command.compare"), keywords: "compare diff refs refs/heads branch release mr 对比 比较", run: () => void openCompare() },
+      { id: "tasks", icon: "▶", label: t("command.tasks"), keywords: "task tasks run script npm make build 运行 任务 脚本", run: () => void openTasks() },
+      { id: "quick-open", icon: "↗", label: t("command.quickOpen"), chord: "quick-open", hint: "", keywords: "open file goto find file buffer 打开 文件", run: () => openPalette() },
+      { id: "outline", icon: "☷", label: t("command.outline"), chord: "outline", hint: "", keywords: "outline symbols structure method function class file 大纲 结构", run: () => {
+        if (LSP_RE.test(docRef.current?.path ?? "")) setSymPalette({});
+        else say(t("command.outlineUnavailable"), "error");
+      } },
+      { id: "definition", icon: "⇢", label: t("command.definition"), chord: "go-definition", hint: "", keywords: "jump definition go to declaration lsp 跳转", run: () => void doJump("definition") },
+      { id: "references", icon: "⌖", label: t("command.references"), chord: "peek-references", hint: "", keywords: "references usages find usages lsp 被谁用", run: () => findReferences() },
+      { id: "wsym", icon: "#", label: t("command.wsym"), chord: "workspace-symbol", hint: "", keywords: "workspace symbol symbols search lsp type 工作区 符号", run: () => {
+        if (!cwd) return;
+        dismissPanels();
+        setWsym({ query: "", results: [], busy: false, error: "", seq: 0 });
+      } },
+      { id: "replace", icon: "⇄", label: t("command.replace"), chord: "replace-in-file", hint: "", keywords: "replace substitute regex refactor rename 替换", run: () => {
+        if (modeRef.current === "code" && docRef.current && !editing && !docRef.current.image) {
+          setFindOpen(true);
+          setReplaceOpen(true);
+        } else say(t("command.replaceUnavailable"), "error");
+      } },
+      { id: "runtest", icon: "▶", label: t("task.runTest"), chord: "", hint: "", keywords: "run test go test cargo test 运行测试 测试", run: () => void runTestHere() },
+      { id: "problems", icon: "⚠", label: t("command.problems"), chord: "problems", hint: "", keywords: "problems diagnostics errors warnings linter build 诊断 报错", run: toggleProblems },
+      { id: "completion", icon: "◈", label: t("comp.command"), chord: "trigger-completion", hint: "", keywords: "complete completion intellisense suggest 补全 自动", run: () => {
+        if (!editing) {
+          setEditing(true);
+          setEditText(doc?.raw ?? "");
+        }
+        requestAnimationFrame(() => void openCompletions(2));
+      } },
+      { id: "rename", icon: "✎", label: t("rename.command"), chord: "rename-symbol", hint: "", keywords: "rename symbol refactor 重命名 改名", run: startRename },
+      { id: "quickfix", icon: "⚡", label: t("fix.command"), chord: "quick-fix", hint: "", keywords: "quick fix code action lightbulb source organize imports 修复 快速操作", run: () => void openQuickFixes() },
+      { id: "reopen-tab", icon: "↺", label: t("command.reopenTab"), chord: "reopen-tab", hint: "", keywords: "reopen closed tab undo close editor 恢复 关闭", run: reopenClosedTab },
+      { id: "close-all-tabs", icon: "✕", label: t("command.closeAllTabs"), keywords: "close all tabs clear editors 全部关闭", run: () => closeTabs(tabs, { respectPins: true }) },
+      { id: "wrap", icon: "↩", label: t("command.wrap"), chord: "toggle-wrap", hint: "", keywords: "word wrap line soft 折行", run: () => toggleWrap() },
+      { id: "split", icon: "⧉", label: t("split.command"), chord: "", hint: "", keywords: "split pane side by side compare second editor 分屏 并排 新分栏", run: openInSplit },
+      { id: "float", icon: "⧈", label: t("split.floatCommand"), chord: "", hint: "", keywords: "float window pop out detach 浮窗 独立窗口", run: floatThisTab },
+      { id: "semantic", icon: "◐", label: t("sem.command"), chord: "", hint: "", keywords: "semantic tokens colour syntax highlight 语义 着色", run: () => toggleSemantic() },
+      { id: "hints", icon: "ℹ", label: t("hints.title"), chord: "toggle-hints", hint: "", keywords: "inlay hints type hints parameter 类型 提示 内联", run: () => toggleHints() },
+      { id: "toggle-rail", icon: "◧", label: t("command.toggleRail"), chord: "toggle-rail", hint: "", keywords: "sidebar rail toggle show hide file tree 隐藏 显示", run: () => setRailVisible((value) => !value) },
+      { id: "refresh", icon: "⟳", label: t("command.refresh"), keywords: "refresh reload rescan status git tree 重载", run: () => {
+        refreshGit();
+        setTreeKey((key) => key + 1);
+        if (docRef.current) void loadFile(docRef.current.path, cursorRef.current?.line ?? 1, cursorRef.current?.col ?? 1);
+      } },
+      { id: "live", icon: liveOn ? "◉" : "○", label: `${t("command.live")} — ${t(liveOn ? "watch.state.on" : "watch.state.off")}`, keywords: "live refresh watch auto reload agent writes 监听 自动同步", run: () => {
+        const next = !liveOn;
+        setLiveOn(next);
+        try {
+          writeRaw(keys.liveRefresh(), next ? "on" : "off");
+        } catch {
+        }
+        say(t(next ? "watch.on" : "watch.off"));
+      } },
+      { id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, chord: "format-document", hint: "", keywords: "format on save prettier gofmt eslint tidy 格式化", run: () => {
+        const next = !formatOnSave;
+        setFormatOnSave(next);
+        try {
+          writeRaw(keys.formatOnSave(), next ? "on" : "off");
+        } catch {
+        }
+        say(t(next ? "editor.formatOn" : "editor.formatOff"));
+      } }
+    ].map((row) => row.chord ? { ...row, hint: chordLabel(row.chord) } : row),
+    [t, refreshGit, openSearch, openPalette, toggleWrap, toggleHints, toggleSemantic, runTestHere, openInSplit, floatThisTab, say, loadFile, dismissPanels, editing, toggleProblems, reopenClosedTab, closeTabs, tabs, liveOn, cwd, formatOnSave, openCompare, openTasks, findReferences, doJump]
+  );
   const startRailDrag = useCallback((event) => {
     event.preventDefault();
     const startX = event.clientX;
@@ -8304,7 +9858,6 @@ function CodeBody(props) {
         } }, `${t("toolbar.changes")}${git?.repo ? ` · ${git.working.length}` : ""}`)
       ),
       h("span", { className: "ce-toolbar-rule", "aria-hidden": true }),
-      h("button", { type: "button", className: `ce-command-trigger${commandOpen ? " ce-tool-on" : ""}`, title: `${t("command.title")} (⌘⇧P / Ctrl+Shift+P)`, "aria-expanded": commandOpen, onClick: toggleCommand }, h("span", { className: "ce-command-mark", "aria-hidden": true }, ">_"), h("span", null, t("command.title")), h("kbd", null, "⌘⇧P")),
       doc || diff ? h("button", { type: "button", className: "ce-mobile-open-editor ce-link", onClick: () => {
         dismissPanels();
         setMobileView("editor");
@@ -8330,19 +9883,6 @@ function CodeBody(props) {
       h("span", { className: "ce-spacer" }),
       !railVisible ? h("button", { type: "button", className: "ce-tool", title: `${t("quickopen.placeholder")} (⌘P / Ctrl+P)`, onClick: () => palette ? closePalette() : openPalette() }, h(IconSearch)) : null,
       !railVisible ? h("button", { type: "button", className: "ce-tool ce-workspace-search", title: `${t(mode === "changes" ? "search.changesHint" : "search.workspaceHint")} (⇧⌘F / Ctrl+Shift+F)`, "aria-label": t(mode === "changes" ? "search.changesHint" : "search.workspaceHint"), onClick: openSearch }, h(IconTextSearch), h("span", null, t(mode === "changes" ? "search.changesAction" : "changes.searchWorkspace"))) : null,
-      // The terminal sits with the tool icons: the command centre trigger
-      // already reads as ">_", which would double the glyph. The built-in
-      // tab is preferred; the system terminal is the fallback and its own
-      // command entry.
-      builtinAvailable() || terminalEntry.available() ? h("button", {
-        type: "button",
-        className: "ce-tool",
-        title: builtinAvailable() ? t("toolbar.terminalHint") : t("toolbar.externalTerminalHint"),
-        "aria-label": builtinAvailable() ? t("toolbar.terminal") : t("toolbar.externalTerminal"),
-        onClick: () => {
-          if (!openBuiltin()) void openTerminal();
-        }
-      }, h(IconTerminal)) : null,
       h("button", { type: "button", className: "ce-tool", title: `${statusTitle}`, onClick: () => {
         refreshGit();
         setTreeKey((k) => k + 1);
@@ -8568,6 +10108,10 @@ function CodeBody(props) {
             editing && editText !== (doc?.raw ?? "") ? h("span", { className: "ce-chip ce-chip-warn" }, t("editor.dirty")) : null,
             doc && !diff && !doc.image ? h("button", { type: "button", className: `ce-tool ce-tiny${findOpen ? " ce-tool-on" : ""}`, title: `${t("editor.find")} (⌘F / Ctrl+F)`, onClick: () => setFindOpen((v) => !v) }, "⌕") : null,
             doc && !diff && !doc.image ? h("button", { type: "button", className: `ce-tool ce-tiny${wrapOn ? " ce-tool-on" : ""}`, title: `${t("editor.wrap")} (⌥Z / Alt+Z)`, onClick: toggleWrap }, "↩") : null,
+            doc && !diff && !doc.image && LSP_RE.test(doc.path) ? h("button", { type: "button", className: `ce-tool ce-tiny${hintsOn ? " ce-tool-on" : ""}`, title: `${t("hints.title")} (⌥⌘H)`, onClick: toggleHints }, "ℹ") : null,
+            doc && !diff && !doc.image && LSP_RE.test(doc.path) ? h("button", { type: "button", className: `ce-tool ce-tiny${semOn ? " ce-tool-on" : ""}`, title: `${t("sem.title")}`, onClick: toggleSemantic }, "◐") : null,
+            right && doc && !diff ? h("button", { type: "button", className: "ce-tool ce-tiny", title: t("split.title"), onClick: openInSplit }, "⧉") : null,
+            right && doc ? h("button", { type: "button", className: "ce-tool ce-tiny", title: t("split.floatTitle"), onClick: floatThisTab }, "⧈") : null,
             doc && !diff && !doc.image ? h("button", { type: "button", className: `ce-tool ce-tiny${blameOn ? " ce-tool-on" : ""}`, title: t("blame.toggle"), disabled: wrapOn, onClick: () => {
               setBlameOn((v) => !v);
               setBlame(null);
@@ -8659,17 +10203,86 @@ function CodeBody(props) {
                 className: `ce-edit-ta${wrapOn ? " ce-edit-ta-wrap" : ""}`,
                 value: editText,
                 spellcheck: false,
-                onChange: (e) => setEditText(e.target.value),
+                onChange: (e) => {
+                  const ta = e.currentTarget ?? e.target;
+                  const next = ta.value;
+                  const added = next.length > editText.length ? next[(ta.selectionStart ?? 1) - 1] ?? "" : "";
+                  setEditText(next);
+                  compStops.current = [];
+                  if (compRef.current && !refreshCompletion(next, ta.selectionStart ?? 0)) closeCompletions();
+                  if (shouldQuery(added, Boolean(compRef.current))) {
+                    if (compTimer.current) clearTimeout(compTimer.current);
+                    compTimer.current = setTimeout(() => {
+                      compTimer.current = null;
+                      void openCompletions(1);
+                    }, 220);
+                  }
+                },
+                onBlur: (e) => {
+                  if (!e.currentTarget.parentElement?.contains(e.relatedTarget ?? null)) closeCompletions();
+                },
                 onScroll: (e) => {
-                  if (editGutter) {
-                    const g = e.currentTarget.parentElement?.querySelector(".ce-edit-gutter");
+                  const wrap = e.currentTarget.parentElement;
+                  if (editGutter && wrap) {
+                    const g = wrap.querySelector(".ce-edit-gutter");
                     if (g) g.scrollTop = e.currentTarget.scrollTop;
+                  }
+                  if (compRef.current?.items?.length) {
+                    const box = { width: wrap?.clientWidth ?? 480, height: wrap?.clientHeight ?? 320 };
+                    setComp((c) => c ? { ...c, at: popupPlacement(measureCaret(), c.items.length, box) } : c);
                   }
                 },
                 onKeyDown: (e) => {
+                  if (compRef.current?.items?.length) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setComp((c) => c ? { ...c, index: moveSelection(c.index, 1, c.items.length) } : c);
+                      return;
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setComp((c) => c ? { ...c, index: moveSelection(c.index, -1, c.items.length) } : c);
+                      return;
+                    }
+                    if (e.key === "Enter" || e.key === "Tab") {
+                      e.preventDefault();
+                      acceptCompletion();
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      closeCompletions();
+                      return;
+                    }
+                  }
+                  if ((e.ctrlKey || e.metaKey) && e.code === "Space") {
+                    e.preventDefault();
+                    void openCompletions(2);
+                    return;
+                  }
+                  if (e.key === "F2") {
+                    e.preventDefault();
+                    void startRename();
+                    return;
+                  }
+                  if (e.key === "Enter" && e.altKey) {
+                    e.preventDefault();
+                    void openQuickFixes();
+                    return;
+                  }
+                  if (e.key === "Tab" && !e.shiftKey && advanceStop()) {
+                    e.preventDefault();
+                    return;
+                  }
+                  if (e.key === "F12") {
+                    e.preventDefault();
+                    void doJump(e.shiftKey ? "references" : "definition");
+                    return;
+                  }
                   if (e.key === "Tab") {
                     e.preventDefault();
-                    const ta = e.currentTarget;
+                    const ta = e.currentTarget ?? e.target;
                     const res = handleTabIndent(editText, ta.selectionStart, ta.selectionEnd, e.shiftKey);
                     setEditText(res.text);
                     requestAnimationFrame(() => {
@@ -8690,6 +10303,17 @@ function CodeBody(props) {
                   }
                 }
               }),
+              // The mirror exists only to measure the caret: same text,
+              // same computed styles, so wrapping cannot disagree.
+              h("div", { ref: mirrorRef, className: "ce-mirror", "aria-hidden": "true" }),
+              comp && comp.items.length > 0 ? h(CompletionPopup, {
+                items: comp.items,
+                index: comp.index,
+                placement: comp.at,
+                t,
+                onHover: (at) => setComp((c) => c ? { ...c, index: at } : c),
+                onPick: (at) => acceptCompletion(at)
+              }) : null,
               editFindOpen ? h(
                 "div",
                 { className: "ce-edit-find" },
@@ -8769,19 +10393,13 @@ function CodeBody(props) {
               role: "tooltip",
               style: { top: Math.max(4, hover.y * ROW - scroll + ROW + 4), left: 12 }
             }, hover.text) : null,
-            symPalette ? h(SymbolPalette, { t, symbols, onPick: (s) => {
-              setSymPalette(null);
-              revealPosition(s.line, s.col, s.name);
-            }, onClose: () => setSymPalette(null) }) : null,
-            wsym ? h(WorkspaceSymbolPalette, {
+            symPalette ? h(SymbolPalette, { t, symbols, onPick: symbolPick, onClose: () => setSymPalette(null) }) : null,
+            wsym && !commandOpen ? h(WorkspaceSymbolPalette, {
               t,
               cwd,
               state: wsym,
-              onQuery: (query) => setWsym((cur) => cur === null ? cur : { ...cur, query, busy: query.trim() !== "", seq: cur.seq + 1 }),
-              onPick: (s) => {
-                setWsym(null);
-                if (typeof s.path === "string" && s.path !== "") void openFile(s.path, s.line, s.col, true, { line: s.line, col: s.col, word: s.name });
-              },
+              onQuery: wsymQuery,
+              onPick: wsymPick,
               onClose: () => setWsym(null)
             }) : null,
             compareOpen ? h(CompareRefsPalette, {
@@ -8794,7 +10412,7 @@ function CodeBody(props) {
             tasks ? h(TaskPalette, {
               t,
               state: tasks,
-              onRun: (script) => void startTask(script),
+              onRun: (script, meta) => void startTask(script, { label: meta?.label ?? script, dir: meta?.dir === true ? packageDirOf(docRef.current?.path ?? "") : "" }),
               onClose: () => setTasks(null)
             }) : null,
             task ? h(TaskOutputPanel, {
@@ -8820,12 +10438,29 @@ function CodeBody(props) {
             ) : null
           )
         ) : h("div", { className: "ce-empty" }, h("span", { className: "ce-empty-icon", "aria-hidden": "true" }, h(IconCode, { size: 20 })), h("strong", null, t("editor.placeholder"))),
+        refactor ? h(RefactorBar, {
+          mode: refactor.mode,
+          step: refactor.step,
+          value: refactor.value,
+          files: refactor.files,
+          unsupported: refactor.unsupported,
+          actions: refactor.actions,
+          actionIndex: refactor.actionIndex,
+          busy: refactor.busy,
+          error: refactor.error,
+          t,
+          onChange: (value) => setRefactor((prev) => prev ? { ...prev, value } : prev),
+          onApply: () => refactor.mode === "rename" && refactor.step === "input" ? previewRename() : applyRefactor(),
+          onCancel: cancelRefactor,
+          onPickAction: (index) => void pickFix(index),
+          onOpen: (path) => void openFile(path, 1, 1, true)
+        }) : null,
         overlay ? h(LocationList, { t, overlay, cwd, onPick: (item) => {
           const word = cursorRef.current?.word;
           setOverlay(null);
           void openFile(item.path, item.line, item.col, true, word ? { line: item.line, col: item.col, word } : null);
         }, onClose: () => setOverlay(null) }) : null,
-        palette ? h(QuickOpen, { t, state: palette, onQuery: onPaletteQuery, onPick: onPalettePick, onClose: closePalette }) : null,
+        palette && !commandOpen ? h(QuickOpen, { t, state: palette, onQuery: onPaletteQuery, onPick: onPalettePick, onClose: closePalette }) : null,
         gotoOpen && doc && !doc.image ? h(GotoLinePalette, { t, totalLines: wrapOn ? Math.min(doc.lines.length, WRAP_LINE_CAP) : doc.lines.length, initial: cursor?.line ?? 1, onGo: jumpToLine, onClose: () => setGotoOpen(false) }) : null,
         fileHist ? h(FileHistoryOverlay, { t, hist: fileHist, onPick: (c) => void openHistCommit(c), onClose: () => setFileHist(null) }) : null,
         problemsOpen ? h(ProblemsPanel, {
@@ -8858,7 +10493,22 @@ function CodeBody(props) {
         }) : null
       )
     ),
-    commandOpen ? h(CommandPalette, { t, commands, onClose: () => setCommandOpen(false) }) : null,
+    commandOpen ? h(CommandPalette, {
+      t,
+      commands,
+      recents: commandRecents,
+      onUse: rememberCommand,
+      initial: ">",
+      files: { state: palette ?? { query: "", results: [], busy: false }, onQuery: onPaletteQuery, onPick: onPalettePick },
+      symbols: { items: symbols, onPick: symbolPick },
+      wsymbols: { cwd, state: wsym ?? { query: "", results: [], busy: false, error: "" }, onQuery: wsymQuery, onPick: wsymPick },
+      gotoLine: { totalLines: doc && !doc.image ? wrapOn ? Math.min(doc.lines.length, WRAP_LINE_CAP) : doc.lines.length : 0, onGo: jumpToLine },
+      onClose: () => {
+        setCommandOpen(false);
+        closePalette();
+        setWsym(null);
+      }
+    }) : null,
     branchPickOpen && git?.repo ? h(BranchPalette, {
       cwd,
       repo: repoSel,
@@ -8894,7 +10544,16 @@ function CodeTitle({ useTabInfo }) {
 }
 
 // src/client/plugin-service.js
-var PLUGIN_KIT_VERSION = 1;
+var PLUGIN_KIT_VERSION = 2;
+function assertFiles(method, files) {
+  if (!Array.isArray(files) || files.length === 0) {
+    throw new TypeError(`pluginKit.${method}(edit): expected an array of {path, textEdits}`);
+  }
+  for (const entry of files) {
+    if (typeof entry?.path !== "string" || entry.path.trim() === "") throw new TypeError(`pluginKit.${method}(edit): every entry needs a path`);
+    if (!Array.isArray(entry.textEdits)) throw new TypeError(`pluginKit.${method}(edit): ${entry.path} needs textEdits`);
+  }
+}
 function assertPath(method, path) {
   if (typeof path !== "string" || path.trim() === "") {
     throw new TypeError(`pluginKit.${method}(path): path must be a non-empty string`);
@@ -8922,6 +10581,35 @@ function createPluginKitService({ openWorkspace, emit = emitAction, delayMs = 12
     openDiff(path, options = {}) {
       assertPath("openDiff", path);
       return request({ type: "open-diff", path, scope: options.scope ?? "working" });
+    },
+    /**
+     * Open a file in the replaceable preview slot: an integration that walks the
+     * user through locations (search results, a call hierarchy) should not leave a
+     * tab per stop.
+     */
+    openPreview(path, options = {}) {
+      assertPath("openPreview", path);
+      return request({ type: "open-file", path, line: options.line, column: options.column, preview: true });
+    },
+    /**
+     * Apply a language-server WorkspaceEdit through the panel.
+     *
+     * This is deliberately not `fetch(fs.applyEdits)`: the tab knows which file is
+     * open and unsaved, and that file must be edited in the buffer rather than
+     * written from disk coordinates — otherwise a rename silently discards the
+     * user's work. Callers get the same guard the panel's own F2 uses.
+     *
+     * @param edit - `[{path, textEdits}]`, workspace-relative.
+     * @returns true when the request was queued.
+     */
+    applyWorkspaceEdit(edit) {
+      const files = Array.isArray(edit) ? edit : edit?.files;
+      assertFiles("applyWorkspaceEdit", files);
+      return request({ type: "apply-workspace-edit", files });
+    },
+    /** What this build supports, so a caller can feature-detect instead of try/catch. */
+    capabilities() {
+      return { version: PLUGIN_KIT_VERSION, methods: ["openFile", "navigate", "openDiff", "openPreview", "applyWorkspaceEdit", "capabilities"] };
     }
   };
 }
@@ -8929,7 +10617,7 @@ function createPluginKitService({ openWorkspace, emit = emitAction, delayMs = 12
 // src/client/css/tokens.js
 var TOKENS_CSS = `
 /* ---------- tokens ---------- */
-:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-term,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card){
+:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card){
 	--ce-bg:var(--dsw-alias-bg-base,#111315);
 	--ce-s1:var(--dsw-alias-bg-layer-1,#181b1f);
 	--ce-s2:var(--dsw-alias-bg-layer-2,#20242a);
@@ -9032,7 +10720,7 @@ input.ce-input,select.ce-input{appearance:none}
 select.ce-input{padding-right:6px}
 textarea.ce-input{height:auto;padding:7px 9px;line-height:1.55;resize:vertical}
 .ce-input::placeholder{color:var(--ce-fg-3)}
-.ce-input,.cea-body,.cedb-sql,.ce-sk-ta,.ce-sk-source,.ce-edit-ta,.ce-term-input{caret-color:var(--ce-accent)}
+.ce-input,.cea-body,.cedb-sql,.ce-sk-ta,.ce-sk-source,.ce-edit-ta{caret-color:var(--ce-accent)}
 .ce-input:hover{border-color:var(--ce-line-strong)}
 .ce-input:focus,.ce-input:focus-visible{border-color:var(--ce-accent);background:var(--ce-bg);box-shadow:0 0 0 3px var(--ce-accent-softer);outline:none}
 .ce-input:disabled{opacity:.5;cursor:default}
@@ -9095,10 +10783,7 @@ var SHELL_CSS = `
 .ce-seg-btn:hover{background:var(--ce-fill);color:var(--ce-fg-2)}
 .ce-seg-on,.ce-seg-on:hover{background:var(--ce-fill-strong);color:var(--ce-fg);font-weight:600;box-shadow:none}
 
-.ce-command-trigger{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:230px;height:27px;padding:0 6px 0 9px;border:0;border-radius:7px;background:var(--ce-fill);color:var(--ce-fg-3);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
-.ce-command-trigger:hover,.ce-command-trigger.ce-tool-on{background:var(--ce-fill-strong);color:var(--ce-fg);border:0}
-.ce-command-trigger>span:not(.ce-command-mark){overflow:hidden;text-overflow:ellipsis}
-.ce-command-trigger kbd,.ce-command-hint{flex:none;margin-left:auto;font-family:var(--ce-mono);font-size:10px;line-height:1;color:var(--ce-fg-3);background:transparent;border:0;border-radius:4px;padding:3px 0 3px 4px}
+.ce-command-hint{flex:none;margin-left:auto;font-family:var(--ce-mono);font-size:10px;line-height:1;color:var(--ce-fg-3);background:transparent;border:0;border-radius:4px;padding:3px 0 3px 4px}
 .ce-command-mark{flex:none;font-family:var(--ce-mono);font-size:11px;font-weight:700;color:var(--ce-accent)}
 .ce-command-palette{top:48px;max-width:640px}
 .ce-command-palette .ce-palette-head{gap:8px}
@@ -9478,8 +11163,6 @@ var SHELL_CSS = `
 	.ce-code-root[data-mobile-view="editor"] .ce-mobile-back{display:block;flex:none;text-align:left;padding:9px 12px;border:0;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);color:var(--ce-fg-2);font:inherit;font-size:12px;cursor:pointer}
 	.ce-code-root[data-mobile-view="files"] .ce-mobile-open-editor{display:block;flex:none;font-size:11px}
 	.ce-code-root .ce-branch{max-width:120px}
-	.ce-code-root .ce-command-trigger{padding:0 7px}
-	.ce-code-root .ce-command-trigger>span:not(.ce-command-mark),.ce-code-root .ce-command-trigger>kbd{display:none}
 	.ce-code-root .ce-workspace-search{width:26px;padding:0}
 	.ce-code-root .ce-workspace-search>span{display:none}
 	.ce-code-root .ce-seg-btn{padding:0 8px}
@@ -9625,6 +11308,45 @@ var EDITOR_CSS = `
 .ce-problems .ce-note{flex:none}
 
 .ce-id{color:var(--ce-fg)}
+
+/* completion popup — anchored to the caret inside the editor scroller */
+.ce-mirror{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;white-space:pre-wrap;overflow:hidden;z-index:-1}
+.ce-comp{position:absolute;z-index:12;min-width:220px;max-width:min(520px,92%);background:var(--ce-bg);border:1px solid var(--ce-line-strong);border-radius:var(--ce-radius-sm);box-shadow:var(--ce-shadow-2);font-family:var(--ce-mono);font-size:13px;color:var(--ce-fg);overflow:hidden}
+.ce-comp-row{display:flex;align-items:center;gap:6px;height:${ROW}px;padding:0 8px;cursor:pointer;white-space:nowrap}
+.ce-comp-row:hover{background:var(--ce-hover)}
+.ce-comp-on{background:var(--ce-accent-soft);box-shadow:inset 2px 0 0 var(--ce-accent)}
+.ce-comp-kind{flex:none;width:14px;text-align:center;color:var(--ce-fg-3);font-size:11px}
+.ce-comp-kind.k3,.ce-comp-kind.k6{color:var(--ce-accent)}
+.ce-comp-kind.k7,.ce-comp-kind.k8{color:var(--ce-ok)}
+.ce-comp-label{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.ce-comp-detail{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;color:var(--ce-fg-3);font-size:11px}
+.ce-comp-doc{border-top:1px solid var(--ce-line);padding:5px 8px;color:var(--ce-fg-2);font-size:11px;line-height:1.5;white-space:pre-wrap;max-height:86px;overflow:auto}
+.ce-comp-pref .ce-comp-label{font-weight:600}
+
+/* semantic token classes (from textDocument/semanticTokens), layered on the regex palette */
+.ce-fn{color:var(--ce-fn,var(--ce-accent-line))}
+.ce-ns{color:var(--ce-ns,var(--ce-ok))}
+.ce-param{color:var(--ce-param,var(--ce-fg-2))}
+.ce-macro{color:var(--ce-macro,var(--ce-warn))}
+.ce-deco{color:var(--ce-deco,var(--ce-warn))}
+.ce-deprecated{text-decoration:line-through;opacity:.72}
+.ce-abstract{font-style:italic}
+/* inlay hints: ghost text that must never affect layout or selection */
+.ce-hint{color:var(--ce-fg-3);font-style:normal;user-select:none;pointer-events:none}
+.ce-hint-param::before{content:"› "}
+
+.ce-tgroup{padding:6px 10px 2px;font-size:11px;color:var(--ce-fg-3);text-transform:uppercase;letter-spacing:.04em}
+/* refactor preview (rename, code action): the files a confirmed edit will touch */
+.ce-rf{position:absolute;inset:auto 12px 12px 12px;z-index:14;background:var(--ce-bg);border:1px solid var(--ce-line-strong);border-radius:var(--ce-radius);box-shadow:var(--ce-shadow-2);max-height:56%;display:flex;flex-direction:column;overflow:hidden}
+.ce-rf-head{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--ce-line);font-size:12px;color:var(--ce-fg-2)}
+.ce-rf-list{overflow:auto;padding:4px 0}
+.ce-rf-file{display:flex;align-items:center;gap:8px;padding:3px 10px;font-size:12px;cursor:pointer}
+.ce-rf-file:hover{background:var(--ce-hover)}
+.ce-rf-path{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ce-fg)}
+.ce-rf-hits{flex:none;color:var(--ce-fg-3);font-size:11px}
+.ce-rf-warn{padding:6px 10px;color:var(--ce-warn);font-size:11px;border-top:1px solid var(--ce-line)}
+.ce-rf-actions{display:flex;gap:6px;padding:7px 10px;border-top:1px solid var(--ce-line)}
+.ce-rf-input{flex:1;min-width:0}
 `;
 
 // src/client/css/api.js
@@ -9705,6 +11427,7 @@ var API_CSS = `
 .cea-settings{padding:12px 2px}
 .cea-settings .cea-tmo{font-size:12px;gap:12px}
 .cea-settings .cea-tmo-in{box-sizing:border-box;width:100px;height:28px}
+.cea-settings .cea-tls{gap:8px;cursor:pointer;color:var(--ce-fg-2)}
 .cea-auth{display:flex;flex-direction:column;gap:10px;padding:4px 2px}
 .cea-auth-row{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ce-fg-2)}
 .cea-auth-row>span{flex:0 0 88px;color:var(--ce-fg-3)}
@@ -9756,6 +11479,7 @@ var API_CSS = `
 .cea-info{color:var(--ce-accent);font-weight:600;background:var(--ce-accent-soft);border-radius:999px;padding:1px 8px;font-size:11px;font-family:var(--ce-mono)}
 .cea-warn{color:var(--ce-warn);font-weight:600;background:var(--ce-warn-soft);border-radius:999px;padding:1px 8px;font-size:11px;font-family:var(--ce-mono)}
 .cea-err{color:var(--ce-bad);font-weight:600;background:var(--ce-bad-soft);border-radius:999px;padding:1px 8px;font-size:11px;font-family:var(--ce-mono)}
+.cea-errdetail{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:6px 2px 2px;font-size:11.5px;line-height:1.5;color:var(--ce-fg-2);overflow-wrap:anywhere}
 .cea-meta{font-family:var(--ce-mono);font-size:11px;color:var(--ce-fg-3);font-variant-numeric:tabular-nums}
 .cea-hts{flex:none;font-size:10px;color:var(--ce-fg-3);font-family:var(--ce-mono)}
 .cea-resp{flex:1;min-height:100px;margin:0;padding:12px 14px;font-family:var(--ce-mono);font-size:12px;line-height:1.6;white-space:pre;overflow:auto;color:var(--ce-fg);background:var(--ce-bg);border-top:0}
@@ -10418,52 +12142,6 @@ var CHROME_CSS = `
 	.ceb-bookmark-editor .ceb-tool{min-width:36px;min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.ceb-progress-active>span{animation:none;width:100%;opacity:.5}.ceb-address-shell{transition:none}}
-
-/* ============================ terminal ============================ */
-.ce-term-shell{position:relative;flex:1;min-height:0;min-width:0;display:flex;background:var(--ce-bg)}
-.ce-term{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden;box-sizing:border-box;padding:10px;background:var(--ce-bg);color:var(--ce-fg);cursor:text}
-.ce-term-rows{position:relative;white-space:pre;letter-spacing:0;font-kerning:none;font-variant-ligatures:none;tab-size:8}
-.ce-term-row{white-space:pre;overflow:hidden;overflow-wrap:normal}
-.ce-term-row span{white-space:pre}
-.ce-term-measure{position:absolute;top:0;left:-9999px;visibility:hidden;white-space:pre;display:inline-block}
-.ce-term-selection{position:absolute;top:10px;left:10px;pointer-events:none}
-.ce-term-selection-rect{position:absolute;top:0;left:0;background:var(--ce-accent);opacity:.28}
-.ce-term-cursor{position:absolute;top:10px;left:10px;pointer-events:none;box-sizing:border-box}
-.ce-term-cursor-block{background:var(--ce-fg);mix-blend-mode:difference}
-.ce-term-cursor-underline{border-bottom:2px solid var(--ce-fg)}
-.ce-term-cursor-bar{border-left:2px solid var(--ce-fg)}
-.ce-term-focused .ce-term-cursor-blink{animation:ce-term-blink 1.06s step-end infinite}
-@keyframes ce-term-blink{50%{opacity:0}}
-.ce-term-input{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;resize:none;overflow:hidden}
-.ce-term-status{position:absolute;left:10px;bottom:7px;right:10px;font-size:11px;color:var(--ce-fg-3);pointer-events:none}
-.ce-term-status-error{color:var(--ce-bad)}
-.ce-term-scrollbar{position:absolute;top:10px;right:3px;bottom:10px;width:8px;border-radius:4px;background:transparent;touch-action:none;z-index:3}
-.ce-term-scrollbar:hover{background:var(--ce-fill)}
-.ce-term-scrollbar-thumb{position:absolute;top:0;right:1px;width:5px;border-radius:3px;background:var(--ce-fg-3);opacity:.55;min-height:12px}
-.ce-term-scrollbar:hover .ce-term-scrollbar-thumb,.ce-term-scrollbar-thumb:active{opacity:1;background:var(--ce-fg-2)}
-.ce-term-search-layer{position:absolute;top:10px;left:10px;pointer-events:none;z-index:2}
-.ce-term-search-rect{position:absolute;top:0;left:0;background:var(--ce-warn-soft);border-radius:2px}
-.ce-term-search-current{background:var(--ce-accent-soft);outline:1px solid var(--ce-accent)}
-.ce-term-find{position:absolute;top:8px;right:12px;z-index:4;display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:9px;border:1px solid var(--ce-line-strong);background:var(--ce-s1);box-shadow:var(--ce-shadow-2)}
-.ce-term-find-input{width:190px;height:24px;box-sizing:border-box;padding:0 7px;font:inherit;font-size:12px;border-radius:5px;border:1px solid transparent;background:var(--ce-fill);color:var(--ce-fg);outline:none}
-.ce-term-find-input:focus{border-color:var(--ce-accent)}
-.ce-term-find-count{min-width:42px;text-align:center;font-size:11px;color:var(--ce-fg-3);font-variant-numeric:tabular-nums}
-.ce-term-find-btn{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--ce-fg-2);font:inherit;font-size:12px;cursor:pointer}
-.ce-term-find-btn:hover{background:var(--ce-fill-strong);color:var(--ce-fg)}
-.ce-term-copy-cursor{position:absolute;top:10px;left:10px;border:1.5px solid var(--ce-accent);box-sizing:border-box;pointer-events:none;z-index:2;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
-.ce-term-copybar{position:absolute;left:12px;bottom:10px;z-index:4;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:5px 10px;border-radius:7px;border:1px solid var(--ce-line-strong);background:var(--ce-s1);box-shadow:var(--ce-shadow-2)}
-.ce-term-copy-mode{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ce-accent);font-family:var(--ce-mono)}
-.ce-term-copy-hint{font-size:11px;color:var(--ce-fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ce-term-a11y{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:pre-wrap;border:0}
-.ce-term-notice{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;max-width:min(520px,calc(100% - 24px));padding:6px 12px;border-radius:7px;border:1px solid var(--ce-line-strong);background:var(--ce-s1);color:var(--ce-fg);font-size:11.5px;box-shadow:var(--ce-shadow-2);animation:ce-term-notice-in .16s ease-out}
-@keyframes ce-term-notice-in{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
-.ce-term-reconnect{position:absolute;right:12px;bottom:10px;z-index:4;font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--ce-line);background:var(--ce-s1);color:var(--ce-fg);cursor:pointer}
-.ce-term-reconnect:hover{background:var(--ce-fill-strong)}
-.ce-term-title{display:inline-flex;align-items:center;gap:4px;font-family:var(--ce-mono)}
-@media(prefers-reduced-motion:reduce){
-	.ce-term-focused .ce-term-cursor-blink{animation:none}
-	.ce-term-notice{animation:none}
-}
 `;
 
 // src/client/css/worktree.js
@@ -10584,7 +12262,7 @@ var definition = (t) => ({
   keepMounted: true,
   // The host snapshots `title(address)` when a tab is created, so a locale that
   // has not loaded yet would store an empty title for the tab's whole life.
-  title: () => t("type.label") || "开发工作台",
+  title: () => t("type.label") || "代码",
   guide: []
 });
 var skillsDefinition = (t) => ({
@@ -10592,7 +12270,7 @@ var skillsDefinition = (t) => ({
   kind: SKILLS_TAB_KIND,
   priority: "extension",
   keepMounted: true,
-  title: () => t("skillsTab.label") || "技能",
+  title: () => t("skillsTab.label") || "skill",
   guide: []
 });
 var apiDefinition = (t) => ({
@@ -10600,7 +12278,7 @@ var apiDefinition = (t) => ({
   kind: API_TAB_KIND,
   priority: "extension",
   keepMounted: true,
-  title: () => t("workbench.title") || "接口调试",
+  title: () => t("workbench.title") || "接口",
   guide: []
 });
 var dbDefinition = (t) => ({
@@ -11168,6 +12846,7 @@ function parseCurl(input) {
   let asQuery = false;
   let userPass = null;
   let hasJson = false;
+  let insecureTls = false;
   const headers = [];
   const form = [];
   const dataChunks = [];
@@ -11240,6 +12919,10 @@ function parseCurl(input) {
       method = "HEAD";
       continue;
     }
+    if (t === "-k" || t === "--insecure") {
+      insecureTls = true;
+      continue;
+    }
     if (t === "-G" || t === "--get") {
       asQuery = true;
       continue;
@@ -11303,6 +12986,7 @@ function parseCurl(input) {
   if (multipart) result.multipart = multipart;
   if (formPairs) result.form = formPairs;
   if (auth) result.auth = auth;
+  if (insecureTls) result.insecureTls = true;
   return result;
 }
 function decodeBasicValue(value) {
@@ -11323,6 +13007,7 @@ function toCurl(req) {
   const method = String(req?.method || "GET").toUpperCase();
   const bodyType = req?.bodyType || "none";
   if (method !== "GET" || bodyType !== "none") parts.push(`-X ${method}`);
+  if (req?.insecureTls === true) parts.push("--insecure");
   parts.push(shellQuote(String(req?.url ?? "")));
   const auth = req?.auth && typeof req.auth === "object" ? req.auth : null;
   if (auth?.mode === "basic" && (String(auth.user ?? "") !== "" || String(auth.pass ?? "") !== "")) {
@@ -11412,6 +13097,7 @@ function requestToBru(state) {
   } else if (mode !== "none" && String(state?.body ?? "") !== "") {
     push(["", `body:${mode} {`, String(state.body).split("\n").map((line) => line === "" ? "" : `  ${line}`).join("\n"), "}"]);
   }
+  if (state?.insecureTls === true) push(["settings {", "  ignoreSSL: true", "}"]);
   return `${lines.join("\n")}
 `;
 }
@@ -11437,7 +13123,8 @@ function parseBru(text) {
     rawSub: "json",
     body: "",
     formPairs: [],
-    auth: { mode: "none", token: "", user: "", pass: "" }
+    auth: { mode: "none", token: "", user: "", pass: "" },
+    insecureTls: false
   };
   const lines = String(text ?? "").replace(/\r\n/g, "\n").split("\n");
   let i = 0;
@@ -11541,6 +13228,13 @@ function parseBru(text) {
           if (row) out.formPairs.push({ name: row.name, value: row.value, enabled: row.enabled, description: "" });
         }
       }
+      continue;
+    }
+    if (line === "settings {") {
+      readBlock((inner) => {
+        const pair = kv(inner.trim());
+        if (pair?.[0] === "ignoreSSL") out.insecureTls = /^(true|yes|1)$/i.test(pair[1]);
+      });
       continue;
     }
     if (line.endsWith("{")) {
@@ -11761,6 +13455,7 @@ function resolvedToCurlRequest(resolved) {
     headers: resolved?.headers ?? [],
     bodyType: "none"
   };
+  if (resolved?.insecureTls === true) req.insecureTls = true;
   if (Array.isArray(resolved?.multipart)) {
     req.bodyType = "multipart";
     req.formPairs = resolved.multipart.map((f) => ({ name: f.name, value: f.value, enabled: true }));
@@ -11824,6 +13519,7 @@ function toPythonSnippet(resolved) {
     args.push("data=data");
   }
   if (Number.isFinite(req.timeoutMs) && req.timeoutMs > 0) args.push(`timeout=${Math.max(1, Math.round(req.timeoutMs / 1e3))}`);
+  if (req.insecureTls === true) args.push("verify=False");
   lines.push("");
   lines.push(`resp = requests.request(${args.join(", ")})`);
   lines.push("");
@@ -12077,7 +13773,10 @@ function resolveRequest(state, envMap) {
     headers: applyAuth(headers, normalizeAuth(state?.auth)),
     ...body !== void 0 ? { body } : {},
     ...multipart ? { multipart } : {},
-    ...timeoutMs !== void 0 ? { timeoutMs } : {}
+    ...timeoutMs !== void 0 ? { timeoutMs } : {},
+    // Only the override is written out: an absent key keeps history, drafts
+    // and .bru round-trips byte-identical for the ordinary case.
+    ...state?.insecureTls === true ? { insecureTls: true } : {}
   };
 }
 function relTimeAgo(ts) {
@@ -12350,6 +14049,11 @@ function storeJson(key, value) {
 function requestSnapshot(state) {
   return { v: SNAPSHOT_V, ...state };
 }
+function errorHeadline(response, t) {
+  const kind = String(response?.errorKind ?? "");
+  if (kind !== "") return t(`api.kind.${kind}`);
+  return String(response?.error ?? "").slice(0, 160);
+}
 function restoredUrlParams(req) {
   if (req?.v === SNAPSHOT_V) {
     return { url: typeof req.url === "string" ? req.url : "", pairs: Array.isArray(req.paramPairs) ? req.paramPairs : [] };
@@ -12436,6 +14140,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
   const [requestTab, setRequestTab] = useState("params");
   const [responseCopied, setResponseCopied] = useState(false);
   const [timeoutMs, setTimeoutMs] = useState(3e4);
+  const [insecureTls, setInsecureTls] = useState(false);
   const [extracts, setExtracts] = useState([]);
   const [extractNote, setExtractNote] = useState("");
   const [stream, setStream] = useState(null);
@@ -12488,6 +14193,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
         if (d.auth) setAuth(normalizeAuth(d.auth));
         if (Number.isFinite(d.timeoutMs) && d.timeoutMs >= 1e3) setTimeoutMs(Math.min(12e4, d.timeoutMs));
         if (Array.isArray(d.extracts)) setExtracts(d.extracts);
+        setInsecureTls(d.insecureTls === true);
       } else {
         setMethod("GET");
         setUrl("");
@@ -12500,6 +14206,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
         setAuth(normalizeAuth(null));
         setTimeoutMs(3e4);
         setExtracts([]);
+        setInsecureTls(false);
       }
     };
     const ids = [...collectSecretRefs(draftRaw), ...collectSecretRefs(envRaw), ...histRaw.flatMap((r) => collectSecretRefs(r?.request)), ...savedRaw.flatMap((r) => collectSecretRefs(r?.request))];
@@ -12534,7 +14241,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     storeJson(key, snapshot2);
   }, [vaultReady]);
   useEffect(() => {
-    const snapshot2 = requestSnapshot({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts });
+    const snapshot2 = requestSnapshot({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls });
     const secretEntries = [];
     if (vaultReady) {
       if (auth.mode === "bearer" && String(auth.token ?? "") !== "" && !isSecretRef(auth.token)) {
@@ -12565,7 +14272,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       storeJson(keys2.draft, finalSnapshot);
     });
     void pending2;
-  }, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, keys2.draft, vaultReady, persistWithSecrets]);
+  }, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys2.draft, vaultReady, persistWithSecrets]);
   useEffect(() => {
     if (!vaultReady) {
       storeJson(keys2.env, envStore);
@@ -12603,8 +14310,8 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     }
   }, [body, t]);
   const editorState = useCallback(
-    () => ({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts }),
-    [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts]
+    () => ({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls }),
+    [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls]
   );
   const snapshot = useCallback(() => requestSnapshot(editorState()), [editorState]);
   const snapshotWithRefs = useCallback((snap) => {
@@ -12635,6 +14342,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     if (Array.isArray(r.extracts)) setExtracts(r.extracts);
     else setExtracts([]);
     if (Number.isFinite(r.timeoutMs) && r.timeoutMs >= 1e3) setTimeoutMs(Math.min(12e4, r.timeoutMs));
+    setInsecureTls(r.insecureTls === true);
     setResponse(null);
     setHistOpen(false);
   }, []);
@@ -12642,10 +14350,11 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     if (!incoming || incoming.protocol !== "http" || !incoming.entry) return;
     restoreRequest(incoming.entry.request);
   }, [incoming?.nonce]);
-  const send = useCallback(() => {
+  const sendWith = useCallback((overrides) => {
     if (url.trim() === "" || sending) return;
-    const resolved = resolveRequest(editorState(), envMapOf(envStore));
-    const sentSnapshot = snapshotWithRefs(snapshot());
+    const state = overrides ? { ...editorState(), ...overrides } : editorState();
+    const resolved = resolveRequest(state, envMapOf(envStore));
+    const sentSnapshot = snapshotWithRefs(requestSnapshot(state));
     setSending(true);
     setResponseCopied(false);
     api("api.send", resolved).then((res) => {
@@ -12694,7 +14403,8 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
         setExtractNote("");
       }
     });
-  }, [url, sending, editorState, snapshot, snapshotWithRefs, envStore, extracts, t, keys2.history]);
+  }, [url, sending, editorState, snapshotWithRefs, envStore, extracts, t, keys2.history]);
+  const send = useCallback(() => sendWith(null), [sendWith]);
   const streamEpoch = useRef(0);
   useEffect(() => {
     if (!stream || stream.state.done) return void 0;
@@ -12722,7 +14432,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
     copiedTimer.current = setTimeout(() => setCopied(false), 1500);
   }, []);
-  const copyText2 = useCallback((text) => {
+  const copyText = useCallback((text) => {
     try {
       const p = navigator.clipboard?.writeText(text);
       return p && typeof p.then === "function" ? p : Promise.resolve();
@@ -12731,16 +14441,16 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     }
   }, []);
   const copyCurl = useCallback(() => {
-    copyText2(toCurl(editorState())).then(flashCopied);
-  }, [copyText2, editorState, flashCopied]);
+    copyText(toCurl(editorState())).then(flashCopied);
+  }, [copyText, editorState, flashCopied]);
   const copySnippet = useCallback((kind) => {
     const text = kind.build(resolveRequest(editorState(), envMapOf(envStore)), editorState());
-    copyText2(text).then(() => {
+    copyText(text).then(() => {
       setCopiedCode(kind.id);
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopiedCode(""), 1500);
     });
-  }, [copyText2, editorState, envStore]);
+  }, [copyText, editorState, envStore]);
   const doImport = useCallback(() => {
     let collection = null;
     try {
@@ -12788,7 +14498,8 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       auth: bru.auth,
       body: bru.bodyType === "raw" ? bru.body : "",
       multipart: bru.bodyType === "multipart" ? bru.formPairs : null,
-      form: bru.bodyType === "form" ? bru.formPairs : null
+      form: bru.bodyType === "form" ? bru.formPairs : null,
+      insecureTls: bru.insecureTls
     } : parseCurl(importText);
     const seedPairs = isBru ? bru.paramPairs : [];
     const syncedUrl = isBru ? applyParamsToUrl(p.url, seedPairs) : p.url;
@@ -12797,6 +14508,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     setParamPairs(syncParamsFromUrl(syncedUrl, seedPairs));
     setHeaders(p.headers);
     setAuth(normalizeAuth(p.auth));
+    setInsecureTls(p.insecureTls === true);
     setResponse(null);
     if (p.multipart) {
       setFormPairs(p.multipart);
@@ -12847,7 +14559,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 8)}`,
       name: bru.name || file.replace(/\.bru$/, ""),
       ts: Date.now(),
-      request: requestSnapshot({ method: bru.method, url: applyParamsToUrl(bru.url, bru.paramPairs), headers: bru.headers, bodyType: bru.bodyType, rawSub: bru.rawSub, formPairs: bru.formPairs ?? [], body: bru.bodyType === "raw" ? bru.body : "", paramPairs: syncParamsFromUrl(applyParamsToUrl(bru.url, bru.paramPairs), bru.paramPairs), timeoutMs: 3e4, auth: normalizeAuth(bru.auth), extracts: [] })
+      request: requestSnapshot({ method: bru.method, url: applyParamsToUrl(bru.url, bru.paramPairs), headers: bru.headers, bodyType: bru.bodyType, rawSub: bru.rawSub, formPairs: bru.formPairs ?? [], body: bru.bodyType === "raw" ? bru.body : "", paramPairs: syncParamsFromUrl(applyParamsToUrl(bru.url, bru.paramPairs), bru.paramPairs), timeoutMs: 3e4, auth: normalizeAuth(bru.auth), extracts: [], insecureTls: bru.insecureTls === true })
     }));
     setSaved((prev) => {
       const names = new Set(entries.map((e) => e.name));
@@ -13130,6 +14842,16 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
                 onChange: (e) => setTimeoutMs(Math.max(1e3, Math.min(12e4, Number(e.target.value) || 3e4)))
               })
             ),
+            // TLS override, the same posture the RPC panel offers: internal
+            // certificates are not in Node's trust store, and without this
+            // the request dies as an unreadable "fetch failed".
+            h(
+              "label",
+              { className: "cea-tmo cea-tls" },
+              h("input", { type: "checkbox", checked: insecureTls, onChange: (e) => setInsecureTls(e.target.checked) }),
+              t("api.insecureTls")
+            ),
+            insecureTls ? h("div", { className: "ce-note" }, t("api.insecureTlsOn")) : null,
             h(
               "label",
               { className: "cea-tmo" },
@@ -13386,13 +15108,24 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
           h(
             "div",
             { className: "cea-status" },
-            response.error ? h("span", { className: "cea-err" }, `${t("api.err")}: ${response.error}`) : h(
+            response.error ? h("span", { className: "cea-err" }, `${t("api.err")}: ${errorHeadline(response, t)}`) : h(
               Fragment,
               null,
               h("span", { className: statusClass(response.status) }, `${response.status} ${response.statusText ?? ""}`),
               h("span", { className: "cea-meta" }, `${response.ms ?? 0}ms · ${prettySize(response.size ?? 0)}${response.truncated ? " · truncated" : ""}`)
             )
           ),
+          // The reason is a sentence, not a badge: it reads below the
+          // status line, next to the one action that fixes a TLS failure.
+          response.error ? h(
+            "div",
+            { className: "cea-errdetail" },
+            h("span", null, response.error),
+            response.errorKind === "tls" && !insecureTls ? h("button", { type: "button", className: "ce-link", onClick: () => {
+              setInsecureTls(true);
+              sendWith({ insecureTls: true });
+            } }, t("api.retryInsecure")) : null
+          ) : null,
           h(
             "div",
             { className: "cea-hist-tabs cea-resp-tabs", role: "tablist", "aria-label": t("api.resp") },
@@ -13874,6 +15607,7 @@ function ToolGlyph({ size = 16, glyph = "code" }) {
     glyph === "api" ? [h("path", { key: "a", d: "M8 3v5m8-5v5M6 8h12v5a6 6 0 0 1-12 0V8Zm6 11v3" })] : [h("path", { key: "s", d: "m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 10 9-5M3 8l9 5v8" })]
   );
 }
+var HOST_ROW_ALIASES = { terminal: "leftTools.terminal" };
 function collectLeftTools(registry, t) {
   const definitions = registry.entries();
   const available = new Set(definitions.map((definition2) => definition2.kind));
@@ -13894,7 +15628,7 @@ function collectLeftTools(registry, t) {
   }).map(({ kind, entry }) => ({
     id: `${LEFT_TOOL_PREFIX}${encodeURIComponent(kind)}/${encodeURIComponent(entry.id)}`,
     kind,
-    label: typeof entry.title === "function" ? entry.title : () => String(entry.id),
+    label: HOST_ROW_ALIASES[kind] !== void 0 ? () => t(HOST_ROW_ALIASES[kind]) : typeof entry.title === "function" ? entry.title : () => String(entry.id),
     description: typeof entry.description === "function" ? entry.description : () => "",
     icon: typeof entry.icon === "function" ? entry.icon : IconCode
   }));
@@ -15764,7 +17498,7 @@ function renderRail(props) {
           schemaErrors[connection.id] ? h("div", { className: "cedb-error cedb-pad" }, schemaErrors[connection.id]) : null,
           databasesFor(connection.id).map((database) => {
             const dbKey = `${connection.id}:${database.name}`;
-            const selected = activeDb.conn === connection.id && activeDb.database === database.name;
+            const selected2 = activeDb.conn === connection.id && activeDb.database === database.name;
             const collapsed = collapsedDbs[dbKey] === true;
             return h(
               "div",
@@ -15773,7 +17507,7 @@ function renderRail(props) {
                 "button",
                 {
                   type: "button",
-                  className: `cedb-db-name${selected ? " cedb-db-on" : ""}`,
+                  className: `cedb-db-name${selected2 ? " cedb-db-on" : ""}`,
                   "aria-expanded": !collapsed,
                   title: `${database.name} · ${database.tables.length} ${t("db.tables")}`,
                   onClick: () => {
@@ -16705,7 +18439,7 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
   const [protoBusy, setProtoBusy] = useState(false);
   const [schemaId, setSchemaId] = useState("");
   const requestRef = useRef(null);
-  const [selected, setSelected] = useState("");
+  const [selected2, setSelected] = useState("");
   const [requestText, setRequestText] = useState("{}");
   const [metadata, setMetadata] = useState([]);
   const [response, setResponse] = useState(null);
@@ -16776,7 +18510,7 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     if (!incoming || incoming.protocol !== "grpc" || !incoming.entry) return;
     applyEntry(incoming.entry);
   }, [incoming?.nonce]);
-  const selectedMethod = useMemo(() => methods.find((method) => method.path === selected) ?? null, [methods, selected]);
+  const selectedMethod = useMemo(() => methods.find((method) => method.path === selected2) ?? null, [methods, selected2]);
   const groups = useMemo(() => groupMethods(methods), [methods]);
   const request = useMemo(() => parseJsonText(requestText), [requestText]);
   useAutoHeight(requestRef, requestText, { min: 96 });
@@ -17134,7 +18868,7 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
             {
               key: method.path,
               type: "button",
-              className: `cerpc-method${method.path === selected ? " cerpc-method-on" : ""}`,
+              className: `cerpc-method${method.path === selected2 ? " cerpc-method-on" : ""}`,
               title: `${method.request} → ${method.response}`,
               onClick: () => chooseMethod(method)
             },
@@ -18060,3804 +19794,6 @@ function BrowserIcon({ size = 18 }) {
   return h("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.6, "aria-hidden": true }, h("circle", { cx: 12, cy: 12, r: 9 }), h("path", { d: "M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z" }));
 }
 
-// src/client/vt/width.js
-var WIDE = [
-  4352,
-  4447,
-  // Hangul Jamo init. consonants
-  11904,
-  12350,
-  // CJK radicals, Kangxi, CJK symbols (before 0x303f)
-  12353,
-  13311,
-  // Hiragana .. CJK compatibility
-  13312,
-  19903,
-  // CJK extension A
-  19968,
-  40959,
-  // CJK unified ideographs
-  40960,
-  42191,
-  // Yi
-  43360,
-  43391,
-  // Hangul Jamo extended-A
-  44032,
-  55203,
-  // Hangul syllables
-  63744,
-  64255,
-  // CJK compatibility ideographs
-  65040,
-  65049,
-  // vertical forms
-  65072,
-  65135,
-  // CJK compatibility forms
-  65280,
-  65376,
-  // full-width forms
-  65504,
-  65510,
-  // full-width signs
-  94176,
-  94180,
-  94208,
-  100343,
-  // Tangut
-  100352,
-  101589,
-  110592,
-  111355,
-  // Kana supplement/extended
-  126980,
-  126980,
-  // mahjong red dragon
-  127183,
-  127183,
-  // joker
-  127374,
-  127374,
-  127377,
-  127386,
-  127488,
-  127776,
-  // enclosed ideographs, emoji
-  127789,
-  127797,
-  127799,
-  127868,
-  127870,
-  127891,
-  127904,
-  127946,
-  127951,
-  127955,
-  127968,
-  127984,
-  127988,
-  127988,
-  127992,
-  128062,
-  128064,
-  128064,
-  128066,
-  128252,
-  128255,
-  128317,
-  128331,
-  128334,
-  128336,
-  128359,
-  128378,
-  128378,
-  128405,
-  128406,
-  128420,
-  128420,
-  128507,
-  128591,
-  128640,
-  128709,
-  128716,
-  128716,
-  128720,
-  128722,
-  128725,
-  128727,
-  128747,
-  128748,
-  128756,
-  128764,
-  128992,
-  129003,
-  129292,
-  129338,
-  129340,
-  129349,
-  129351,
-  129535,
-  129648,
-  129652,
-  129656,
-  129658,
-  129664,
-  129670,
-  129680,
-  129704,
-  129712,
-  129718,
-  129728,
-  129730,
-  129744,
-  129750,
-  131072,
-  196605,
-  // CJK extension B and beyond
-  196608,
-  262141
-];
-var ZERO = [
-  768,
-  879,
-  // combining diacritics
-  1155,
-  1161,
-  1425,
-  1469,
-  1552,
-  1562,
-  1611,
-  1631,
-  2304,
-  2306,
-  2364,
-  2364,
-  2369,
-  2376,
-  2385,
-  2391,
-  3633,
-  3633,
-  3636,
-  3642,
-  3655,
-  3662,
-  6832,
-  6911,
-  // combining diacritical marks extended
-  7616,
-  7679,
-  // combining diacritical marks supplement
-  8203,
-  8207,
-  // zero width space .. RTL mark
-  8232,
-  8238,
-  // line/paragraph separators, bidi controls
-  8400,
-  8432,
-  // combining marks for symbols
-  65024,
-  65039,
-  // variation selectors
-  127995,
-  127999,
-  // emoji skin-tone modifiers
-  65056,
-  65071,
-  // combining half marks
-  65279,
-  65279,
-  // zero width no-break space
-  917760,
-  917999
-  // variation selectors supplement
-];
-function inRanges(code, table) {
-  let low = 0;
-  let high = table.length / 2 - 1;
-  while (low <= high) {
-    const mid = low + high >> 1;
-    const start = table[mid * 2];
-    const end = table[mid * 2 + 1];
-    if (code < start) high = mid - 1;
-    else if (code > end) low = mid + 1;
-    else return true;
-  }
-  return false;
-}
-function cellWidth(code) {
-  if (code < 32 || code >= 127 && code < 160) return 1;
-  if (code >= 55296 && code <= 57343) return 1;
-  if (code < 768) return 1;
-  if (inRanges(code, ZERO)) return 0;
-  if (inRanges(code, WIDE)) return 2;
-  return 1;
-}
-function isRegionalIndicator(code) {
-  return code >= 127462 && code <= 127487;
-}
-function graphemeWidth(text) {
-  if (typeof text !== "string" || text === "") return 0;
-  const codes = Array.from(text, (char) => char.codePointAt(0));
-  if (codes.length === 2 && isRegionalIndicator(codes[0]) && isRegionalIndicator(codes[1])) return 2;
-  let width = 0;
-  for (const code of codes) {
-    if (code === void 0) continue;
-    const cells = cellWidth(code);
-    if (cells === 2) return 2;
-    if (cells === 1) width = 1;
-  }
-  return width;
-}
-
-// src/client/vt/screen.js
-var FLAG = {
-  bold: 1,
-  dim: 2,
-  italic: 4,
-  underline: 8,
-  blink: 16,
-  inverse: 32,
-  invisible: 64,
-  strike: 128,
-  overline: 256
-};
-var DEFAULT_ATTR = { fg: -1, bg: -1, fl: 0, link: null };
-var TRUECOLOR = 1 << 24;
-var CELL_BYTES = 32;
-var LINE_OVERHEAD = 64;
-var DEC_GRAPHICS = {
-  "`": "◆",
-  a: "▒",
-  b: "␉",
-  c: "␌",
-  d: "␍",
-  e: "␊",
-  f: "°",
-  g: "±",
-  h: "␤",
-  i: "␋",
-  j: "┘",
-  k: "┐",
-  l: "┌",
-  m: "└",
-  n: "┼",
-  o: "⎺",
-  p: "⎻",
-  q: "─",
-  r: "⎼",
-  s: "⎽",
-  t: "├",
-  u: "┤",
-  v: "┴",
-  w: "┬",
-  x: "│",
-  y: "≤",
-  z: "≥",
-  "{": "π",
-  "|": "≠",
-  "}": "£",
-  "~": "·"
-};
-function blankLine(cols, seq, cells = null, wrapped = false) {
-  return {
-    cells: cells ?? new Array(cols).fill(void 0),
-    wrapped,
-    version: 1,
-    seq,
-    bytes: cols * CELL_BYTES + LINE_OVERHEAD
-  };
-}
-function continuation(cell) {
-  return { c: "", fg: cell.fg, bg: cell.bg, fl: cell.fl, w: 0, link: cell.link };
-}
-function wrapCells(cells, cols) {
-  const rows = [];
-  let row = [];
-  const flush = () => {
-    while (row.length < cols) row.push(void 0);
-    rows.push(row);
-    row = [];
-  };
-  for (const cell of cells) {
-    const width = cell === void 0 ? 1 : cell.w === 0 ? 0 : cell.w || 1;
-    if (width === 0) {
-      const base = row[row.length - 1];
-      if (base !== void 0) base.c += cell.c;
-      continue;
-    }
-    if (row.length + width > cols) flush();
-    row.push(cell);
-    if (width === 2) row.push(continuation(cell));
-  }
-  if (row.length > 0 || rows.length === 0) flush();
-  return rows;
-}
-var Buffer2 = class {
-  constructor(cols, rows, scrollback, maxBytes, seqBase = 0) {
-    this.cols = cols;
-    this.rows = rows;
-    this.scrollback = Math.max(0, scrollback);
-    this.maxBytes = maxBytes;
-    this.seqBase = seqBase;
-    this.reset();
-  }
-  get capacity() {
-    return Math.max(this.rows, this.rows + this.scrollback);
-  }
-  reset() {
-    this.slots = new Array(this.capacity).fill(null);
-    this.head = 0;
-    this.count = 0;
-    this.bytes = 0;
-    this.nextSeq = this.seqBase;
-    this.firstSeq = this.seqBase;
-    for (let i = 0; i < this.rows; i++) this.pushBlank();
-  }
-  at(index) {
-    if (index < 0 || index >= this.count) return null;
-    return this.slots[(this.head + index) % this.slots.length];
-  }
-  toArray() {
-    return this.slice(0, this.count);
-  }
-  slice(start, count) {
-    const out = new Array(count);
-    for (let i = 0; i < count; i++) out[i] = this.at(start + i);
-    return out;
-  }
-  indexOfSeq(seq) {
-    for (let i = 0; i < this.count; i++) if (this.at(i).seq === seq) return i;
-    return -1;
-  }
-  pushBlank() {
-    this.pushLine(blankLine(this.cols, this.nextSeq++));
-  }
-  pushLine(line) {
-    const length = this.slots.length;
-    if (this.count < length) {
-      this.slots[(this.head + this.count) % length] = line;
-      this.count++;
-    } else {
-      const victim = this.slots[this.head];
-      this.bytes -= victim?.bytes ?? 0;
-      this.slots[this.head] = line;
-      this.head = (this.head + 1) % length;
-      this.firstSeq = this.at(0)?.seq ?? victim.seq + 1;
-    }
-    this.bytes += line.bytes ?? 0;
-    this.nextSeq = Math.max(this.nextSeq, (line.seq ?? 0) + 1);
-    if (this.count === 1) this.firstSeq = line.seq;
-    this.firstSeq = this.at(0)?.seq ?? this.firstSeq;
-    this.trimBytes();
-  }
-  dropOldest() {
-    const victim = this.at(0);
-    if (victim === null) return;
-    this.bytes -= victim.bytes ?? 0;
-    this.slots[this.head] = null;
-    this.head = (this.head + 1) % this.slots.length;
-    this.count--;
-    this.firstSeq = this.at(0)?.seq ?? victim.seq + 1;
-  }
-  trimBytes() {
-    while (this.bytes > this.maxBytes && this.count > this.rows) this.dropOldest();
-  }
-  rebuild(cols, rows, scrollback, lines) {
-    this.cols = cols;
-    this.rows = rows;
-    this.scrollback = Math.max(0, scrollback);
-    const capacity = this.capacity;
-    this.slots = new Array(capacity).fill(null);
-    this.head = 0;
-    this.count = 0;
-    this.bytes = 0;
-    this.nextSeq = this.seqBase;
-    for (const line of lines) this.nextSeq = Math.max(this.nextSeq, (line.seq ?? 0) + 1);
-    for (const line of lines) this.pushLine(line);
-    while (this.count < rows) this.pushBlank();
-    this.firstSeq = this.at(0)?.seq ?? 1;
-  }
-  setRows(rows) {
-    const lines = this.toArray();
-    this.rebuild(this.cols, rows, this.scrollback, lines);
-  }
-  /** Alternate screen is top-anchored: shrinking drops rows from the bottom. */
-  resizeKeepTop(cols, rows) {
-    let lines = this.toArray();
-    if (cols !== this.cols) {
-      for (const line of lines) {
-        line.cells.length = cols;
-        line.version++;
-        line.bytes = cols * CELL_BYTES + LINE_OVERHEAD;
-      }
-    }
-    if (lines.length > rows) lines = lines.slice(0, rows);
-    this.rebuild(cols, rows, 0, lines);
-  }
-  readRegion(top, bottom) {
-    const out = [];
-    for (let i = top; i <= bottom; i++) out.push(this.at(i));
-    return out;
-  }
-  writeRegion(top, lines) {
-    for (let i = 0; i < lines.length; i++) {
-      const physical = (this.head + top + i) % this.slots.length;
-      const previous = this.slots[physical];
-      this.bytes -= previous?.bytes ?? 0;
-      this.slots[physical] = lines[i];
-      this.bytes += lines[i].bytes ?? 0;
-    }
-    if (top === 0) this.firstSeq = this.at(0)?.seq ?? this.firstSeq;
-  }
-  dropScrollback() {
-    while (this.count > this.rows) this.dropOldest();
-  }
-};
-function emptyDamage() {
-  return { full: true, scrolls: [], rows: /* @__PURE__ */ new Set(), bell: 0, title: false, modes: 0 };
-}
-function createScreen({ cols = 80, rows = 24, scrollback = 1e3, scrollbackBytes = 10 * 1024 * 1024 } = {}) {
-  cols = Math.max(2, Math.trunc(Number(cols) || 80));
-  rows = Math.max(1, Math.trunc(Number(rows) || 24));
-  scrollback = Math.max(0, Math.trunc(Number(scrollback) || 0));
-  scrollbackBytes = Math.max(0, Number(scrollbackBytes) || 0);
-  const primary = new Buffer2(cols, rows, scrollback, scrollbackBytes);
-  const alternate = new Buffer2(cols, rows, 0, Number.POSITIVE_INFINITY, 1e9);
-  let buffer = primary;
-  let alt = false;
-  let x = 0;
-  let y = 0;
-  let saved = { x: 0, y: 0, attrs: { ...DEFAULT_ATTR }, origin: false };
-  let attrs = { ...DEFAULT_ATTR };
-  let scrollTop = 0;
-  let scrollBottom = rows - 1;
-  let tabs = defaultTabs(cols);
-  let modes = {
-    wrap: true,
-    origin: false,
-    insert: false,
-    cursor: true,
-    appCursor: false,
-    alt: false,
-    bracketedPaste: false,
-    mouse: "off",
-    sgrMouse: false,
-    echo: true,
-    focus: false,
-    syncOutput: false,
-    altScroll: false
-  };
-  let cursorStyle = "block";
-  let cursorBlink = true;
-  let title = "";
-  let cwd = "";
-  let bell = 0;
-  let currentLink = null;
-  let damage = emptyDamage();
-  let charsetG0 = "ascii";
-  const listeners2 = { title: [], bell: [], osc: [], mode: [] };
-  let state = "ground";
-  let params = "";
-  let prefix = "";
-  let intermediate = "";
-  let osc = "";
-  let dcsSkip = false;
-  function defaultTabs(width) {
-    const stops = /* @__PURE__ */ new Set();
-    for (let i = 8; i < width; i += 8) stops.add(i);
-    return stops;
-  }
-  const absRow = (row = y) => buffer.count - buffer.rows + row;
-  function lineAt(row) {
-    return buffer.at(absRow(row));
-  }
-  function mark(line) {
-    if (line === null || line === void 0) return;
-    line.version++;
-    if (damage.full) return;
-    damage.rows.add(line.seq);
-    if (damage.rows.size > 4096) markAll();
-  }
-  function recordScroll(shift) {
-    damage.scrolls.push({ whole: true, shift });
-    if (damage.scrolls.length > 64) markAll();
-  }
-  function markAll() {
-    damage.full = true;
-    damage.rows.clear();
-    damage.scrolls.length = 0;
-  }
-  function emitMode() {
-    for (const listener of listeners2.mode) listener({ ...modes });
-  }
-  function blankCell() {
-    if (attrs.bg === -1 && attrs.fl === 0 && attrs.link === null) return void 0;
-    return { c: " ", fg: -1, bg: attrs.bg, fl: 0, w: 1, link: null };
-  }
-  function makeCell(text, width) {
-    return { c: text, fg: attrs.fg, bg: attrs.bg, fl: attrs.fl, w: width, link: currentLink };
-  }
-  function putCluster(text, width) {
-    const line = lineAt();
-    if (!line) return;
-    if (width === 0) {
-      let col = x - 1;
-      while (col >= 0 && line.cells[col]?.w === 0) col--;
-      const base = col >= 0 ? line.cells[col] : void 0;
-      if (base !== void 0) {
-        line.cells[col] = { ...base, c: base.c + text };
-        mark(line);
-      }
-      return;
-    }
-    if (modes.wrap && x + width > buffer.cols) {
-      line.wrapped = true;
-      x = 0;
-      indexDown();
-    }
-    if (x + width > buffer.cols) x = Math.max(0, buffer.cols - width);
-    if (modes.insert) insertCells(width);
-    const target = lineAt();
-    if (!target) return;
-    if (width === 2 && x + 1 < buffer.cols) {
-      target.cells[x + 1] = continuation(makeCell("", 2));
-    }
-    target.cells[x] = makeCell(text, width);
-    mark(target);
-    x += width;
-  }
-  function writeAsciiRun(data, start, end) {
-    let pos = start;
-    while (pos < end) {
-      const line = lineAt();
-      if (!line) return;
-      if (modes.insert) {
-        putCluster(data[pos], 1);
-        pos++;
-        continue;
-      }
-      if (x >= buffer.cols) {
-        if (!modes.wrap) {
-          x = buffer.cols - 1;
-        } else {
-          line.wrapped = true;
-          x = 0;
-          indexDown();
-          continue;
-        }
-      }
-      const available = buffer.cols - x;
-      const wanted = Math.min(end - pos, available);
-      for (let k = 0; k < wanted; k++) line.cells[x + k] = makeCell(data[pos + k], 1);
-      mark(line);
-      x += wanted;
-      pos += wanted;
-      if (pos < end && modes.wrap) {
-        line.wrapped = true;
-        x = 0;
-        indexDown();
-      }
-    }
-  }
-  function writeText(text) {
-    if (charsetG0 === "dec") {
-      for (const ch of text) {
-        const mapped = DEC_GRAPHICS[ch];
-        if (mapped) putCluster(mapped, cellWidth(mapped.codePointAt(0) ?? 32));
-        else putCluster(ch, cellWidth(ch.codePointAt(0) ?? 32));
-      }
-      return;
-    }
-    if (segmenter !== null && text.includes("‍")) {
-      for (const part of segmenter.segment(text)) {
-        putCluster(part.segment, graphemeWidth(part.segment));
-      }
-      return;
-    }
-    for (const ch of text) {
-      const code = ch.codePointAt(0);
-      if (code === void 0 || code < 32) continue;
-      putCluster(ch, graphemeWidth(ch));
-    }
-  }
-  function indexDown() {
-    if (y === scrollBottom) scrollUp(1);
-    else y = Math.min(buffer.rows - 1, y + 1);
-  }
-  function indexUp() {
-    if (y === scrollTop) scrollDown(1);
-    else y = Math.max(0, y - 1);
-  }
-  function newSeq() {
-    return buffer.nextSeq++;
-  }
-  function scrollUp(count2) {
-    const top = absRow(scrollTop);
-    const bottom = absRow(scrollBottom);
-    if (top < 0 || bottom >= buffer.count) return;
-    const whole = scrollTop === 0 && scrollBottom === buffer.rows - 1;
-    let lines = Math.min(count2, buffer.rows);
-    if (lines <= 0) return;
-    if (whole) {
-      while (lines-- > 0) buffer.pushBlank();
-      recordScroll(count2);
-      return;
-    }
-    const region = buffer.readRegion(top, bottom);
-    const moves = Math.min(count2, region.length);
-    for (let i = 0; i < moves; i++) {
-      region.shift();
-      region.push(blankLine(buffer.cols, newSeq()));
-    }
-    buffer.writeRegion(top, region);
-    for (const line of region) damage.rows.add(line.seq);
-  }
-  function scrollDown(count2) {
-    const top = absRow(scrollTop);
-    const bottom = absRow(scrollBottom);
-    if (top < 0 || bottom >= buffer.count) return;
-    const region = buffer.readRegion(top, bottom);
-    const lines = Math.min(count2, region.length);
-    for (let i = 0; i < lines; i++) {
-      region.pop();
-      region.unshift(blankLine(buffer.cols, newSeq()));
-    }
-    buffer.writeRegion(top, region);
-    for (const line of region) damage.rows.add(line.seq);
-  }
-  function carriageReturn() {
-    x = 0;
-  }
-  function lineFeed() {
-    indexDown();
-  }
-  function eraseCells(row, from, to) {
-    const line = lineAt(row);
-    if (!line) return;
-    const blank = blankCell();
-    for (let col = Math.max(0, from); col < Math.min(buffer.cols, to); col++) line.cells[col] = blank;
-    mark(line);
-  }
-  function eraseInLine(mode) {
-    if (mode === 0) eraseCells(y, x, buffer.cols);
-    else if (mode === 1) eraseCells(y, 0, x + 1);
-    else eraseCells(y, 0, buffer.cols);
-  }
-  function eraseInDisplay(mode) {
-    if (mode === 0) {
-      eraseCells(y, x, buffer.cols);
-      for (let row = y + 1; row < buffer.rows; row++) eraseCells(row, 0, buffer.cols);
-    } else if (mode === 1) {
-      for (let row = 0; row < y; row++) eraseCells(row, 0, buffer.cols);
-      eraseCells(y, 0, x + 1);
-    } else if (mode === 2) {
-      for (let row = 0; row < buffer.rows; row++) eraseCells(row, 0, buffer.cols);
-    } else if (mode === 3) {
-      buffer.dropScrollback();
-      markAll();
-    }
-  }
-  function insertCells(count2) {
-    const line = lineAt();
-    if (!line) return;
-    const head = line.cells.slice(0, x);
-    const rest = line.cells.slice(x, Math.max(0, buffer.cols - count2));
-    line.cells = head.concat(new Array(count2).fill(void 0), rest).slice(0, buffer.cols);
-    while (line.cells.length < buffer.cols) line.cells.push(void 0);
-    mark(line);
-  }
-  function deleteCells(count2) {
-    const line = lineAt();
-    if (!line) return;
-    const head = line.cells.slice(0, x);
-    const rest = line.cells.slice(x + count2);
-    line.cells = head.concat(rest, new Array(count2).fill(void 0)).slice(0, buffer.cols);
-    while (line.cells.length < buffer.cols) line.cells.push(void 0);
-    mark(line);
-  }
-  function enterAlternate(clear) {
-    if (!alt) {
-      alt = true;
-      modes.alt = true;
-      buffer = alternate;
-      scrollTop = 0;
-      scrollBottom = alternate.rows - 1;
-      modes.origin = false;
-      if (clear) alternate.reset();
-      markAll();
-    } else if (clear) {
-      alternate.reset();
-      markAll();
-    }
-  }
-  function leaveAlternate() {
-    if (!alt) return;
-    alt = false;
-    modes.alt = false;
-    buffer = primary;
-    modes.origin = false;
-    scrollTop = 0;
-    scrollBottom = primary.rows - 1;
-    markAll();
-  }
-  function setColor(target, params2, index) {
-    const kind = Number(params2[index + 1]);
-    if (kind === 5) {
-      const n = Number(params2[index + 2]);
-      if (Number.isFinite(n) && n >= 0 && n < 256) {
-        attrs[target] = n;
-        return 3;
-      }
-      return 2;
-    }
-    if (kind === 2) {
-      const r = Number(params2[index + 2]);
-      const g = Number(params2[index + 3]);
-      const b = Number(params2[index + 4]);
-      if ([r, g, b].every((value) => Number.isFinite(value))) {
-        attrs[target] = TRUECOLOR | clamp(r) << 16 | clamp(g) << 8 | clamp(b);
-        return 5;
-      }
-      return 4;
-    }
-    return 1;
-  }
-  function clamp(value) {
-    return Math.max(0, Math.min(255, Math.trunc(value)));
-  }
-  function applySgr(list2) {
-    for (let i = 0; i < list2.length; i++) {
-      const code = list2[i];
-      switch (code) {
-        case 0:
-          attrs = { ...DEFAULT_ATTR };
-          break;
-        case 1:
-          attrs.fl |= FLAG.bold;
-          break;
-        case 2:
-          attrs.fl |= FLAG.dim;
-          break;
-        case 3:
-          attrs.fl |= FLAG.italic;
-          break;
-        case 4:
-          attrs.fl |= FLAG.underline;
-          break;
-        case 5:
-        case 6:
-          attrs.fl |= FLAG.blink;
-          break;
-        case 7:
-          attrs.fl |= FLAG.inverse;
-          break;
-        case 8:
-          attrs.fl |= FLAG.invisible;
-          break;
-        case 9:
-          attrs.fl |= FLAG.strike;
-          break;
-        case 21:
-          attrs.fl &= ~FLAG.bold;
-          break;
-        case 22:
-          attrs.fl &= ~(FLAG.bold | FLAG.dim);
-          break;
-        case 23:
-          attrs.fl &= ~FLAG.italic;
-          break;
-        case 24:
-          attrs.fl &= ~FLAG.underline;
-          break;
-        case 25:
-          attrs.fl &= ~FLAG.blink;
-          break;
-        case 27:
-          attrs.fl &= ~FLAG.inverse;
-          break;
-        case 28:
-          attrs.fl &= ~FLAG.invisible;
-          break;
-        case 29:
-          attrs.fl &= ~FLAG.strike;
-          break;
-        case 38:
-          i += setColor("fg", list2, i);
-          break;
-        case 48:
-          i += setColor("bg", list2, i);
-          break;
-        case 39:
-          attrs.fg = -1;
-          break;
-        case 49:
-          attrs.bg = -1;
-          break;
-        case 53:
-          attrs.fl |= FLAG.overline;
-          break;
-        case 55:
-          attrs.fl &= ~FLAG.overline;
-          break;
-        default:
-          if (code >= 30 && code <= 37) attrs.fg = code - 30;
-          else if (code >= 40 && code <= 47) attrs.bg = code - 40;
-          else if (code >= 90 && code <= 97) attrs.fg = code - 90 + 8;
-          else if (code >= 100 && code <= 107) attrs.bg = code - 100 + 8;
-          break;
-      }
-    }
-  }
-  function count(paramIndex = 0, fallback = 1) {
-    const value = Number(Number.isFinite(list[paramIndex]) ? list[paramIndex] : fallback);
-    return value === 0 ? fallback : value;
-  }
-  let list = [];
-  function csi(final) {
-    if (prefix === ">") return;
-    const params0 = list[0];
-    switch (final) {
-      case "@":
-        insertCells(count());
-        break;
-      case "A":
-        y = Math.max(scrollTop, y - count());
-        break;
-      case "B":
-        y = Math.min(scrollBottom, y + count());
-        break;
-      case "C":
-        x = Math.min(buffer.cols - 1, x + count());
-        break;
-      case "D":
-        x = Math.max(0, x - count());
-        break;
-      case "E":
-        x = 0;
-        y = Math.min(scrollBottom, y + count());
-        break;
-      case "F":
-        x = 0;
-        y = Math.max(scrollTop, y - count());
-        break;
-      case "G":
-      case "`":
-        x = clampCol(count() - 1);
-        break;
-      case "H":
-      case "f":
-        y = clampRow((Number.isFinite(list[0]) ? list[0] : 1) - 1 + (modes.origin ? scrollTop : 0));
-        x = clampCol((Number.isFinite(list[1]) ? list[1] : 1) - 1);
-        break;
-      case "I":
-        for (let i = 0; i < count(); i++) x = nextTab(x);
-        break;
-      case "J":
-        eraseInDisplay(Number.isFinite(params0) ? params0 : 0);
-        break;
-      case "K":
-        eraseInLine(Number.isFinite(params0) ? params0 : 0);
-        break;
-      case "L":
-        scrollDownAt(count());
-        break;
-      case "M":
-        scrollUpAt(count());
-        break;
-      case "P":
-        deleteCells(count());
-        break;
-      case "S":
-        scrollUp(count());
-        break;
-      case "T":
-        scrollDown(count());
-        break;
-      case "X":
-        eraseCells(y, x, x + count());
-        break;
-      case "Z":
-        for (let i = 0; i < count(); i++) x = previousTab(x);
-        break;
-      case "a":
-        x = clampCol(x + count());
-        break;
-      case "b": {
-        const line = lineAt();
-        let col = x - 1;
-        while (col >= 0 && line?.cells[col]?.w === 0) col--;
-        const previous = col >= 0 ? line?.cells[col] : void 0;
-        if (previous) for (let i = 0; i < count(); i++) putCluster(previous.c, previous.w || 1);
-        break;
-      }
-      case "d":
-        y = clampRow(count() - 1);
-        break;
-      case "e":
-        y = Math.min(scrollBottom, y + count());
-        break;
-      case "g":
-        if (Number.isFinite(params0) && params0 === 3) tabs.clear();
-        else tabs.delete(x);
-        break;
-      case "h":
-        setModes(true);
-        break;
-      case "l":
-        setModes(false);
-        break;
-      case "m":
-        applySgr(list.length === 0 ? [0] : list);
-        break;
-      case "n":
-        break;
-      // status reports are answered by the host side, not us
-      case "q": {
-        const style = Number.isFinite(params0) ? params0 : 0;
-        const shapes = ["block", "block", "block", "underline", "underline", "bar", "bar"];
-        cursorStyle = shapes[style] ?? "block";
-        cursorBlink = style === 0 || style % 2 === 1;
-        break;
-      }
-      case "r": {
-        const top = (Number.isFinite(list[0]) ? list[0] : 1) - 1;
-        const bottom = (Number.isFinite(list[1]) ? list[1] : buffer.rows) - 1;
-        if (top < bottom && bottom < buffer.rows) {
-          scrollTop = Math.max(0, top);
-          scrollBottom = bottom;
-          y = modes.origin ? scrollTop : 0;
-          x = 0;
-        }
-        break;
-      }
-      case "s":
-        saved = { x, y, attrs: { ...attrs }, origin: modes.origin };
-        break;
-      case "u":
-        x = clampCol(saved.x);
-        y = clampRow(saved.y);
-        attrs = { ...saved.attrs };
-        break;
-      case "t":
-        break;
-      // window manipulation: ignored on purpose
-      default:
-        break;
-    }
-  }
-  function scrollDownAt(countLines2) {
-    const top = absRow(y);
-    const bottom = absRow(scrollBottom);
-    if (top < 0 || bottom >= buffer.count) return;
-    const region = buffer.readRegion(top, bottom);
-    const lines = Math.min(countLines2, region.length);
-    for (let i = 0; i < lines; i++) {
-      region.pop();
-      region.unshift(blankLine(buffer.cols, newSeq()));
-    }
-    buffer.writeRegion(top, region);
-    for (const line of region) damage.rows.add(line.seq);
-  }
-  function scrollUpAt(countLines2) {
-    const top = absRow(y);
-    const bottom = absRow(scrollBottom);
-    if (top < 0 || bottom >= buffer.count) return;
-    const region = buffer.readRegion(top, bottom);
-    const lines = Math.min(countLines2, region.length);
-    for (let i = 0; i < lines; i++) {
-      region.shift();
-      region.push(blankLine(buffer.cols, newSeq()));
-    }
-    buffer.writeRegion(top, region);
-    for (const line of region) damage.rows.add(line.seq);
-  }
-  function setModes(on) {
-    const isPrivate = prefix === "?";
-    if (!isPrivate) {
-      for (const value of list) if (value === 4) modes.insert = on;
-      return;
-    }
-    for (const value of list) {
-      switch (value) {
-        case 1:
-          modes.appCursor = on;
-          break;
-        case 6:
-          modes.origin = on;
-          y = on ? scrollTop : 0;
-          x = 0;
-          break;
-        case 7:
-          modes.wrap = on;
-          break;
-        case 9:
-          modes.mouse = on ? "9" : "off";
-          break;
-        case 12:
-          cursorBlink = on;
-          break;
-        case 25:
-          modes.cursor = on;
-          break;
-        case 47:
-        case 1047:
-          if (on) enterAlternate(false);
-          else leaveAlternate();
-          break;
-        case 1e3:
-        case 1002:
-        case 1003:
-          modes.mouse = on ? String(value) : "off";
-          break;
-        case 1004:
-          modes.focus = on;
-          break;
-        case 1006:
-          modes.sgrMouse = on;
-          break;
-        case 1007:
-          modes.altScroll = on;
-          break;
-        case 1049:
-          if (on) {
-            saved = { x, y, attrs: { ...attrs }, origin: modes.origin };
-            enterAlternate(true);
-            x = 0;
-            y = 0;
-          } else {
-            leaveAlternate();
-            x = clampCol(saved.x);
-            y = clampRow(saved.y);
-            attrs = { ...saved.attrs };
-            modes.origin = saved.origin;
-          }
-          break;
-        case 2004:
-          modes.bracketedPaste = on;
-          break;
-        case 2026:
-          modes.syncOutput = on;
-          break;
-        default:
-          break;
-      }
-    }
-    emitMode();
-  }
-  function clampCol(value) {
-    return Math.max(0, Math.min(buffer.cols - 1, value));
-  }
-  function clampRow(value) {
-    return Math.max(0, Math.min(buffer.rows - 1, value));
-  }
-  function nextTab(from) {
-    for (let col = from + 1; col < buffer.cols; col++) if (tabs.has(col)) return col;
-    return buffer.cols - 1;
-  }
-  function previousTab(from) {
-    for (let col = from - 1; col >= 0; col--) if (tabs.has(col)) return col;
-    return 0;
-  }
-  function escape2(final) {
-    switch (final) {
-      case "D":
-        indexDown();
-        break;
-      case "E":
-        x = 0;
-        indexDown();
-        break;
-      case "M":
-        indexUp();
-        break;
-      case "7":
-        saved = { x, y, attrs: { ...attrs }, origin: modes.origin };
-        break;
-      case "8":
-        x = clampCol(saved.x);
-        y = clampRow(saved.y);
-        attrs = { ...saved.attrs };
-        break;
-      case "c":
-        reset();
-        break;
-      case "H":
-        tabs.add(x);
-        break;
-      default:
-        break;
-    }
-  }
-  function reset() {
-    state = "ground";
-    params = "";
-    prefix = "";
-    intermediate = "";
-    osc = "";
-    dcsSkip = false;
-    charsetG0 = "ascii";
-    list = [];
-    alt = false;
-    modes.alt = false;
-    buffer = primary;
-    primary.reset();
-    alternate.reset();
-    x = 0;
-    y = 0;
-    attrs = { ...DEFAULT_ATTR };
-    saved = { x: 0, y: 0, attrs: { ...DEFAULT_ATTR }, origin: false };
-    currentLink = null;
-    scrollTop = 0;
-    scrollBottom = primary.rows - 1;
-    tabs = defaultTabs(primary.cols);
-    cursorStyle = "block";
-    cursorBlink = true;
-    modes = {
-      ...modes,
-      wrap: true,
-      origin: false,
-      insert: false,
-      cursor: true,
-      appCursor: false,
-      bracketedPaste: false,
-      mouse: "off",
-      sgrMouse: false,
-      focus: false,
-      syncOutput: false,
-      altScroll: false
-    };
-    markAll();
-  }
-  function dispatchOsc(payload) {
-    const semicolon = payload.indexOf(";");
-    const command = semicolon === -1 ? payload : payload.slice(0, semicolon);
-    const body = semicolon === -1 ? "" : payload.slice(semicolon + 1);
-    for (const listener of listeners2.osc) listener({ command, body });
-    if (command === "0" || command === "2") {
-      title = body;
-      damage.title = true;
-      for (const listener of listeners2.title) listener(title);
-      return;
-    }
-    if (command === "7") {
-      cwd = fileUriToPath(body) ?? body;
-      return;
-    }
-    if (command === "8") {
-      const split = body.indexOf(";");
-      const uri = split === -1 ? "" : body.slice(split + 1);
-      currentLink = uri === "" ? null : uri;
-    }
-  }
-  function write(data) {
-    if (typeof data !== "string" || data === "") return;
-    const length = data.length;
-    let i = 0;
-    while (i < length) {
-      if (state === "ground") {
-        let asciiEnd = i;
-        while (asciiEnd < length) {
-          const code2 = data.charCodeAt(asciiEnd);
-          if (code2 < 32 || code2 >= 127 || code2 === 27) break;
-          asciiEnd++;
-        }
-        if (asciiEnd > i) {
-          if (charsetG0 === "ascii") writeAsciiRun(data, i, asciiEnd);
-          else writeText(data.slice(i, asciiEnd));
-          i = asciiEnd;
-          continue;
-        }
-        let wideEnd = i;
-        while (wideEnd < length) {
-          const code2 = data.charCodeAt(wideEnd);
-          if (code2 < 32 || code2 === 127 || code2 === 27 || code2 <= 126) break;
-          wideEnd++;
-        }
-        if (wideEnd > i) {
-          writeText(data.slice(i, wideEnd));
-          i = wideEnd;
-          continue;
-        }
-        const code = data.charCodeAt(i);
-        i++;
-        if (code === 27) {
-          state = "escape";
-          intermediate = "";
-          continue;
-        }
-        if (code === 13) {
-          carriageReturn();
-          continue;
-        }
-        if (code === 10 || code === 11 || code === 12) {
-          lineFeed();
-          continue;
-        }
-        if (code === 8) {
-          x = Math.max(0, x - 1);
-          continue;
-        }
-        if (code === 9) {
-          x = nextTab(x);
-          continue;
-        }
-        if (code === 7) {
-          bell++;
-          damage.bell++;
-          for (const listener of listeners2.bell) listener();
-          continue;
-        }
-        continue;
-      }
-      if (state === "escape") {
-        const ch = data[i++];
-        if (ch === "[") {
-          state = "csi";
-          params = "";
-          prefix = "";
-          intermediate = "";
-          continue;
-        }
-        if (ch === "]") {
-          state = "osc";
-          osc = "";
-          continue;
-        }
-        if (ch === "P" || ch === "^" || ch === "_") {
-          state = "dcs";
-          dcsSkip = true;
-          continue;
-        }
-        if (ch === "(" || ch === ")" || ch === "*" || ch === "+") {
-          state = "charset";
-          intermediate = ch;
-          continue;
-        }
-        if (ch === "#") {
-          state = "hash";
-          continue;
-        }
-        state = "ground";
-        escape2(ch);
-        continue;
-      }
-      if (state === "charset") {
-        const ch = data[i++];
-        state = "ground";
-        if (intermediate === "(") charsetG0 = ch === "0" ? "dec" : "ascii";
-        continue;
-      }
-      if (state === "hash") {
-        i++;
-        state = "ground";
-        continue;
-      }
-      if (state === "csi") {
-        const ch = data[i++];
-        const code = ch.charCodeAt(0);
-        if (code >= 48 && code <= 59) {
-          params += ch;
-          continue;
-        }
-        if (code >= 60 && code <= 63) {
-          prefix = ch;
-          continue;
-        }
-        if (code >= 32 && code <= 47) {
-          intermediate += ch;
-          continue;
-        }
-        if (code >= 64 && code <= 126) {
-          state = "ground";
-          list = parseParams(params);
-          csi(ch);
-          params = "";
-          prefix = "";
-          intermediate = "";
-          continue;
-        }
-        state = "ground";
-        continue;
-      }
-      if (state === "osc") {
-        const ch = data[i++];
-        if (ch === "\x07") {
-          state = "ground";
-          dispatchOsc(osc);
-          osc = "";
-          continue;
-        }
-        if (ch === "\x1B") {
-          state = "oscEsc";
-          continue;
-        }
-        osc += ch;
-        if (osc.length > 8192) {
-          state = "ground";
-          osc = "";
-        }
-        continue;
-      }
-      if (state === "oscEsc") {
-        const ch = data[i++];
-        state = "ground";
-        if (ch === "\\") dispatchOsc(osc);
-        osc = "";
-        continue;
-      }
-      if (state === "dcs") {
-        const ch = data[i++];
-        if (ch === "\x1B") {
-          state = "dcsEsc";
-          continue;
-        }
-        continue;
-      }
-      if (state === "dcsEsc") {
-        i++;
-        state = "ground";
-        dcsSkip = false;
-        continue;
-      }
-    }
-  }
-  function parseParams(raw) {
-    if (raw === "") return [];
-    const out = [];
-    for (const part of raw.replace(/[:]/gu, ";").split(";")) {
-      out.push(part === "" ? Number.NaN : Number(part));
-    }
-    return out;
-  }
-  function restoreCursor(cursorAbs, cursorX, evicted = 0) {
-    y = clampRow(cursorAbs - evicted - (buffer.count - buffer.rows));
-    x = clampCol(cursorX);
-  }
-  function reflowPrimary(nextCols, nextRows, cursorAbs, cursorX) {
-    const lines = primary.toArray();
-    const output = [];
-    let cursorOut = null;
-    let lastContentRow = -1;
-    let index = 0;
-    while (index < lines.length) {
-      const start = index;
-      const group = [];
-      while (index < lines.length) {
-        group.push(lines[index]);
-        const more = lines[index].wrapped;
-        index++;
-        if (!more) break;
-      }
-      const cells = [];
-      for (const line of group) {
-        const limit = Math.min(line.cells.length, primary.cols);
-        for (let col = 0; col < limit; col++) {
-          const cell = line.cells[col];
-          if (cell !== void 0 && cell.w === 0) continue;
-          cells.push(cell);
-        }
-      }
-      while (cells.length > 0 && cells[cells.length - 1] === void 0) cells.pop();
-      const rows2 = wrapCells(cells, nextCols);
-      if (cursorAbs >= start && cursorAbs < index) {
-        const rowInGroup = cursorAbs - start;
-        let offset = 0;
-        const advance = (cell) => cell === void 0 ? 1 : cell.w === 0 ? 0 : cell.w || 1;
-        for (let r = 0; r < rowInGroup; r++) {
-          for (let col = 0; col < group[r].cells.length; col++) offset += advance(group[r].cells[col]);
-        }
-        for (let col = 0; col < Math.min(cursorX, group[rowInGroup].cells.length); col++) offset += advance(group[rowInGroup].cells[col]);
-        let remaining = offset;
-        for (let r = 0; r < rows2.length && cursorOut === null; r++) {
-          for (let col = 0; col < nextCols; col++) {
-            const cell = rows2[r][col];
-            const width = cell === void 0 ? 1 : cell.w === 0 ? 0 : cell.w || 1;
-            if (remaining < width) {
-              cursorOut = { row: output.length + r, col };
-              break;
-            }
-            remaining -= width;
-          }
-        }
-        if (cursorOut === null) cursorOut = { row: output.length + rows2.length - 1, col: nextCols - 1 };
-      }
-      for (let r = 0; r < rows2.length; r++) {
-        if (rows2[r].some((cell) => cell !== void 0)) lastContentRow = output.length;
-        output.push(blankLine(nextCols, primary.nextSeq++, rows2[r], r < rows2.length - 1));
-      }
-    }
-    const keep = Math.max(lastContentRow + 1, cursorOut === null ? 0 : cursorOut.row + 1, Math.min(nextRows, output.length));
-    if (keep > 0 && keep < output.length) output.length = keep;
-    primary.rebuild(nextCols, nextRows, primary.scrollback, output);
-    if (cursorOut !== null) {
-      const evicted = Math.max(0, output.length - primary.count);
-      y = clampRow(cursorOut.row - evicted - (primary.count - nextRows));
-      x = clampCol(cursorOut.col);
-    } else {
-      y = clampRow(y);
-      x = clampCol(x);
-    }
-  }
-  function resizeAlt(nextCols, nextRows, cursorAbs, cursorX) {
-    alternate.resizeKeepTop(nextCols, nextRows);
-    if (buffer === alternate && cursorAbs >= 0) {
-      alternate.rows = nextRows;
-      y = clampRow(cursorAbs);
-      x = clampCol(cursorX);
-    }
-  }
-  return {
-    write,
-    reset,
-    resize(cols2, rows2) {
-      cols2 = Math.max(2, Math.trunc(Number(cols2) || primary.cols));
-      rows2 = Math.max(1, Math.trunc(Number(rows2) || primary.rows));
-      if (cols2 === primary.cols && rows2 === primary.rows) return false;
-      const active = buffer;
-      const cursorAbs = active.count - active.rows + y;
-      const cursorX = x;
-      const widthChanged = cols2 !== primary.cols;
-      if (widthChanged) {
-        if (active === primary) reflowPrimary(cols2, rows2, cursorAbs, cursorX);
-        else reflowPrimary(cols2, rows2, -1, 0);
-        resizeAlt(cols2, rows2, active === alternate ? cursorAbs : -1, cursorX);
-      } else if (rows2 !== active.rows) {
-        if (active === primary) {
-          const previousCount = primary.count;
-          primary.setRows(rows2);
-          restoreCursor(cursorAbs, cursorX, Math.max(0, previousCount - primary.count));
-          alternate.rows = rows2;
-          alternate.setRows(rows2);
-        } else {
-          alternate.resizeKeepTop(alternate.cols, rows2);
-          restoreCursor(cursorAbs, cursorX);
-          primary.setRows(rows2);
-        }
-      }
-      scrollTop = 0;
-      scrollBottom = rows2 - 1;
-      tabs = defaultTabs(cols2);
-      x = clampCol(x);
-      y = clampRow(y);
-      markAll();
-      return true;
-    },
-    viewport,
-    viewportAt,
-    /** Absolute buffer index of the viewport's first row, at a scrollback offset. */
-    topRow(offset = 0) {
-      const maxOffset = buffer === primary ? Math.max(0, buffer.count - buffer.rows) : 0;
-      const fromBottom = Math.min(Math.max(0, offset), maxOffset);
-      return Math.max(0, buffer.count - buffer.rows - fromBottom);
-    },
-    /** One row by absolute buffer index, for selection and copy. */
-    lineAt(index) {
-      return buffer.at(index);
-    },
-    lineSeqAt(index) {
-      return buffer.at(index)?.seq ?? -1;
-    },
-    indexOfSeq(seq) {
-      return buffer.indexOfSeq(seq);
-    },
-    /** Total rows held, scrollback included. */
-    get bufferRows() {
-      return buffer.count;
-    },
-    get cols() {
-      return buffer.cols;
-    },
-    get rows() {
-      return buffer.rows;
-    },
-    get alt() {
-      return alt;
-    },
-    get title() {
-      return title;
-    },
-    get cwd() {
-      return cwd;
-    },
-    get bellCount() {
-      return bell;
-    },
-    get modes() {
-      return { ...modes };
-    },
-    get cursor() {
-      return { x, y, visible: modes.cursor, style: cursorStyle, blink: cursorBlink };
-    },
-    get attrs() {
-      return { ...attrs };
-    },
-    get scrollbackRows() {
-      return buffer === primary ? Math.max(0, buffer.count - buffer.rows) : 0;
-    },
-    get scrollbackBytes() {
-      return buffer.bytes;
-    },
-    get firstSeq() {
-      return buffer.firstSeq;
-    },
-    get dirtyAll() {
-      return damage.full;
-    },
-    get damage() {
-      return damage;
-    },
-    markFull() {
-      markAll();
-    },
-    consumeDamage() {
-      const out = damage;
-      damage = emptyDamage();
-      damage.full = false;
-      return out;
-    },
-    clearDirty() {
-      damage.full = false;
-      damage.rows.clear();
-      damage.scrolls.length = 0;
-    },
-    onTitle(listener) {
-      listeners2.title.push(listener);
-      return () => {
-        const i = listeners2.title.indexOf(listener);
-        if (i >= 0) listeners2.title.splice(i, 1);
-      };
-    },
-    onBell(listener) {
-      listeners2.bell.push(listener);
-      return () => {
-        const i = listeners2.bell.indexOf(listener);
-        if (i >= 0) listeners2.bell.splice(i, 1);
-      };
-    },
-    onOsc(listener) {
-      listeners2.osc.push(listener);
-      return () => {
-        const i = listeners2.osc.indexOf(listener);
-        if (i >= 0) listeners2.osc.splice(i, 1);
-      };
-    },
-    onMode(listener) {
-      listeners2.mode.push(listener);
-      return () => {
-        const i = listeners2.mode.indexOf(listener);
-        if (i >= 0) listeners2.mode.splice(i, 1);
-      };
-    }
-  };
-  function viewport() {
-    const start = Math.max(0, buffer.count - buffer.rows);
-    return buffer.slice(start, buffer.rows);
-  }
-  function viewportAt(offset = 0) {
-    const maxOffset = buffer === primary ? Math.max(0, buffer.count - buffer.rows) : 0;
-    const fromBottom = Math.min(Math.max(0, offset), maxOffset);
-    const start = Math.max(0, buffer.count - buffer.rows - fromBottom);
-    return buffer.slice(start, buffer.rows);
-  }
-}
-var segmenter = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function" ? new Intl.Segmenter(void 0, { granularity: "grapheme" }) : null;
-function fileUriToPath(value) {
-  if (!value.startsWith("file://")) return null;
-  try {
-    const url = new URL(value);
-    return decodeURIComponent(url.pathname);
-  } catch {
-    return null;
-  }
-}
-
-// src/client/vt/render.js
-var TRUECOLOR2 = 1 << 24;
-var FLAG2 = { bold: 1, dim: 2, italic: 4, underline: 8, blink: 16, inverse: 32, invisible: 64, strike: 128, overline: 256 };
-var BASE16 = [
-  "#000000",
-  "#cd0000",
-  "#00cd00",
-  "#cdcd00",
-  "#0000ee",
-  "#cd00cd",
-  "#00cdcd",
-  "#e5e5e5",
-  "#7f7f7f",
-  "#ff0000",
-  "#00ff00",
-  "#ffff00",
-  "#5c5cff",
-  "#ff00ff",
-  "#00ffff",
-  "#ffffff"
-];
-var BASE16_LIGHT = [
-  "#000000",
-  "#cc0000",
-  "#4e9a06",
-  "#c4a000",
-  "#3465a4",
-  "#75507b",
-  "#06989a",
-  "#d3d7cf",
-  "#555753",
-  "#ef2929",
-  "#8ae234",
-  "#fce94f",
-  "#729fcf",
-  "#ad7fa8",
-  "#34e2e2",
-  "#eeeeec"
-];
-var paletteCache = { dark: null, light: null };
-function palette256(dark = true) {
-  const slot = dark ? "dark" : "light";
-  if (paletteCache[slot]) return paletteCache[slot];
-  const colors = (dark ? BASE16 : BASE16_LIGHT).slice();
-  const steps = [0, 95, 135, 175, 215, 255];
-  for (let r = 0; r < 6; r++) {
-    for (let g = 0; g < 6; g++) {
-      for (let b = 0; b < 6; b++) colors.push(rgbHex(steps[r], steps[g], steps[b]));
-    }
-  }
-  for (let i = 0; i < 24; i++) {
-    const level = 8 + i * 10;
-    colors.push(rgbHex(level, level, level));
-  }
-  paletteCache[slot] = colors;
-  return colors;
-}
-function rgbHex(r, g, b) {
-  return `#${[r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
-}
-function colorCss(value, fallback, dark = true) {
-  if (value === -1 || value === void 0 || value === null) return fallback;
-  if (value & TRUECOLOR2) {
-    const rgb = value & 16777215;
-    return rgbHex(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
-  }
-  return palette256(dark)[value] ?? fallback;
-}
-function escapeHtml(text) {
-  if (text === "&") return "&amp;";
-  if (text === "<") return "&lt;";
-  if (text === ">") return "&gt;";
-  if (text === '"') return "&quot;";
-  if (text === "'") return "&#39;";
-  return text;
-}
-function signature(cell, theme) {
-  const inverse = (cell.fl & FLAG2.inverse) !== 0;
-  const dark = theme.dark !== false;
-  const fg = colorCss(inverse ? cell.bg : cell.fg, inverse ? theme.bg : theme.fg, dark);
-  const bg = colorCss(inverse ? cell.fg : cell.bg, inverse ? theme.fg : theme.bg, dark);
-  const parts = [];
-  if (cell.fl & FLAG2.bold) parts.push("font-weight:600");
-  if (cell.fl & FLAG2.dim) parts.push("opacity:.65");
-  if (cell.fl & FLAG2.italic) parts.push("font-style:italic");
-  if (cell.fl & FLAG2.underline) parts.push("text-decoration:underline");
-  if (cell.fl & FLAG2.strike) parts.push("text-decoration:line-through");
-  if (cell.fl & FLAG2.invisible) parts.push("visibility:hidden");
-  if (cell.fl & FLAG2.overline) parts.push("text-decoration:overline");
-  if (cell.link) parts.push("cursor:pointer", "text-decoration:underline");
-  if (cell.bg !== -1 || inverse) parts.push(`background:${bg}`);
-  parts.push(`color:${fg}`);
-  return parts.join(";");
-}
-function rowHtml(line, theme) {
-  const cells = line?.cells ?? [];
-  let html = "";
-  let run = "";
-  let runStyle = null;
-  let pendingBlanks = 0;
-  const flushBlanks = () => {
-    if (pendingBlanks > 0 && runStyle !== null) run += " ".repeat(pendingBlanks);
-    pendingBlanks = 0;
-  };
-  const flush = () => {
-    if (run !== "") html += `<span style="${runStyle}">${run}</span>`;
-    run = "";
-  };
-  for (let i = 0; i < cells.length; i++) {
-    const cell = cells[i];
-    if (!cell) {
-      pendingBlanks++;
-      continue;
-    }
-    if (cell.w === 0) continue;
-    const style = signature(cell, theme);
-    if (style !== runStyle) {
-      flush();
-      runStyle = style;
-    }
-    flushBlanks();
-    run += escapeHtml(cell.c);
-  }
-  flush();
-  return html;
-}
-function createRenderer({ container, doc = globalThis.document, theme = () => ({ fg: "#d4d4d4", bg: "#1e1e1e" }), font = () => ({ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 13 }) } = {}) {
-  const rowsEl = doc.createElement("div");
-  rowsEl.className = "ce-term-rows";
-  const selectionEl = doc.createElement("div");
-  selectionEl.className = "ce-term-selection";
-  const cursorEl = doc.createElement("div");
-  cursorEl.className = "ce-term-cursor";
-  const measureEl = doc.createElement("span");
-  measureEl.className = "ce-term-measure";
-  measureEl.textContent = "MMMMMMMMMM";
-  container.appendChild(rowsEl);
-  container.appendChild(selectionEl);
-  container.appendChild(cursorEl);
-  container.appendChild(measureEl);
-  let cellWidth2 = 8;
-  let rowHeight = 16;
-  const rowEls = [];
-  const versions = [];
-  const seqs = [];
-  const cache = /* @__PURE__ */ new WeakMap();
-  let themeValue = theme();
-  let themeKey = signatureTheme(themeValue);
-  let generation = 0;
-  let lastCursor = null;
-  let scrollbar = null;
-  let searchLayer = null;
-  let copyCursor = null;
-  let searchRects = [];
-  let stats = { paintedRows: 0, movedRows: 0, ms: 0 };
-  function signatureTheme(value) {
-    return `${value.fg ?? ""}|${value.bg ?? ""}|${value.selection ?? ""}`;
-  }
-  function measure() {
-    const { fontFamily, fontSize } = font();
-    const css = `${fontSize}px ${fontFamily}`;
-    measureEl.style.font = css;
-    rowsEl.style.font = css;
-    rowsEl.style.fontKerning = "none";
-    const width = measureEl.getBoundingClientRect().width / 10;
-    if (width > 0) cellWidth2 = width;
-    const style2 = doc.defaultView?.getComputedStyle?.(rowsEl);
-    const lineHeight = style2 ? Number.parseFloat(style2.lineHeight) : Number.NaN;
-    rowHeight = Number.isFinite(lineHeight) && lineHeight > 0 ? lineHeight : Math.ceil(font().fontSize * 1.2);
-    for (const el2 of rowEls) {
-      el2.style.height = `${rowHeight}px`;
-      el2.style.lineHeight = `${rowHeight}px`;
-    }
-    return { cellWidth: cellWidth2, rowHeight };
-  }
-  function ensureRows(count) {
-    while (rowEls.length < count) {
-      const el2 = doc.createElement("div");
-      el2.className = "ce-term-row";
-      el2.style.height = `${rowHeight}px`;
-      el2.style.lineHeight = `${rowHeight}px`;
-      rowsEl.appendChild(el2);
-      rowEls.push(el2);
-      versions.push(-1);
-      seqs.push(-1);
-    }
-    while (rowEls.length > count) {
-      const el2 = rowEls.pop();
-      el2.remove();
-      versions.pop();
-      seqs.pop();
-    }
-  }
-  function rotateRows(shift) {
-    const count = rowEls.length;
-    if (count === 0) return 0;
-    const amount = (shift % count + count) % count;
-    if (amount === 0) return 0;
-    const movedEls = rowEls.splice(0, amount);
-    for (const el2 of movedEls) rowsEl.appendChild(el2);
-    rowEls.push(...movedEls);
-    const movedVersions = versions.splice(0, amount);
-    versions.push(...movedVersions);
-    const movedSeqs = seqs.splice(0, amount);
-    seqs.push(...movedSeqs);
-    for (let i = count - amount; i < count; i++) {
-      versions[i] = -1;
-      seqs[i] = -1;
-    }
-    return amount;
-  }
-  function lineHtml(line, key) {
-    const cached = cache.get(line);
-    if (cached !== void 0 && cached.version === line.version && cached.key === key) return cached.html;
-    const html = rowHtml(line, themeValue);
-    cache.set(line, { version: line.version, key, html });
-    return html;
-  }
-  function paint(screen, { offset = 0, damage = null, hideCursor = false } = {}) {
-    const started = typeof performance !== "undefined" ? performance.now() : Date.now();
-    themeValue = theme();
-    const nextThemeKey = signatureTheme(themeValue);
-    const themeChanged = nextThemeKey !== themeKey;
-    if (themeChanged) {
-      themeKey = nextThemeKey;
-      invalidate();
-    }
-    const lines = screen.viewportAt(offset);
-    ensureRows(lines.length);
-    if (damage?.full) invalidate();
-    let moved = 0;
-    const scrolls = damage?.scrolls ?? [];
-    const canScroll = damage !== null && !damage.full && offset === 0 && scrolls.length > 0 && scrolls.every((entry) => entry.whole === true);
-    if (canScroll) moved = rotateRows(scrolls.reduce((sum, entry) => sum + entry.shift, 0));
-    let painted = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const seq = line?.seq ?? -1;
-      const version = line?.version ?? 0;
-      if (seqs[i] === seq && versions[i] === version && !themeChanged) continue;
-      const html = line === void 0 ? "" : lineHtml(line, `${themeKey}:${generation}`);
-      if (rowEls[i].innerHTML !== html) rowEls[i].innerHTML = html;
-      seqs[i] = seq;
-      versions[i] = version;
-      painted++;
-    }
-    const cursor = screen.cursor;
-    const show = cursor.visible && offset === 0 && !hideCursor;
-    cursorEl.style.display = show ? "block" : "none";
-    if (show) {
-      const style = cursor.style === "bar" ? "ce-term-cursor-bar" : cursor.style === "underline" ? "ce-term-cursor-underline" : "ce-term-cursor-block";
-      const cursorClass = `${style}${cursor.blink ? " ce-term-cursor-blink" : ""}`;
-      if (lastCursor !== cursorClass) {
-        cursorEl.className = `ce-term-cursor ${cursorClass}`;
-        lastCursor = cursorClass;
-      }
-      cursorEl.style.transform = `translate(${cursor.x * cellWidth2}px, ${cursor.y * rowHeight}px)`;
-      cursorEl.style.width = `${cellWidth2}px`;
-      cursorEl.style.height = `${rowHeight}px`;
-    }
-    stats = {
-      paintedRows: painted,
-      movedRows: moved,
-      ms: (typeof performance !== "undefined" ? performance.now() : Date.now()) - started
-    };
-    return stats;
-  }
-  function paintScrollbar(metrics) {
-    const maxOffset = Math.max(0, metrics?.maxOffset ?? 0);
-    if (maxOffset <= 0 && scrollbar === null) return null;
-    if (scrollbar === null) {
-      const track2 = doc.createElement("div");
-      track2.className = "ce-term-scrollbar";
-      const thumb2 = doc.createElement("div");
-      thumb2.className = "ce-term-scrollbar-thumb";
-      track2.appendChild(thumb2);
-      container.appendChild(track2);
-      scrollbar = { track: track2, thumb: thumb2 };
-    }
-    const { track, thumb } = scrollbar;
-    if (maxOffset <= 0) {
-      track.style.display = "none";
-      return null;
-    }
-    const viewportRows = Math.max(1, metrics.viewportRows ?? 1);
-    const trackHeight = Math.max(1, metrics.trackHeight ?? viewportRows * rowHeight);
-    const thumbHeight = Math.max(12, Math.round(viewportRows / (maxOffset + viewportRows) * trackHeight));
-    const travel = Math.max(0, trackHeight - thumbHeight);
-    const ratio = Math.min(1, Math.max(0, (metrics?.offset ?? 0) / maxOffset));
-    track.style.display = "block";
-    thumb.style.height = `${thumbHeight}px`;
-    thumb.style.transform = `translateY(${Math.round((1 - ratio) * travel)}px)`;
-    return { thumbHeight, trackHeight, travel };
-  }
-  function paintSearch(rects) {
-    const requested = Array.isArray(rects) ? rects : [];
-    if (requested.length === 0 && searchLayer === null) return;
-    if (searchLayer === null) {
-      searchLayer = doc.createElement("div");
-      searchLayer.className = "ce-term-search-layer";
-      container.appendChild(searchLayer);
-    }
-    const wanted = requested;
-    while (searchLayer.children.length < wanted.length) {
-      const el2 = doc.createElement("div");
-      el2.className = "ce-term-search-rect";
-      searchLayer.appendChild(el2);
-      searchRects.push(el2);
-    }
-    while (searchLayer.children.length > wanted.length) {
-      const el2 = searchLayer.children[searchLayer.children.length - 1];
-      el2.remove();
-      searchRects.pop();
-    }
-    for (let i = 0; i < wanted.length; i++) {
-      const rect = wanted[i];
-      const el2 = searchRects[i];
-      el2.className = `ce-term-search-rect${rect.current ? " ce-term-search-current" : ""}`;
-      el2.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
-      el2.style.width = `${rect.width}px`;
-      el2.style.height = `${rect.height}px`;
-    }
-  }
-  function cellAt(clientX, clientY) {
-    const box = rowsEl.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return null;
-    const x = Math.floor((clientX - box.left) / cellWidth2);
-    const y = Math.floor((clientY - box.top) / rowHeight);
-    if (x < 0 || y < 0) return null;
-    return { x: Math.min(x, Math.max(0, Math.round(box.width / cellWidth2) - 1)), y };
-  }
-  function invalidate() {
-    for (let i = 0; i < versions.length; i++) versions[i] = -1;
-    generation++;
-  }
-  function paintCopyCursor(rect) {
-    if (rect === null || rect === void 0) {
-      if (copyCursor !== null) copyCursor.style.display = "none";
-      return;
-    }
-    if (copyCursor === null) {
-      copyCursor = doc.createElement("div");
-      copyCursor.className = "ce-term-copy-cursor";
-      container.appendChild(copyCursor);
-    }
-    copyCursor.style.display = "block";
-    copyCursor.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
-    copyCursor.style.width = `${rect.width}px`;
-    copyCursor.style.height = `${rect.height}px`;
-  }
-  function paintSelection(rects) {
-    const wanted = Array.isArray(rects) ? rects : [];
-    while (selectionEl.children.length < wanted.length) {
-      const el2 = doc.createElement("div");
-      el2.className = "ce-term-selection-rect";
-      selectionEl.appendChild(el2);
-    }
-    while (selectionEl.children.length > wanted.length) {
-      selectionEl.children[selectionEl.children.length - 1].remove();
-    }
-    for (let i = 0; i < wanted.length; i++) {
-      const rect = wanted[i];
-      const style = selectionEl.children[i].style;
-      style.transform = `translate(${rect.left}px, ${rect.top}px)`;
-      style.width = `${rect.width}px`;
-      style.height = `${rect.height}px`;
-    }
-  }
-  return {
-    measure,
-    cellAt,
-    paint,
-    paintSelection,
-    paintCopyCursor,
-    paintScrollbar,
-    paintSearch,
-    invalidate,
-    get cellWidth() {
-      return cellWidth2;
-    },
-    get rowHeight() {
-      return rowHeight;
-    },
-    get stats() {
-      return stats;
-    },
-    get scrollbarElement() {
-      return scrollbar?.track ?? null;
-    },
-    /** Size in device pixels consumed by the current grid. */
-    gridSize(cols, rows) {
-      return { width: cols * cellWidth2, height: rows * rowHeight };
-    },
-    dispose() {
-      rowsEl.remove();
-      selectionEl.remove();
-      cursorEl.remove();
-      measureEl.remove();
-      scrollbar?.track.remove();
-      searchLayer?.remove();
-      copyCursor?.remove();
-      rowEls.length = 0;
-      versions.length = 0;
-      seqs.length = 0;
-      searchRects.length = 0;
-    }
-  };
-}
-
-// src/client/vt/keys.js
-function modifierFor(event) {
-  let value = 1;
-  if (event.shiftKey) value += 1;
-  if (event.altKey) value += 2;
-  if (event.ctrlKey) value += 4;
-  if (event.metaKey) value += 8;
-  return value;
-}
-var CURSOR_KEYS = {
-  ArrowUp: ["A", "A"],
-  ArrowDown: ["B", "B"],
-  ArrowRight: ["C", "C"],
-  ArrowLeft: ["D", "D"],
-  Home: ["H", "H"],
-  End: ["F", "F"]
-};
-var TILDE_KEYS = {
-  Insert: 2,
-  Delete: 3,
-  PageUp: 5,
-  PageDown: 6,
-  F5: 15,
-  F6: 17,
-  F7: 18,
-  F8: 19,
-  F9: 20,
-  F10: 21,
-  F11: 23,
-  F12: 24
-};
-var SS3_KEYS = { F1: "P", F2: "Q", F3: "R", F4: "S" };
-function keyToBytes(event, modes = {}) {
-  const { key, ctrlKey, altKey, metaKey, shiftKey } = event;
-  if (key === void 0) return null;
-  const modified = modifierFor(event) !== 1;
-  if (ctrlKey && !altKey && !metaKey && key.length === 1) {
-    const upper = key.toUpperCase();
-    if (upper >= "A" && upper <= "Z") return String.fromCharCode(upper.charCodeAt(0) - 64);
-    if (key === " ") return "\0";
-    if (key === "[") return "\x1B";
-    if (key === "\\") return "";
-    if (key === "]") return "";
-    if (key === "^") return "";
-    if (key === "_" || key === "-") return "";
-    if (key === "?") return "";
-    if (key === "@") return "\0";
-    return null;
-  }
-  if (key === "Enter") return altKey ? "\x1B\r" : "\r";
-  if (key === "Tab") return shiftKey ? "\x1B[Z" : "	";
-  if (key === "Backspace") return ctrlKey ? "\b" : "";
-  if (key === "Escape") return "\x1B";
-  if (key === " ") return ctrlKey ? "\0" : null;
-  const cursor = CURSOR_KEYS[key];
-  if (cursor) {
-    const [final, ss32] = cursor;
-    if (!modified && modes.appCursor) return `\x1BO${ss32}`;
-    if (!modified) return `\x1B[${final}`;
-    return `\x1B[1;${modifierFor(event)}${final}`;
-  }
-  const tilde = TILDE_KEYS[key];
-  if (tilde !== void 0) {
-    return modified ? `\x1B[${tilde};${modifierFor(event)}~` : `\x1B[${tilde}~`;
-  }
-  const ss3 = SS3_KEYS[key];
-  if (ss3) {
-    return modified ? `\x1B[1;${modifierFor(event)}${ss3}` : `\x1BO${ss3}`;
-  }
-  return null;
-}
-function utf8Bytes(code) {
-  if (code <= 127) return 1;
-  if (code <= 2047) return 2;
-  if (code <= 65535) return 3;
-  return 4;
-}
-function normalisePaste(text) {
-  return text.replace(/\r\n/gu, "\r").replace(/\n/gu, "\r");
-}
-function pasteChunks(text, bracketed, maxBytes = 32 * 1024) {
-  if (typeof text !== "string" || text === "") return [];
-  const normalised = normalisePaste(text);
-  if (normalised === "") return [];
-  const limit = Math.max(1, Math.trunc(maxBytes));
-  const chunks = [];
-  let current = "";
-  let bytes = 0;
-  for (const char of normalised) {
-    const size = utf8Bytes(char.codePointAt(0) ?? 32);
-    if (current !== "" && bytes + size > limit) {
-      chunks.push(current);
-      current = "";
-      bytes = 0;
-    }
-    current += char;
-    bytes += size;
-  }
-  if (current !== "") chunks.push(current);
-  if (!bracketed) return chunks;
-  chunks[0] = `\x1B[200~${chunks[0]}`;
-  chunks[chunks.length - 1] += "\x1B[201~";
-  return chunks;
-}
-
-// src/client/vt/selection.js
-function normalizeSelection(selection) {
-  if (!selection?.anchor || !selection?.head) return { start: null, end: null, empty: true };
-  const { anchor, head } = selection;
-  const anchorFirst = anchor.row < head.row || anchor.row === head.row && anchor.col <= head.col;
-  return {
-    start: anchorFirst ? anchor : head,
-    end: anchorFirst ? head : anchor,
-    empty: anchor.row === head.row && anchor.col === head.col
-  };
-}
-function selectionRow(selection, row, cols) {
-  const { start, end, empty } = normalizeSelection(selection);
-  if (empty || start === null) return null;
-  if (row < start.row || row > end.row) return null;
-  const from = row === start.row ? start.col : 0;
-  const to = row === end.row ? end.col : cols;
-  return to > from ? { from, to: Math.min(to, cols) } : null;
-}
-function lineText(line) {
-  if (!line?.cells) return "";
-  let text = "";
-  for (const cell of line.cells) {
-    if (!cell || cell.w === 0) continue;
-    text += cell.c;
-  }
-  return text.replace(/\s+$/u, "");
-}
-function selectionText(selection, lineAt, cols) {
-  const { start, end, empty } = normalizeSelection(selection);
-  if (empty || start === null) return "";
-  const out = [];
-  for (let row = start.row; row <= end.row; row++) {
-    const line = lineAt(row);
-    if (!line) continue;
-    const span = selectionRow(selection, row, cols);
-    if (!span) continue;
-    let text = "";
-    for (let col = span.from; col < span.to; col++) {
-      const cell = line.cells[col];
-      if (!cell || cell.w === 0) continue;
-      text += cell.c;
-    }
-    const lastRow = row === end.row;
-    if (!lastRow && line.wrapped) out.push(text);
-    else out.push(lastRow ? text : `${text}
-`);
-  }
-  return out.join("");
-}
-var WORD_RE = /[\p{L}\p{N}_\-./\\:@~+]$/u;
-function wordRange(line, col) {
-  const cells = line?.cells ?? [];
-  const charAt = (index) => {
-    const cell = cells[index];
-    if (!cell || cell.w === 0) return "";
-    return cell.c;
-  };
-  if (!WORD_RE.test(charAt(col))) return { from: col, to: Math.min(col + 1, cells.length) };
-  let from = col;
-  while (from > 0 && WORD_RE.test(charAt(from - 1))) from--;
-  let to = col + 1;
-  while (to < cells.length && WORD_RE.test(charAt(to))) to++;
-  return { from, to };
-}
-function selectWord(line, row, col) {
-  const { from, to } = wordRange(line, col);
-  return { anchor: { row, col: from }, head: { row, col: to } };
-}
-function selectLine(row, cols) {
-  return { anchor: { row, col: 0 }, head: { row, col: cols } };
-}
-function selectAll(rows, cols) {
-  return { anchor: { row: 0, col: 0 }, head: { row: Math.max(0, rows - 1), col: cols } };
-}
-
-// src/client/vt/mouse.js
-var BUTTON = { left: 0, middle: 1, right: 2, wheelUp: 64, wheelDown: 65, wheelLeft: 66, wheelRight: 67 };
-var MOTION = 32;
-function modifierBits(event) {
-  return (event.shiftKey ? 4 : 0) | (event.altKey ? 8 : 0) | (event.ctrlKey ? 16 : 0);
-}
-function mouseOwned(modes) {
-  return modes?.mouse !== void 0 && modes.mouse !== "off";
-}
-function reportsMotion(mode) {
-  return mode === "1002" || mode === "1003";
-}
-function reportsHover(mode) {
-  return mode === "1003";
-}
-function encodeMouse(event, { protocol = "x10", mode = "1000" } = {}) {
-  const { action } = event;
-  if (action === "move" && !reportsHover(mode)) return null;
-  if (action === "drag" && !reportsMotion(mode)) return null;
-  if (action === "press" && mode === "off") return null;
-  const button = action === "move" ? 3 : BUTTON[event.button] ?? 0;
-  let code = button + modifierBits(event);
-  if (action === "drag" || action === "move") code += MOTION;
-  const wheel = button >= 64;
-  const column = Math.max(0, Math.trunc(event.x));
-  const row = Math.max(0, Math.trunc(event.y));
-  if (protocol === "sgr") {
-    const final = action === "release" && !wheel ? "m" : "M";
-    return `\x1B[<${code};${column + 1};${row + 1}${final}`;
-  }
-  if (column > 222 || row > 222) return null;
-  const released = action === "release" ? 3 : code;
-  const bytes = [32 + released, 33 + Math.min(column, 222), 33 + Math.min(row, 222)];
-  return `\x1B[M${String.fromCharCode(...bytes)}`;
-}
-function encodeWheel(event, options) {
-  if (!mouseOwned({ mouse: options?.mode })) return null;
-  return encodeMouse({ ...event, button: event.deltaY < 0 ? "wheelUp" : "wheelDown", action: "press" }, options);
-}
-
-// src/client/vt/search.js
-function lineSearchText(line) {
-  const columns = [];
-  const widths = [];
-  let text = "";
-  for (let col = 0; col < (line?.cells?.length ?? 0); col++) {
-    const cell = line.cells[col];
-    if (cell === void 0 || cell.w === 0) continue;
-    for (let i = 0; i < cell.c.length; i++) {
-      columns.push(col);
-      widths.push(cell.w || 1);
-    }
-    text += cell.c;
-  }
-  return { text, columns, widths };
-}
-function findInLine(line, seq, query, { caseSensitive = false } = {}) {
-  if (typeof query !== "string" || query === "" || !line?.cells) return [];
-  const sensitive = caseSensitive || /[A-Z]/u.test(query);
-  const { text, columns, widths } = lineSearchText(line);
-  const haystack = sensitive ? text : text.toLocaleLowerCase();
-  const needle = sensitive ? query : query.toLocaleLowerCase();
-  const matches = [];
-  let from = 0;
-  while (from <= haystack.length) {
-    const at = haystack.indexOf(needle, from);
-    if (at < 0) break;
-    const start = columns[at] ?? 0;
-    const last = at + needle.length - 1;
-    const end = (columns[last] ?? start) + (widths[last] ?? 1);
-    matches.push({ seq, col: start, width: Math.max(1, end - start), text: text.slice(at, at + needle.length) });
-    from = at + Math.max(1, needle.length);
-  }
-  return matches;
-}
-function searchScreen(screen, query, { caseSensitive = false, limit = 5e3 } = {}) {
-  if (typeof query !== "string" || query === "") return [];
-  const total = screen.bufferRows;
-  const matches = [];
-  for (let index = 0; index < total && matches.length < limit; index++) {
-    const line = screen.lineAt(index);
-    if (!line) continue;
-    for (const match of findInLine(line, line.seq, query, { caseSensitive })) {
-      matches.push(match);
-      if (matches.length >= limit) break;
-    }
-  }
-  return matches;
-}
-function offsetForRow(screen, index, margin = 2) {
-  const maxOffset = Math.max(0, screen.bufferRows - screen.rows);
-  const context = Math.min(Math.max(0, margin), Math.max(0, screen.rows - 1));
-  const desiredStart = Math.max(0, Math.min(maxOffset, index - context));
-  return Math.max(0, Math.min(maxOffset, screen.bufferRows - screen.rows - desiredStart));
-}
-
-// src/client/vt/copy.js
-var WORD = /[\p{L}\p{N}_]/u;
-function infoAt(screen, index) {
-  const line = screen.lineAt(index);
-  return { index, line, ...lineSearchText(line) };
-}
-function clampIndex(screen, index) {
-  return Math.max(0, Math.min(screen.bufferRows - 1, index));
-}
-function lastCol(info) {
-  if (info.text.length === 0) return 0;
-  const index = info.text.length - 1;
-  return (info.columns[index] ?? 0) + (info.widths[index] ?? 1) - 1;
-}
-function textIndexAt(info, col) {
-  for (let i = 0; i < info.columns.length; i++) if (info.columns[i] >= col) return i;
-  return info.text.length;
-}
-function colAt(info, textIndex) {
-  if (info.text.length === 0) return 0;
-  const index = Math.max(0, Math.min(info.text.length - 1, textIndex));
-  return info.columns[index] ?? 0;
-}
-function normalizeCopyPosition(screen, position) {
-  let index = screen.indexOfSeq(position.seq);
-  if (index < 0) index = position.seq < screen.firstSeq ? 0 : clampIndex(screen, screen.bufferRows - 1);
-  const info = infoAt(screen, index);
-  const col = Math.max(0, Math.min(lastCol(info), Number.isFinite(position.col) ? position.col : 0));
-  return { seq: screen.lineSeqAt(index), col };
-}
-function copyStart(screen, offset) {
-  const row = clampIndex(screen, screen.topRow(offset) + Math.min(screen.rows - 1, screen.cursor.y));
-  const info = infoAt(screen, row);
-  return { seq: screen.lineSeqAt(row), col: Math.min(screen.cursor.x, lastCol(info)) };
-}
-function moveVertical(screen, position, delta) {
-  const index = clampIndex(screen, screen.indexOfSeq(position.seq) + delta);
-  const info = infoAt(screen, index);
-  return { seq: screen.lineSeqAt(index), col: Math.min(position.col, lastCol(info)) };
-}
-function moveHorizontal(screen, position, delta) {
-  let index = screen.indexOfSeq(position.seq);
-  if (index < 0) return normalizeCopyPosition(screen, position);
-  let info = infoAt(screen, index);
-  let at = textIndexAt(info, position.col) + delta;
-  if (at < 0) {
-    index = clampIndex(screen, index - 1);
-    info = infoAt(screen, index);
-    at = Math.max(0, info.text.length - 1);
-  } else if (at >= info.text.length) {
-    index = clampIndex(screen, index + 1);
-    info = infoAt(screen, index);
-    at = 0;
-  }
-  return { seq: screen.lineSeqAt(index), col: colAt(info, at) };
-}
-function classAt(char, big) {
-  if (char === void 0 || /\s/u.test(char)) return 0;
-  if (big) return 1;
-  return WORD.test(char) ? 1 : 2;
-}
-function nextWordStart(screen, position, big) {
-  const origin = position;
-  let index = screen.indexOfSeq(position.seq);
-  let info = infoAt(screen, index);
-  let at = textIndexAt(info, position.col);
-  const startClass = classAt(info.text[at], big);
-  if (at < info.text.length) at++;
-  while (true) {
-    while (at < info.text.length && classAt(info.text[at], big) === startClass && startClass !== 0) at++;
-    while (at < info.text.length && classAt(info.text[at], big) === 0) at++;
-    if (at < info.text.length) return { seq: screen.lineSeqAt(index), col: colAt(info, at) };
-    index = clampIndex(screen, index + 1);
-    info = infoAt(screen, index);
-    at = 0;
-    while (at < info.text.length && classAt(info.text[at], big) === 0) at++;
-    if (at < info.text.length) return { seq: screen.lineSeqAt(index), col: colAt(info, at) };
-    if (index >= screen.bufferRows - 1) return origin;
-  }
-}
-function previousWordStart(screen, position, big) {
-  let index = screen.indexOfSeq(position.seq);
-  let info = infoAt(screen, index);
-  let at = textIndexAt(info, position.col);
-  if (at > 0) at--;
-  while (true) {
-    while (at > 0 && classAt(info.text[at], big) === 0) at--;
-    if (at > 0 || at === 0 && classAt(info.text[0], big) !== 0) {
-      const cls = classAt(info.text[at], big);
-      while (at > 0 && classAt(info.text[at - 1], big) === cls) at--;
-      return { seq: screen.lineSeqAt(index), col: colAt(info, at) };
-    }
-    index = clampIndex(screen, index - 1);
-    info = infoAt(screen, index);
-    at = Math.max(0, info.text.length - 1);
-    if (index === 0 && info.text.length === 0) return { seq: screen.lineSeqAt(index), col: 0 };
-  }
-}
-function nextWordEnd(screen, position, big) {
-  const origin = position;
-  let index = screen.indexOfSeq(position.seq);
-  let info = infoAt(screen, index);
-  let at = textIndexAt(info, position.col) + 1;
-  while (true) {
-    while (at < info.text.length && classAt(info.text[at], big) === 0) at++;
-    if (at < info.text.length) {
-      const cls = classAt(info.text[at], big);
-      while (at + 1 < info.text.length && classAt(info.text[at + 1], big) === cls) at++;
-      return { seq: screen.lineSeqAt(index), col: colAt(info, at) };
-    }
-    index = clampIndex(screen, index + 1);
-    info = infoAt(screen, index);
-    at = 0;
-    if (index >= screen.bufferRows - 1) return origin;
-  }
-}
-function moveParagraph(screen, position, direction) {
-  let index = screen.indexOfSeq(position.seq);
-  for (let i = index + direction; i >= 0 && i < screen.bufferRows; i += direction) {
-    const info = infoAt(screen, i);
-    if (info.text.trim() === "") return { seq: screen.lineSeqAt(i), col: 0 };
-  }
-  return direction < 0 ? { seq: screen.lineSeqAt(0), col: 0 } : { seq: screen.lineSeqAt(screen.bufferRows - 1), col: 0 };
-}
-function moveCopy(screen, position, action, { page = screen.rows - 1 } = {}) {
-  switch (action) {
-    case "up":
-      return moveVertical(screen, position, -1);
-    case "down":
-      return moveVertical(screen, position, 1);
-    case "left":
-      return moveHorizontal(screen, position, -1);
-    case "right":
-      return moveHorizontal(screen, position, 1);
-    case "page-up":
-      return moveVertical(screen, position, -Math.max(1, page));
-    case "page-down":
-      return moveVertical(screen, position, Math.max(1, page));
-    case "top":
-      return { seq: screen.lineSeqAt(0), col: position.col };
-    case "bottom":
-      return { seq: screen.lineSeqAt(screen.bufferRows - 1), col: position.col };
-    case "line-start":
-      return { seq: position.seq, col: 0 };
-    case "line-end": {
-      const info = infoAt(screen, screen.indexOfSeq(position.seq));
-      return { seq: position.seq, col: lastCol(info) };
-    }
-    case "word":
-      return nextWordStart(screen, position, false);
-    case "big-word":
-      return nextWordStart(screen, position, true);
-    case "word-back":
-      return previousWordStart(screen, position, false);
-    case "big-word-back":
-      return previousWordStart(screen, position, true);
-    case "word-end":
-      return nextWordEnd(screen, position, false);
-    case "big-word-end":
-      return nextWordEnd(screen, position, true);
-    case "paragraph-back":
-      return moveParagraph(screen, position, -1);
-    case "paragraph":
-      return moveParagraph(screen, position, 1);
-    default:
-      return null;
-  }
-}
-function copyRows(screen, anchor, head) {
-  const toRow = (position) => {
-    const index = screen.indexOfSeq(position.seq);
-    return index < 0 ? position.seq < screen.firstSeq ? 0 : clampIndex(screen, screen.bufferRows - 1) : index;
-  };
-  return {
-    anchor: { row: toRow(anchor), col: anchor.col },
-    head: { row: toRow(head), col: head.col }
-  };
-}
-function copyText(screen, anchor, head) {
-  return selectionText(copyRows(screen, anchor, head), (row) => screen.lineAt(row), screen.cols);
-}
-function lineSelection(screen, position) {
-  const info = infoAt(screen, screen.indexOfSeq(position.seq));
-  return { anchor: { seq: position.seq, col: 0 }, head: { seq: position.seq, col: lastCol(info) + 1 } };
-}
-
-// src/client/vt/body.js
-var DEFAULT_THEME = {
-  fg: "var(--dsw-alias-label-primary, #d4d4d4)",
-  bg: "var(--dsw-alias-bg-base, #1e1e1e)",
-  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-  fontSize: 13,
-  dark: true
-};
-var SEARCH_DEBOUNCE_MS = 140;
-var SYNC_OUTPUT_TIMEOUT_MS = 150;
-var FIT_DEBOUNCE_MS = 80;
-var PASTE_DELAY_MS = 10;
-function themeOf(snapshot) {
-  if (!snapshot || typeof snapshot !== "object") return DEFAULT_THEME;
-  const family = snapshot.fontFamilies?.terminal ?? DEFAULT_THEME.fontFamily;
-  const size = snapshot.fontSizes?.terminal ?? DEFAULT_THEME.fontSize;
-  return {
-    fg: DEFAULT_THEME.fg,
-    bg: DEFAULT_THEME.bg,
-    fontFamily: family === "" ? DEFAULT_THEME.fontFamily : `${family}, ${DEFAULT_THEME.fontFamily}`,
-    fontSize: Number.isFinite(size) ? size : DEFAULT_THEME.fontSize,
-    // The theme service resolves `system` before publishing the snapshot, so
-    // this is the effective palette, not the persisted preference.
-    dark: snapshot.active?.colorScheme !== "light"
-  };
-}
-function applyRenderFrame(screen, render) {
-  const payload = render?.frame;
-  if (!payload) return false;
-  if (payload.type === "snapshot") {
-    screen.reset();
-    const info = payload.info ?? {};
-    if (Number.isFinite(info.cols) && Number.isFinite(info.rows)) screen.resize(info.cols, info.rows);
-    screen.write(typeof payload.screen === "string" ? payload.screen : "");
-    return true;
-  }
-  if (payload.type === "output") {
-    screen.write(typeof payload.data === "string" ? payload.data : "");
-    return true;
-  }
-  return false;
-}
-function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }) {
-  const { tab } = useTabInfo();
-  const model = view(tab.id);
-  const state = useTerminal(tab.id);
-  const themeSnapshot = useTheme ? useTheme((value) => value) : null;
-  const theme = themeOf(themeSnapshot);
-  const hostRef = useRef(null);
-  const engine = useRef(null);
-  const searchInputRef = useRef(null);
-  const searchOpenRef = useRef(false);
-  const [engineReady, setEngineReady] = useState(0);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchInfo, setSearchInfo] = useState({ index: 0, count: 0 });
-  const [copyInfo, setCopyInfo] = useState(null);
-  const [notice, setNotice] = useState("");
-  const [a11yText, setA11yText] = useState("");
-  searchOpenRef.current = searchOpen;
-  const latest = useRef({ state, writable: Boolean(state?.writable), theme, visible: tab.visible !== false });
-  latest.current = { state, writable: Boolean(state?.writable), theme, visible: tab.visible !== false };
-  useEffect(() => model.mount(), [model]);
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host || typeof document === "undefined") return void 0;
-    const environment = latest.current.state?.environment;
-    const screen = createScreen({
-      cols: 80,
-      rows: 24,
-      scrollback: environment?.scrollback ?? 1e3,
-      scrollbackBytes: 10 * 1024 * 1024
-    });
-    const renderer = createRenderer({
-      container: host,
-      theme: () => latest.current.theme,
-      font: () => latest.current.theme
-    });
-    renderer.measure();
-    const input = document.createElement("textarea");
-    input.className = "ce-term-input";
-    input.setAttribute("aria-label", t("terminal.title"));
-    input.autocapitalize = "off";
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    host.appendChild(input);
-    let frame = 0;
-    let fitTimer = 0;
-    let syncTimer = 0;
-    let searchTimer = 0;
-    let pasteTimer = 0;
-    let pasteQueue = [];
-    let offset = 0;
-    let anchorSeq = null;
-    let dirty = true;
-    let visible = latest.current.visible;
-    let lastRevision = -1;
-    let selection = null;
-    let dragKind = null;
-    let scrollDrag = false;
-    let clickCount = 0;
-    let lastClick = { at: 0, row: -1, col: -1 };
-    let search = { query: "", matches: [], index: -1 };
-    let copy = null;
-    let copyInfoKey = "";
-    let noticeTimer = 0;
-    let a11yTimer = 0;
-    let lastNotice = { text: "", at: 0 };
-    let marks = /* @__PURE__ */ new Map();
-    let promptSeqs = [];
-    let lastCommand = null;
-    let commandStartedAt = 0;
-    let markFirstSeq = screen.firstSeq;
-    let lastAlt = screen.alt;
-    const now = () => typeof performance !== "undefined" ? performance.now() : Date.now();
-    const maxOffset = () => screen.alt ? 0 : screen.scrollbackRows;
-    const updateA11y = () => {
-      if (!visible) return;
-      const first = screen.topRow(offset);
-      const lines = [];
-      for (let row = 0; row < screen.rows; row++) lines.push(lineText(screen.lineAt(first + row)));
-      const text = lines.join("\n").replace(/\s+$/u, "");
-      setA11yText((previous) => previous === text ? previous : text);
-    };
-    const toRows = () => {
-      if (selection === null) return null;
-      const toRow = (position) => {
-        const index = screen.indexOfSeq(position.seq);
-        if (index >= 0) return index;
-        return position.seq < screen.firstSeq ? 0 : Math.max(0, screen.bufferRows - 1);
-      };
-      return {
-        anchor: { row: toRow(selection.anchor), col: selection.anchor.col },
-        head: { row: toRow(selection.head), col: selection.head.col }
-      };
-    };
-    const rowsToSelection = (rows) => {
-      if (rows === null) return null;
-      const toPosition = (position) => ({
-        seq: screen.lineSeqAt(position.row),
-        col: position.col
-      });
-      return { anchor: toPosition(rows.anchor), head: toPosition(rows.head) };
-    };
-    const rectsForRows = (rows) => {
-      const first = screen.topRow(offset);
-      const rects = [];
-      for (let row = 0; row < screen.rows; row++) {
-        const span = selectionRow(rows, first + row, screen.cols);
-        if (span === null) continue;
-        rects.push({
-          left: span.from * renderer.cellWidth,
-          top: row * renderer.rowHeight,
-          width: Math.max(1, (span.to - span.from) * renderer.cellWidth),
-          height: renderer.rowHeight
-        });
-      }
-      return rects;
-    };
-    const rectsForSelection = () => {
-      const rects = [];
-      const mouse = toRows();
-      if (mouse !== null) rects.push(...rectsForRows(mouse));
-      if (copy?.anchor) rects.push(...rectsForRows(copyRows(screen, copy.anchor, copy.cursor)));
-      return rects;
-    };
-    const searchRects = () => {
-      if (search.query === "" || search.matches.length === 0) return [];
-      const first = screen.topRow(offset);
-      const rects = [];
-      for (let i = 0; i < search.matches.length && rects.length < 400; i++) {
-        const match = search.matches[i];
-        const index = screen.indexOfSeq(match.seq);
-        if (index < first || index >= first + screen.rows) continue;
-        rects.push({
-          left: match.col * renderer.cellWidth,
-          top: (index - first) * renderer.rowHeight,
-          width: Math.max(1, match.width * renderer.cellWidth),
-          height: renderer.rowHeight,
-          current: i === search.index
-        });
-      }
-      return rects;
-    };
-    const paint = () => {
-      frame = 0;
-      if (!dirty || !visible) return;
-      dirty = false;
-      const damage = screen.consumeDamage();
-      renderer.paint(screen, { offset, damage, hideCursor: copy !== null });
-      renderer.paintSelection(rectsForSelection());
-      renderer.paintCopyCursor(copyCursorRect());
-      renderer.paintSearch(searchRects());
-      renderer.paintScrollbar({
-        offset,
-        maxOffset: maxOffset(),
-        viewportRows: screen.rows,
-        trackHeight: screen.rows * renderer.rowHeight
-      });
-    };
-    const schedule = () => {
-      dirty = true;
-      if (!visible) {
-        screen.markFull();
-        return;
-      }
-      if (screen.modes.syncOutput) {
-        if (frame !== 0) {
-          cancelAnimationFrame(frame);
-          frame = 0;
-        }
-        if (syncTimer === 0) {
-          syncTimer = setTimeout(() => {
-            syncTimer = 0;
-            schedule();
-          }, SYNC_OUTPUT_TIMEOUT_MS);
-        }
-        return;
-      }
-      if (syncTimer !== 0) {
-        clearTimeout(syncTimer);
-        syncTimer = 0;
-      }
-      if (frame === 0) frame = requestAnimationFrame(paint);
-    };
-    const clearSelection = () => {
-      if (selection === null) return;
-      selection = null;
-      schedule();
-    };
-    const setOffset = (next) => {
-      const limit = maxOffset();
-      const clamped = Math.max(0, Math.min(limit, Math.trunc(next)));
-      if (clamped === offset) return false;
-      offset = clamped;
-      anchorSeq = clamped === 0 ? null : screen.lineSeqAt(screen.topRow(clamped));
-      schedule();
-      return true;
-    };
-    const followOutput = () => {
-      if (anchorSeq === null) {
-        offset = 0;
-        return;
-      }
-      const index = screen.indexOfSeq(anchorSeq);
-      const limit = maxOffset();
-      if (index < 0) {
-        offset = Math.min(limit, Math.max(0, offset));
-        anchorSeq = screen.lineSeqAt(screen.topRow(offset));
-        return;
-      }
-      offset = Math.max(0, Math.min(limit, limit - index));
-      if (offset === 0) anchorSeq = null;
-    };
-    const clearSearch = () => {
-      search = { query: "", matches: [], index: -1 };
-      if (searchTimer !== 0) {
-        clearTimeout(searchTimer);
-        searchTimer = 0;
-      }
-      setSearchInfo({ index: 0, count: 0 });
-      schedule();
-    };
-    const reportSearch = () => {
-      setSearchInfo({ index: search.index >= 0 ? search.index + 1 : 0, count: search.matches.length });
-    };
-    const goToMatch = (index) => {
-      if (search.matches.length === 0) return;
-      const count = search.matches.length;
-      search.index = (index % count + count) % count;
-      const match = search.matches[search.index];
-      const row = screen.indexOfSeq(match.seq);
-      if (row >= 0) {
-        const next = offsetForRow(screen, row, 2);
-        offset = next;
-        anchorSeq = next === 0 ? null : screen.lineSeqAt(screen.topRow(next));
-      }
-      reportSearch();
-      schedule();
-    };
-    const refreshSearch = () => {
-      if (search.query === "") return;
-      const previous = search.matches[search.index];
-      const matches = searchScreen(screen, search.query);
-      search.matches = matches;
-      if (previous !== void 0) {
-        const at = matches.findIndex((match) => match.seq === previous.seq && match.col === previous.col);
-        search.index = at >= 0 ? at : Math.min(search.index, matches.length - 1);
-      } else {
-        search.index = matches.length > 0 ? 0 : -1;
-      }
-      reportSearch();
-      schedule();
-    };
-    const scheduleSearchRefresh = () => {
-      if (search.query === "" || searchTimer !== 0) return;
-      searchTimer = setTimeout(() => {
-        searchTimer = 0;
-        refreshSearch();
-      }, SEARCH_DEBOUNCE_MS);
-    };
-    const setSearch = (query) => {
-      search.query = query;
-      if (searchTimer !== 0) {
-        clearTimeout(searchTimer);
-        searchTimer = 0;
-      }
-      if (query === "") {
-        search.matches = [];
-        search.index = -1;
-        reportSearch();
-        schedule();
-        return;
-      }
-      search.matches = searchScreen(screen, query);
-      search.index = search.matches.length > 0 ? 0 : -1;
-      if (search.index >= 0) {
-        const match = search.matches[0];
-        const row = screen.indexOfSeq(match.seq);
-        if (row >= 0) {
-          const next = offsetForRow(screen, row, 2);
-          offset = next;
-          anchorSeq = next === 0 ? null : screen.lineSeqAt(screen.topRow(next));
-        }
-      }
-      reportSearch();
-      schedule();
-    };
-    const openSearch = () => {
-      setSearchOpen(true);
-    };
-    const closeSearch = () => {
-      setSearchOpen(false);
-      setSearchQuery("");
-      clearSearch();
-    };
-    const announce = (text, { system = false } = {}) => {
-      if (typeof text !== "string" || text === "") return;
-      const trimmed = text.slice(0, 160);
-      const at = now();
-      if (trimmed === lastNotice.text && at - lastNotice.at < 1200) return;
-      lastNotice = { text: trimmed, at };
-      setNotice(trimmed);
-      if (noticeTimer !== 0) clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(() => {
-        noticeTimer = 0;
-        setNotice("");
-      }, 2600);
-      if (system && typeof Notification !== "undefined" && Notification.permission === "granted" && globalThis.document?.hidden === true) {
-        try {
-          new Notification("DSH terminal", { body: trimmed });
-        } catch {
-        }
-      }
-    };
-    const currentSeq = () => screen.lineSeqAt(screen.topRow(0) + screen.cursor.y);
-    const mark = (seq, field, value) => {
-      if (seq < 0) return null;
-      let entry = marks.get(seq);
-      if (entry === void 0) {
-        entry = {};
-        marks.set(seq, entry);
-      }
-      entry[field] = value ?? true;
-      return entry;
-    };
-    const rememberPrompt = (seq) => {
-      if (seq < 0 || promptSeqs.includes(seq)) return;
-      promptSeqs.push(seq);
-      if (promptSeqs.length > 500) promptSeqs = promptSeqs.slice(-500);
-    };
-    const pruneMarks = () => {
-      if (screen.alt) return;
-      const first = screen.firstSeq;
-      if (first === markFirstSeq) return;
-      markFirstSeq = first;
-      promptSeqs = promptSeqs.filter((seq) => seq >= first);
-      for (const seq of marks.keys()) if (seq < first) marks.delete(seq);
-    };
-    const lastPromptBefore = (seq) => {
-      const current = screen.indexOfSeq(seq);
-      let best = null;
-      let bestRow = -1;
-      for (const prompt of promptSeqs) {
-        const row = screen.indexOfSeq(prompt);
-        if (row >= 0 && row <= current && row > bestRow) {
-          best = prompt;
-          bestRow = row;
-        }
-      }
-      return best ?? seq;
-    };
-    const handleShellMark = (payload) => {
-      const parts = payload.split(";");
-      const kind = (parts[0] ?? "").toUpperCase();
-      const seq = currentSeq();
-      if (kind === "A") {
-        mark(seq, "prompt");
-        rememberPrompt(seq);
-        lastCommand = null;
-      } else if (kind === "B") {
-        mark(seq, "command");
-      } else if (kind === "C") {
-        mark(seq, "output");
-        commandStartedAt = now();
-      } else if (kind === "D") {
-        const code = Number.parseInt(parts[1] ?? "0", 10);
-        const exitCode = Number.isFinite(code) ? code : 0;
-        const elapsed = commandStartedAt === 0 ? 0 : now() - commandStartedAt;
-        mark(seq, "exit", exitCode);
-        lastCommand = { startSeq: lastPromptBefore(seq), endSeq: seq };
-        commandStartedAt = 0;
-        if (elapsed >= 5e3 || exitCode !== 0) {
-          announce(t("terminal.commandDone", { seconds: Math.max(0, Math.round(elapsed / 1e3)), code: exitCode }), { system: true });
-        }
-      }
-    };
-    const jumpPrompt = (direction) => {
-      if (promptSeqs.length === 0) return false;
-      const rows = promptSeqs.map((seq) => ({ seq, row: screen.indexOfSeq(seq) })).filter((entry) => entry.row >= 0).sort((a, b) => a.row - b.row);
-      if (rows.length === 0) return false;
-      const top = screen.topRow(offset);
-      const target = direction < 0 ? [...rows].reverse().find((entry) => entry.row < top) : rows.find((entry) => entry.row >= top + screen.rows);
-      if (target === void 0) return false;
-      const next = offsetForRow(screen, target.row, 1);
-      offset = next;
-      anchorSeq = next === 0 ? null : screen.lineSeqAt(screen.topRow(next));
-      schedule();
-      return true;
-    };
-    const copyLastCommand = async () => {
-      if (lastCommand === null) {
-        announce(t("terminal.commandNone"));
-        return false;
-      }
-      const text = copyText(screen, { seq: lastCommand.startSeq, col: 0 }, { seq: lastCommand.endSeq, col: screen.cols });
-      if (text === "") {
-        announce(t("terminal.commandNone"));
-        return false;
-      }
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        announce(t("terminal.copyFailed"));
-        return false;
-      }
-      announce(t("terminal.copyDone"));
-      return true;
-    };
-    const syncCopyInfo = () => {
-      if (copy === null) {
-        if (copyInfoKey !== "") {
-          copyInfoKey = "";
-          setCopyInfo(null);
-        }
-        return;
-      }
-      const key = `${copy.anchor === null ? "0" : "1"}:${copy.cursor.seq}:${copy.cursor.col}`;
-      if (key === copyInfoKey) return;
-      copyInfoKey = key;
-      setCopyInfo({ selecting: copy.anchor !== null, row: screen.indexOfSeq(copy.cursor.seq), col: copy.cursor.col });
-    };
-    const ensureCopyVisible = () => {
-      if (copy === null) return;
-      const index = screen.indexOfSeq(copy.cursor.seq);
-      if (index < 0) return;
-      const top = screen.topRow(offset);
-      if (index < top) setOffset(offset - (top - index));
-      else if (index >= top + screen.rows) setOffset(offset + (index - (top + screen.rows) + 1));
-    };
-    const enterCopyMode = () => {
-      if (copy !== null) return;
-      if (searchOpenRef.current) closeSearch();
-      copy = { cursor: copyStart(screen, offset), anchor: null };
-      ensureCopyVisible();
-      syncCopyInfo();
-      schedule();
-      input.focus({ preventScroll: true });
-    };
-    const exitCopyMode = () => {
-      if (copy === null) return;
-      copy = null;
-      syncCopyInfo();
-      schedule();
-      input.focus({ preventScroll: true });
-    };
-    const yankCopy = async () => {
-      if (copy === null) return false;
-      const text = copy.anchor !== null ? copyText(screen, copy.anchor, copy.cursor) : copyText(screen, lineSelection(screen, copy.cursor).anchor, lineSelection(screen, copy.cursor).head);
-      if (text === "") {
-        exitCopyMode();
-        return false;
-      }
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        announce(t("terminal.copyFailed"));
-        return false;
-      }
-      announce(t("terminal.copyDone"));
-      exitCopyMode();
-      return true;
-    };
-    const copyMove = (action) => {
-      if (copy === null) return;
-      const next = moveCopy(screen, copy.cursor, action, { page: Math.max(1, screen.rows - 1) });
-      if (next === null) return;
-      copy.cursor = normalizeCopyPosition(screen, next);
-      ensureCopyVisible();
-      syncCopyInfo();
-      schedule();
-    };
-    const toggleCopySelection = () => {
-      if (copy === null) return;
-      copy.anchor = copy.anchor === null ? copy.cursor : null;
-      syncCopyInfo();
-      schedule();
-    };
-    const selectCopyLine = () => {
-      if (copy === null) return;
-      const line = lineSelection(screen, copy.cursor);
-      copy.anchor = line.anchor;
-      copy.cursor = line.head;
-      ensureCopyVisible();
-      syncCopyInfo();
-      schedule();
-    };
-    const copyCursorRect = () => {
-      if (copy === null) return null;
-      const index = screen.indexOfSeq(copy.cursor.seq);
-      if (index < 0) return null;
-      const row = index - screen.topRow(offset);
-      if (row < 0 || row >= screen.rows) return null;
-      return {
-        left: copy.cursor.col * renderer.cellWidth,
-        top: row * renderer.rowHeight,
-        width: renderer.cellWidth,
-        height: renderer.rowHeight
-      };
-    };
-    const handleCopyKey = (event) => {
-      if (copy === null) return false;
-      const key = event.key;
-      if (key === "Escape" || key === "q") {
-        exitCopyMode();
-        return true;
-      }
-      if (key === "y" || key === "Enter") {
-        void yankCopy();
-        return true;
-      }
-      if (key === "v" || key === " ") {
-        toggleCopySelection();
-        return true;
-      }
-      if (key === "V") {
-        selectCopyLine();
-        return true;
-      }
-      if ((event.ctrlKey || event.metaKey) && key === "Home") {
-        copyMove("top");
-        return true;
-      }
-      if ((event.ctrlKey || event.metaKey) && key === "End") {
-        copyMove("bottom");
-        return true;
-      }
-      const motions = {
-        ArrowUp: "up",
-        k: "up",
-        ArrowDown: "down",
-        j: "down",
-        ArrowLeft: "left",
-        h: "left",
-        ArrowRight: "right",
-        l: "right",
-        PageUp: "page-up",
-        PageDown: "page-down",
-        Home: "line-start",
-        End: "line-end",
-        "0": "line-start",
-        "$": "line-end",
-        g: "top",
-        G: "bottom",
-        w: "word",
-        b: "word-back",
-        e: "word-end",
-        W: "big-word",
-        B: "big-word-back",
-        E: "big-word-end",
-        "{": "paragraph-back",
-        "}": "paragraph"
-      };
-      const action = motions[key];
-      if (action !== void 0) {
-        copyMove(action);
-        return true;
-      }
-      return true;
-    };
-    const fitNow = () => {
-      if (fitTimer !== 0) {
-        clearTimeout(fitTimer);
-        fitTimer = 0;
-      }
-      const width = host.clientWidth;
-      const height = host.clientHeight;
-      if (width <= 0 || height <= 0) return;
-      const cols = Math.max(2, Math.floor(width / renderer.cellWidth));
-      const rows = Math.max(1, Math.floor(height / renderer.rowHeight));
-      const widthChanged = cols !== screen.cols;
-      const anchor = anchorSeq;
-      const changed = screen.resize(cols, rows);
-      renderer.measure();
-      renderer.invalidate();
-      if (changed) selection = null;
-      if (changed && widthChanged) {
-        offset = 0;
-        anchorSeq = null;
-        if (copy !== null) {
-          copy = null;
-          syncCopyInfo();
-        }
-      } else if (changed && anchor !== null) {
-        const index = screen.indexOfSeq(anchor);
-        if (index < 0) {
-          offset = 0;
-          anchorSeq = null;
-        } else {
-          offset = Math.max(0, Math.min(maxOffset(), maxOffset() - index));
-          if (offset === 0) anchorSeq = null;
-        }
-      }
-      if (search.query !== "") scheduleSearchRefresh();
-      schedule();
-      const info = latest.current.state?.info;
-      if (changed && latest.current.writable && (info === void 0 || info.cols !== cols || info.rows !== rows)) {
-        model.resize(cols, rows);
-      }
-    };
-    const scheduleFit = () => {
-      if (fitTimer !== 0) return;
-      fitTimer = setTimeout(() => {
-        fitTimer = 0;
-        fitNow();
-      }, FIT_DEBOUNCE_MS);
-    };
-    const copySelection = async () => {
-      const rows = toRows();
-      if (rows === null) return false;
-      const text = selectionText(rows, (row) => screen.lineAt(row), screen.cols);
-      if (text === "") return false;
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        return false;
-      }
-      return true;
-    };
-    const reportMouse = (action, event) => {
-      if (!latest.current.writable) return false;
-      const cell = renderer.cellAt(event.clientX, event.clientY);
-      if (cell === null) return false;
-      const bytes = encodeMouse({
-        button: event.button === 2 ? "right" : event.button === 1 ? "middle" : "left",
-        action,
-        x: cell.x,
-        y: cell.y,
-        shiftKey: event.shiftKey,
-        altKey: event.altKey,
-        ctrlKey: event.ctrlKey
-      }, { protocol: screen.modes.sgrMouse ? "sgr" : "x10", mode: screen.modes.mouse });
-      if (bytes === null) return false;
-      model.write(bytes, true);
-      return true;
-    };
-    const linkAt = (cell) => {
-      const line = screen.lineAt(screen.topRow(offset) + cell.y);
-      if (!line) return null;
-      let col = cell.x;
-      while (col >= 0 && line.cells[col]?.w === 0) col--;
-      return line.cells[col]?.link ?? null;
-    };
-    const openLink = (uri) => {
-      if (typeof uri !== "string" || !/^(https?:|mailto:)/iu.test(uri)) return;
-      const target = globalThis.window;
-      if (target?.open) target.open(uri, "_blank", "noopener,noreferrer");
-    };
-    const onKeyDown = (event) => {
-      if (event.isComposing || event.keyCode === 229) return;
-      if (copy !== null) {
-        event.preventDefault();
-        event.stopPropagation?.();
-        handleCopyKey(event);
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === " " || event.code === "Space")) {
-        event.preventDefault();
-        event.stopPropagation?.();
-        enterCopyMode();
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-        event.preventDefault();
-        jumpPrompt(event.key === "ArrowUp" ? -1 : 1);
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && (event.key === "y" || event.key === "Y" || event.key === "o" || event.key === "O")) {
-        event.preventDefault();
-        void copyLastCommand();
-        return;
-      }
-      if (!latest.current.writable) return;
-      const mod = event.metaKey || event.ctrlKey;
-      if ((event.metaKey || event.ctrlKey && event.shiftKey) && !event.altKey && (event.key === "f" || event.key === "F")) {
-        event.preventDefault();
-        openSearch();
-        return;
-      }
-      if (event.key === "Escape" && searchOpenRef.current) {
-        event.preventDefault();
-        closeSearch();
-        return;
-      }
-      if (mod && !event.altKey && (event.key === "c" || event.key === "C") && !event.shiftKey) {
-        if (selection !== null) {
-          event.preventDefault();
-          void copySelection().then((copied) => {
-            if (copied) clearSelection();
-          });
-          return;
-        }
-        if (event.metaKey) return;
-      }
-      if (mod && event.shiftKey && (event.key === "c" || event.key === "C")) {
-        if (selection !== null) {
-          event.preventDefault();
-          void copySelection().then((copied) => {
-            if (copied) clearSelection();
-          });
-          return;
-        }
-      }
-      if (mod && !event.altKey && !event.shiftKey && (event.key === "a" || event.key === "A") && selection !== null) {
-        event.preventDefault();
-        selection = rowsToSelection(selectAll(screen.bufferRows, screen.cols));
-        schedule();
-        return;
-      }
-      if (event.metaKey && !event.altKey && !event.ctrlKey && (event.key === "a" || event.key === "A") && selection === null) {
-        event.preventDefault();
-        selection = rowsToSelection(selectAll(screen.bufferRows, screen.cols));
-        schedule();
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key === "Home" || event.key === "End")) {
-        event.preventDefault();
-        setOffset(event.key === "Home" ? maxOffset() : 0);
-        return;
-      }
-      if (event.shiftKey && (event.key === "PageUp" || event.key === "PageDown" || event.key === "Home" || event.key === "End")) {
-        event.preventDefault();
-        const pages = Math.max(1, screen.rows - 1);
-        if (event.key === "PageUp") setOffset(Math.min(offset + pages, maxOffset()));
-        else if (event.key === "PageDown") setOffset(Math.max(0, offset - pages));
-        else if (event.key === "Home") setOffset(maxOffset());
-        else setOffset(0);
-        return;
-      }
-      const bytes = keyToBytes(event, screen.modes);
-      if (bytes === null) return;
-      event.preventDefault();
-      clearSelection();
-      model.write(bytes, true);
-      if (offset !== 0) {
-        offset = 0;
-        anchorSeq = null;
-        schedule();
-      }
-    };
-    const onInput = () => {
-      if (copy !== null || !latest.current.writable) {
-        input.value = "";
-        return;
-      }
-      const text = input.value;
-      if (text === "") return;
-      input.value = "";
-      clearSelection();
-      model.write(text, true);
-      if (offset !== 0) {
-        offset = 0;
-        anchorSeq = null;
-        schedule();
-      }
-    };
-    const pasteChunkSize = () => {
-      const configured = Number(latest.current.state?.environment?.maxInputBytes);
-      const budget = Number.isFinite(configured) && configured > 0 ? configured : 64 * 1024;
-      return Math.max(1024, Math.min(8192, Math.floor(budget / 16)));
-    };
-    const pumpPaste = () => {
-      pasteTimer = 0;
-      if (!latest.current.writable) {
-        pasteQueue = [];
-        return;
-      }
-      const chunk = pasteQueue.shift();
-      if (chunk === void 0) return;
-      model.write(chunk, true);
-      if (pasteQueue.length > 0) pasteTimer = setTimeout(pumpPaste, PASTE_DELAY_MS);
-    };
-    const onPaste = (event) => {
-      if (copy !== null || !latest.current.writable) return;
-      const text = event.clipboardData?.getData("text") ?? "";
-      if (text === "") return;
-      event.preventDefault();
-      clearSelection();
-      pasteQueue.push(...pasteChunks(text, screen.modes.bracketedPaste, pasteChunkSize()));
-      if (pasteTimer === 0) pumpPaste();
-      if (offset !== 0) {
-        offset = 0;
-        anchorSeq = null;
-        schedule();
-      }
-    };
-    const onWheel = (event) => {
-      if (mouseOwned(screen.modes) && !event.shiftKey && latest.current.writable) {
-        const cell = renderer.cellAt(event.clientX, event.clientY);
-        if (cell !== null) {
-          const bytes = encodeWheel(
-            { deltaY: event.deltaY, x: cell.x, y: cell.y, shiftKey: event.shiftKey, altKey: event.altKey, ctrlKey: event.ctrlKey },
-            { protocol: screen.modes.sgrMouse ? "sgr" : "x10", mode: screen.modes.mouse }
-          );
-          if (bytes !== null) {
-            event.preventDefault();
-            model.write(bytes, true);
-            return;
-          }
-        }
-      }
-      if (screen.alt && screen.modes.altScroll && !event.shiftKey && latest.current.writable) {
-        event.preventDefault();
-        model.write(event.deltaY < 0 ? "\x1B[A" : "\x1B[B", true);
-        return;
-      }
-      const step = event.deltaMode === 1 ? 1 : 3;
-      const next = offset + (event.deltaY > 0 ? -step : step);
-      if (setOffset(next)) event.preventDefault();
-    };
-    const onFocus = () => {
-      host.classList.add("ce-term-focused");
-      if (!searchOpenRef.current && latest.current.writable && screen.modes.focus) model.write("\x1B[I", true);
-    };
-    const onBlur = () => {
-      host.classList.remove("ce-term-focused");
-      if (!searchOpenRef.current && latest.current.writable && screen.modes.focus) model.write("\x1B[O", true);
-    };
-    const isScrollbarTarget = (target) => {
-      let node = target;
-      while (node) {
-        if (typeof node.className === "string" && node.className.includes("ce-term-scrollbar")) return true;
-        node = node.parent;
-      }
-      return false;
-    };
-    const scrollToClientY = (clientY) => {
-      const track = renderer.scrollbarElement;
-      const box = track?.getBoundingClientRect?.();
-      if (!box || box.height <= 0) return;
-      const ratio = Math.max(0, Math.min(1, 1 - (clientY - box.top) / box.height));
-      setOffset(Math.round(ratio * maxOffset()));
-    };
-    const onPointerDown = (event) => {
-      if (copy !== null) exitCopyMode();
-      input.focus({ preventScroll: true });
-      if (isScrollbarTarget(event.target)) {
-        scrollDrag = true;
-        host.setPointerCapture?.(event.pointerId);
-        scrollToClientY(event.clientY);
-        event.preventDefault?.();
-        return;
-      }
-      if (event.button !== 0) return;
-      if ((event.metaKey || event.ctrlKey) && !event.altKey) {
-        const cell2 = renderer.cellAt(event.clientX, event.clientY);
-        const link = cell2 === null ? null : linkAt(cell2);
-        if (link) {
-          event.preventDefault?.();
-          openLink(link);
-          return;
-        }
-      }
-      if (mouseOwned(screen.modes) && !event.shiftKey) {
-        if (reportMouse("press", event)) {
-          dragKind = "mouse";
-          host.setPointerCapture?.(event.pointerId);
-          return;
-        }
-      }
-      const cell = renderer.cellAt(event.clientX, event.clientY);
-      if (cell === null) return;
-      const row = Math.max(0, Math.min(screen.bufferRows - 1, screen.topRow(offset) + cell.y));
-      const at = now();
-      const repeat = lastClick.row === row && lastClick.col === cell.x && at - lastClick.at < 500;
-      clickCount = repeat ? Math.min(3, clickCount + 1) : 1;
-      lastClick = { at, row, col: cell.x };
-      if (clickCount >= 3) selection = rowsToSelection(selectLine(row, screen.cols));
-      else if (clickCount === 2) selection = rowsToSelection(selectWord(screen.lineAt(row), row, cell.x));
-      else selection = rowsToSelection({ anchor: { row, col: cell.x }, head: { row, col: cell.x } });
-      dragKind = "select";
-      host.setPointerCapture?.(event.pointerId);
-      schedule();
-    };
-    const onPointerMove = (event) => {
-      if (scrollDrag) {
-        scrollToClientY(event.clientY);
-        return;
-      }
-      if (dragKind === "mouse") {
-        if (reportsMotion(screen.modes.mouse)) reportMouse("drag", event);
-        return;
-      }
-      if (dragKind !== "select" || selection === null) {
-        const cell2 = renderer.cellAt(event.clientX, event.clientY);
-        const link = cell2 === null ? null : linkAt(cell2);
-        host.style.cursor = link ? "pointer" : "text";
-        if (cell2 !== null && reportsHover(screen.modes.mouse) && latest.current.writable) reportMouse("move", event);
-        return;
-      }
-      const cell = renderer.cellAt(event.clientX, event.clientY);
-      if (cell === null) return;
-      const row = Math.max(0, Math.min(screen.bufferRows - 1, screen.topRow(offset) + cell.y));
-      if (selection.head.seq === screen.lineSeqAt(row) && selection.head.col === cell.x) return;
-      selection = { anchor: selection.anchor, head: { seq: screen.lineSeqAt(row), col: cell.x } };
-      if (cell.y < 0 && offset < maxOffset()) setOffset(offset + 1);
-      else if (cell.y >= screen.rows && offset > 0) setOffset(offset - 1);
-      schedule();
-    };
-    const onPointerUp = (event) => {
-      if (scrollDrag) {
-        scrollDrag = false;
-        host.releasePointerCapture?.(event.pointerId);
-        return;
-      }
-      if (dragKind === "mouse") reportMouse("release", event);
-      dragKind = null;
-      host.releasePointerCapture?.(event.pointerId);
-    };
-    const onContextMenu = (event) => {
-      event.preventDefault();
-      if (selection !== null) {
-        void copySelection().then((copied) => {
-          if (copied) clearSelection();
-        });
-        return;
-      }
-      input.focus({ preventScroll: true });
-    };
-    const apply = (render) => {
-      if (!render) return;
-      const snapshot = render.frame?.type === "snapshot";
-      if (render.revision === lastRevision) return;
-      applyRenderFrame(screen, render);
-      lastRevision = render.revision;
-      if (snapshot) {
-        selection = null;
-        marks.clear();
-        promptSeqs = [];
-        lastCommand = null;
-        commandStartedAt = 0;
-        markFirstSeq = screen.firstSeq;
-        if (copy !== null) {
-          copy = null;
-          syncCopyInfo();
-        }
-        offset = 0;
-        anchorSeq = null;
-        renderer.invalidate();
-        fitNow();
-        if (search.query !== "") scheduleSearchRefresh();
-      } else {
-        followOutput();
-        pruneMarks();
-        if (copy !== null) {
-          copy.cursor = normalizeCopyPosition(screen, copy.cursor);
-          ensureCopyVisible();
-          syncCopyInfo();
-        }
-      }
-      schedule();
-      model.acknowledge(render.revision);
-    };
-    const offMode = screen.onMode((modes) => {
-      if (modes.alt === lastAlt) return;
-      lastAlt = modes.alt;
-      selection = null;
-      lastCommand = null;
-      commandStartedAt = 0;
-      if (copy !== null) {
-        copy = null;
-        syncCopyInfo();
-      }
-      offset = 0;
-      anchorSeq = null;
-      if (search.query !== "") scheduleSearchRefresh();
-      schedule();
-    });
-    const offBell = screen.onBell(() => announce(t("terminal.bell")));
-    const offOsc = screen.onOsc(({ command, body }) => {
-      if (command === "133" || command === "633") {
-        handleShellMark(body);
-        return;
-      }
-      if (command !== "9" && command !== "777") return;
-      const text = command === "777" && body.startsWith("notify;") ? body.slice("notify;".length).replace(/;/gu, " ") : body;
-      if (text !== "") announce(text);
-    });
-    let offState = null;
-    if (typeof model.state?.subscribe === "function") {
-      const onState = () => {
-        const current = model.state.getSnapshot();
-        if (current?.render) apply(current.render);
-      };
-      offState = model.state.subscribe(onState);
-      const initial = model.state.getSnapshot();
-      if (initial?.render) apply(initial.render);
-    }
-    input.addEventListener("keydown", onKeyDown);
-    input.addEventListener("input", onInput);
-    input.addEventListener("paste", onPaste);
-    input.addEventListener("focus", onFocus);
-    input.addEventListener("blur", onBlur);
-    host.addEventListener("wheel", onWheel, { passive: false });
-    host.addEventListener("pointerdown", onPointerDown);
-    host.addEventListener("pointermove", onPointerMove);
-    host.addEventListener("pointerup", onPointerUp);
-    host.addEventListener("pointercancel", onPointerUp);
-    host.addEventListener("contextmenu", onContextMenu);
-    const observer = new ResizeObserver(scheduleFit);
-    observer.observe(host);
-    fitNow();
-    schedule();
-    a11yTimer = setInterval(updateA11y, 600);
-    updateA11y();
-    engine.current = {
-      screen,
-      renderer,
-      input,
-      fit: fitNow,
-      schedule,
-      copySelection,
-      get selection() {
-        return selection;
-      },
-      get scrollbackOffset() {
-        return offset;
-      },
-      setVisible(next) {
-        visible = next !== false;
-        if (!visible) {
-          if (frame !== 0) cancelAnimationFrame(frame);
-          frame = 0;
-          return;
-        }
-        dirty = true;
-        fitNow();
-        schedule();
-      },
-      apply,
-      setSearch,
-      nextMatch() {
-        goToMatch(search.index + 1);
-      },
-      previousMatch() {
-        goToMatch(search.index - 1);
-      },
-      clearSearch,
-      openSearch,
-      closeSearch,
-      refreshSearch,
-      measureAndFit() {
-        renderer.measure();
-        renderer.invalidate();
-        fitNow();
-      },
-      dispose() {
-        observer.disconnect();
-        if (frame !== 0) cancelAnimationFrame(frame);
-        if (fitTimer !== 0) clearTimeout(fitTimer);
-        if (syncTimer !== 0) clearTimeout(syncTimer);
-        if (searchTimer !== 0) clearTimeout(searchTimer);
-        if (pasteTimer !== 0) clearTimeout(pasteTimer);
-        if (noticeTimer !== 0) clearTimeout(noticeTimer);
-        if (a11yTimer !== 0) clearInterval(a11yTimer);
-        pasteQueue = [];
-        offState?.();
-        offMode();
-        offBell();
-        offOsc();
-        input.removeEventListener("keydown", onKeyDown);
-        input.removeEventListener("input", onInput);
-        input.removeEventListener("paste", onPaste);
-        input.removeEventListener("focus", onFocus);
-        input.removeEventListener("blur", onBlur);
-        host.removeEventListener("wheel", onWheel);
-        host.removeEventListener("pointerdown", onPointerDown);
-        host.removeEventListener("pointermove", onPointerMove);
-        host.removeEventListener("pointerup", onPointerUp);
-        host.removeEventListener("pointercancel", onPointerUp);
-        host.removeEventListener("contextmenu", onContextMenu);
-        input.remove();
-        renderer.dispose();
-      }
-    };
-    setEngineReady((value) => value + 1);
-    return () => {
-      engine.current?.dispose();
-      engine.current = void 0;
-    };
-  }, [model]);
-  useEffect(() => {
-    const current = engine.current;
-    if (!current) return;
-    current.measureAndFit();
-  }, [theme.fontFamily, theme.fontSize, theme.fg, theme.bg, theme.dark, engineReady]);
-  useEffect(() => {
-    engine.current?.setVisible(tab.visible !== false);
-  }, [tab.visible, engineReady]);
-  useEffect(() => {
-    if (state?.writable) engine.current?.fit();
-    if (!state?.writable || tab.visible === false || searchOpen) return;
-    const input = engine.current?.input;
-    input?.focus({ preventScroll: true });
-  }, [state?.writable, tab.visible, engineReady, searchOpen]);
-  useEffect(() => {
-    if (typeof model.state?.subscribe === "function") return;
-    engine.current?.apply(state?.render);
-  }, [state?.render, model, engineReady]);
-  useEffect(() => {
-    if (!searchOpen) return;
-    const input = searchInputRef.current;
-    input?.focus({ preventScroll: true });
-  }, [searchOpen]);
-  const failed = state?.phase === "failed" || state?.issue !== void 0;
-  const disconnected = state?.phase === "disconnected";
-  const searchBar = searchOpen ? h(
-    "div",
-    { className: "ce-term-find", role: "search" },
-    h("input", {
-      ref: searchInputRef,
-      className: "ce-input ce-term-find-input",
-      value: searchQuery,
-      placeholder: t("terminal.searchPlaceholder"),
-      "aria-label": t("terminal.searchPlaceholder"),
-      onChange: (event) => {
-        const value = event.target.value;
-        setSearchQuery(value);
-        engine.current?.setSearch(value);
-      },
-      onKeyDown: (event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          event.stopPropagation?.();
-          if (event.shiftKey) engine.current?.previousMatch();
-          else engine.current?.nextMatch();
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation?.();
-          engine.current?.closeSearch();
-        }
-      }
-    }),
-    h("span", { className: "ce-term-find-count" }, searchInfo.count === 0 ? t("terminal.searchNone") : `${searchInfo.index}/${searchInfo.count}`),
-    h("button", { type: "button", className: "ce-term-find-btn", "aria-label": t("terminal.searchPrevious"), onClick: () => engine.current?.previousMatch() }, "↑"),
-    h("button", { type: "button", className: "ce-term-find-btn", "aria-label": t("terminal.searchNext"), onClick: () => engine.current?.nextMatch() }, "↓"),
-    h("button", { type: "button", className: "ce-term-find-btn", "aria-label": t("terminal.searchClose"), onClick: () => engine.current?.closeSearch() }, "✕")
-  ) : null;
-  const copyBar = copyInfo ? h(
-    "div",
-    { className: "ce-term-copybar", role: "status" },
-    h("span", { className: "ce-term-copy-mode" }, copyInfo.selecting ? t("terminal.copyVisual") : t("terminal.copyMode")),
-    h("span", { className: "ce-term-copy-hint" }, t("terminal.copyHint"))
-  ) : null;
-  const noticeBar = notice === "" ? null : h("div", { className: "ce-term-notice", role: "status" }, notice);
-  return h(
-    "div",
-    { className: "ce-term-shell" },
-    h("div", { className: "ce-term", ref: hostRef, "data-ce-terminal": "" }),
-    searchBar,
-    copyBar,
-    noticeBar,
-    h("pre", { className: "ce-term-a11y", "aria-label": t("terminal.screenReader") }, a11yText),
-    state?.info === void 0 && !failed ? h("div", { className: "ce-term-status", role: "status" }, t("terminal.connecting")) : null,
-    failed ? h("div", { className: "ce-term-status ce-term-status-error", role: "alert" }, state?.error ?? t("terminal.failed")) : null,
-    (disconnected || state?.phase === "failed") && typeof model.connect === "function" ? h("button", { type: "button", className: "ce-term-reconnect", onClick: () => model.connect() }, t("terminal.reconnect")) : null
-  );
-}
-
-// src/client/termtab.js
-function chromeOf(state) {
-  if (!state || typeof state !== "object") return { phase: "idle", writable: false };
-  return {
-    phase: state.phase,
-    writable: state.writable,
-    info: state.info,
-    environment: state.environment,
-    title: state.title,
-    error: state.error,
-    issue: state.issue
-  };
-}
-function sameInfo(a, b) {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.cols === b.cols && a.rows === b.rows && a.state === b.state && a.exitCode === b.exitCode && a.error === b.error && a.title === b.title;
-}
-function sameChrome(a, b) {
-  return a.phase === b.phase && a.writable === b.writable && a.title === b.title && a.error === b.error && a.issue === b.issue && a.environment === b.environment && sameInfo(a.info, b.info);
-}
-function chromeStore(state) {
-  if (!state || typeof state.getSnapshot !== "function" || typeof state.subscribe !== "function") return state;
-  let store = chromeStores.get(state);
-  if (store !== void 0) return store;
-  let snapshot = chromeOf(state.getSnapshot());
-  const listeners2 = /* @__PURE__ */ new Set();
-  let off = null;
-  const sync = () => {
-    const next = chromeOf(state.getSnapshot());
-    if (sameChrome(snapshot, next)) return;
-    snapshot = next;
-    for (const listener of [...listeners2]) listener();
-  };
-  store = {
-    getSnapshot: () => snapshot,
-    subscribe(listener) {
-      listeners2.add(listener);
-      if (off === null) off = state.subscribe(sync);
-      return () => {
-        listeners2.delete(listener);
-        if (listeners2.size === 0 && off !== null) {
-          off();
-          off = null;
-        }
-      };
-    }
-  };
-  chromeStores.set(state, store);
-  return store;
-}
-var TERM_TAB_ID = "dsh-plugin-kit/terminal";
-var TERM_TAB_KIND = "kit-terminal";
-var HELD_KINDS = [TERM_TAB_KIND, "terminal"];
-var chromeStores = /* @__PURE__ */ new WeakMap();
-function terminalDefinition(t) {
-  return {
-    id: TERM_TAB_ID,
-    kind: TERM_TAB_KIND,
-    priority: "extension",
-    multiple: true,
-    keepMounted: true,
-    title: () => t("terminal.title"),
-    guide: [{ id: "new", order: 20, title: () => t("terminal.title"), description: () => t("terminal.guide") }]
-  };
-}
-function TerminalTitle({ useTabInfo, t }) {
-  const info = useTabInfo ? useTabInfo() : null;
-  return h("span", { className: "ce-term-title" }, `>_ ${info?.tab?.title ?? (t ? t("terminal.title") : "Terminal")}`);
-}
-function canInstallTerminalTab(ctx) {
-  try {
-    return typeof ctx?.webTerminals?.view === "function" && typeof ctx.webTerminals.retainTabs === "function" && typeof ctx?.sidebarRightTabs?.register === "function" && typeof ctx?.sidebarRight?.registerCloseHandler === "function";
-  } catch {
-    return false;
-  }
-}
-function installTerminalTab(ctx, t) {
-  if (!canInstallTerminalTab(ctx)) return () => {
-  };
-  const occurrenceOf = (sessionId, key) => ctx.sidebarRight.tabDomain.occurrence(sessionId, { id: key });
-  const paramsOf = (sessionId, key) => occurrenceOf(sessionId, key).navigation.getSnapshot().params;
-  const terminalIdOf = (sessionId, key) => {
-    const params = paramsOf(sessionId, key);
-    return params !== void 0 && "terminalId" in params ? params.terminalId : void 0;
-  };
-  const viewFor = (sessionId, key) => {
-    const navigation = occurrenceOf(sessionId, key).navigation.getSnapshot();
-    const params = navigation.params;
-    const shellPath = params !== void 0 && "shellPath" in params ? params.shellPath : void 0;
-    return ctx.webTerminals.view(sessionId, key, navigation.address, void 0, shellPath);
-  };
-  const theme = ctx.theme === void 0 ? void 0 : {
-    getSnapshot: () => ctx.theme.getTheme(),
-    subscribe: (listener) => ctx.on("theme/change", listener)
-  };
-  const injectBody = (sessionId) => ({
-    view: (key) => viewFor(sessionId, key),
-    keyedHooks: { terminal: (key) => chromeStore(viewFor(sessionId, key).state) },
-    ...theme === void 0 ? {} : { hooks: { theme } }
-  });
-  const disposers = [];
-  disposers.push(ctx.sidebarRightTabs.register(terminalDefinition(t)));
-  disposers.push(ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
-    name: "sidebar.right.pane.tab",
-    key: TERM_TAB_ID,
-    locale: NS,
-    inject: injectBody
-  }, TerminalBody)));
-  disposers.push(ctx.slots.inject("sidebar.right.pane.tab.title", () => ctx.slots.register({
-    name: "sidebar.right.pane.tab.title",
-    key: TERM_TAB_ID,
-    locale: NS
-  }, TerminalTitle)));
-  disposers.push(ctx.sidebarRight.registerCloseHandler(TERM_TAB_KIND, (sessionId, tab) => {
-    ctx.webTerminals.close(sessionId, tab.id, tab.contentId, terminalIdOf(sessionId, tab.id));
-  }));
-  ctx.effect(() => {
-    const held = () => ctx.sidebarRight.openTabs.getSnapshot().filter((tab) => HELD_KINDS.includes(tab.kind));
-    const sync = () => ctx.webTerminals.retainTabs(held());
-    const off = ctx.sidebarRight.openTabs.subscribe(sync);
-    sync();
-    return () => {
-      off();
-      ctx.webTerminals.retainTabs(ctx.sidebarRight.openTabs.getSnapshot().filter((tab) => tab.kind === "terminal"));
-    };
-  }, "code-explorer: terminal holds");
-  return () => {
-    for (const dispose of disposers) dispose();
-  };
-}
-
 // src/client/rightbarwidth.js
 var WIDTH_KEY = keys.width();
 var MIN_WIDTH = 300;
@@ -22097,27 +20033,6 @@ function worktreeNameError(name) {
   if (value === "") return "needs-name";
   if (value.startsWith("-") || value.startsWith(".") || value.includes("..")) return "invalid";
   return BRANCH_RE.test(value) ? "" : "invalid";
-}
-function branchScore(query, name) {
-  const needle = String(query ?? "").trim().toLowerCase();
-  const haystack = String(name ?? "").toLowerCase();
-  if (needle === "") return 0;
-  let index = 0;
-  let last = -1;
-  let score = 0;
-  for (let i = 0; i < haystack.length && index < needle.length; i += 1) {
-    if (haystack[i] !== needle[index]) continue;
-    let bonus = 1;
-    if (index === 0) bonus += 3;
-    if (i === 0) bonus += 6;
-    if (i > 0 && "/-_.".includes(haystack[i - 1])) bonus += 4;
-    if (last >= 0 && i === last + 1) bonus += 2;
-    score += bonus;
-    last = i;
-    index += 1;
-  }
-  if (index !== needle.length) return null;
-  return score - haystack.length * 0.01;
 }
 function repoLabel(cwd, root) {
   const base = String(cwd ?? "");
@@ -22367,7 +20282,7 @@ function createPicker(t, placeholder, onChange, emptyHint = "", onReuse = null) 
     const query = input.value;
     const scored = [];
     for (const row of state.rows) {
-      const score = branchScore(query, row.label ?? row.name);
+      const score = fuzzyScore(query, row.label ?? row.name);
       if (score === null) continue;
       scored.push({ row, score });
     }
@@ -22816,26 +20731,6 @@ var index_default = {
     safe("right sidebar width", () => installRightbarWidth({ layout: ctx.layout }));
     const bound = ctx.locale.bind(NS);
     safe("dictionaries", () => ctx.locale.register(NS, { zh, en }));
-    let builtinTerminal = false;
-    ctx.inject(["webTerminals"], (terminalCtx) => {
-      terminalCtx.effect(() => {
-        const dispose = installTerminalTab(terminalCtx, bound);
-        builtinTerminal = true;
-        return () => {
-          builtinTerminal = false;
-          dispose();
-        };
-      }, "code-explorer: terminal tab");
-    });
-    const terminal = createTerminalEntry();
-    const openBuiltinTerminal = () => {
-      try {
-        ctx.sidebarRight.openTab(TERM_TAB_KIND, { preferNewPane: true });
-        return true;
-      } catch {
-        return false;
-      }
-    };
     ctx.inject(["workspaces"], (browserCtx) => {
       browserCtx.effect(() => installBrowser(browserCtx, bound), "toolbox: enhanced browser");
     });
@@ -22844,7 +20739,7 @@ var index_default = {
       const service2 = createPluginKitService({ openWorkspace: () => ctx.sidebarRight.openTab(TAB_KIND, {}) });
       if (typeof ctx.provide === "function") ctx.provide("pluginKit", service2);
     });
-    const Bound = (props) => h(CodeBody, { ...props, t: props.t ?? bound, terminal, openBuiltinTerminal, builtinTerminal: () => builtinTerminal });
+    const Bound = (props) => h(CodeBody, { ...props, t: props.t ?? bound, right: ctx.sidebarRight });
     safe("tab body", () => ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
       name: "sidebar.right.pane.tab",
       key: TAB_ID,

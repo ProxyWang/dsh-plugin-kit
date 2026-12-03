@@ -1,4 +1,4 @@
-/* Embedded browser chrome and the built-in terminal's painted overlays. */
+/* Embedded browser chrome: address bar, bookmarks and the start/task panels. */
 
 export const CHROME_CSS = `
 /* ============================ browser ============================ */
@@ -103,50 +103,4 @@ export const CHROME_CSS = `
 	.ceb-bookmark-editor .ceb-tool{min-width:36px;min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.ceb-progress-active>span{animation:none;width:100%;opacity:.5}.ceb-address-shell{transition:none}}
-
-/* ============================ terminal ============================ */
-.ce-term-shell{position:relative;flex:1;min-height:0;min-width:0;display:flex;background:var(--ce-bg)}
-.ce-term{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden;box-sizing:border-box;padding:10px;background:var(--ce-bg);color:var(--ce-fg);cursor:text}
-.ce-term-rows{position:relative;white-space:pre;letter-spacing:0;font-kerning:none;font-variant-ligatures:none;tab-size:8}
-.ce-term-row{white-space:pre;overflow:hidden;overflow-wrap:normal}
-.ce-term-row span{white-space:pre}
-.ce-term-measure{position:absolute;top:0;left:-9999px;visibility:hidden;white-space:pre;display:inline-block}
-.ce-term-selection{position:absolute;top:10px;left:10px;pointer-events:none}
-.ce-term-selection-rect{position:absolute;top:0;left:0;background:var(--ce-accent);opacity:.28}
-.ce-term-cursor{position:absolute;top:10px;left:10px;pointer-events:none;box-sizing:border-box}
-.ce-term-cursor-block{background:var(--ce-fg);mix-blend-mode:difference}
-.ce-term-cursor-underline{border-bottom:2px solid var(--ce-fg)}
-.ce-term-cursor-bar{border-left:2px solid var(--ce-fg)}
-.ce-term-focused .ce-term-cursor-blink{animation:ce-term-blink 1.06s step-end infinite}
-@keyframes ce-term-blink{50%{opacity:0}}
-.ce-term-input{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;resize:none;overflow:hidden}
-.ce-term-status{position:absolute;left:10px;bottom:7px;right:10px;font-size:11px;color:var(--ce-fg-3);pointer-events:none}
-.ce-term-status-error{color:var(--ce-bad)}
-.ce-term-scrollbar{position:absolute;top:10px;right:3px;bottom:10px;width:8px;border-radius:4px;background:transparent;touch-action:none;z-index:3}
-.ce-term-scrollbar:hover{background:var(--ce-fill)}
-.ce-term-scrollbar-thumb{position:absolute;top:0;right:1px;width:5px;border-radius:3px;background:var(--ce-fg-3);opacity:.55;min-height:12px}
-.ce-term-scrollbar:hover .ce-term-scrollbar-thumb,.ce-term-scrollbar-thumb:active{opacity:1;background:var(--ce-fg-2)}
-.ce-term-search-layer{position:absolute;top:10px;left:10px;pointer-events:none;z-index:2}
-.ce-term-search-rect{position:absolute;top:0;left:0;background:var(--ce-warn-soft);border-radius:2px}
-.ce-term-search-current{background:var(--ce-accent-soft);outline:1px solid var(--ce-accent)}
-.ce-term-find{position:absolute;top:8px;right:12px;z-index:4;display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:9px;border:1px solid var(--ce-line-strong);background:var(--ce-s1);box-shadow:var(--ce-shadow-2)}
-.ce-term-find-input{width:190px;height:24px;box-sizing:border-box;padding:0 7px;font:inherit;font-size:12px;border-radius:5px;border:1px solid transparent;background:var(--ce-fill);color:var(--ce-fg);outline:none}
-.ce-term-find-input:focus{border-color:var(--ce-accent)}
-.ce-term-find-count{min-width:42px;text-align:center;font-size:11px;color:var(--ce-fg-3);font-variant-numeric:tabular-nums}
-.ce-term-find-btn{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:transparent;color:var(--ce-fg-2);font:inherit;font-size:12px;cursor:pointer}
-.ce-term-find-btn:hover{background:var(--ce-fill-strong);color:var(--ce-fg)}
-.ce-term-copy-cursor{position:absolute;top:10px;left:10px;border:1.5px solid var(--ce-accent);box-sizing:border-box;pointer-events:none;z-index:2;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
-.ce-term-copybar{position:absolute;left:12px;bottom:10px;z-index:4;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:5px 10px;border-radius:7px;border:1px solid var(--ce-line-strong);background:var(--ce-s1);box-shadow:var(--ce-shadow-2)}
-.ce-term-copy-mode{font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ce-accent);font-family:var(--ce-mono)}
-.ce-term-copy-hint{font-size:11px;color:var(--ce-fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ce-term-a11y{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:pre-wrap;border:0}
-.ce-term-notice{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;max-width:min(520px,calc(100% - 24px));padding:6px 12px;border-radius:7px;border:1px solid var(--ce-line-strong);background:var(--ce-s1);color:var(--ce-fg);font-size:11.5px;box-shadow:var(--ce-shadow-2);animation:ce-term-notice-in .16s ease-out}
-@keyframes ce-term-notice-in{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
-.ce-term-reconnect{position:absolute;right:12px;bottom:10px;z-index:4;font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;border:1px solid var(--ce-line);background:var(--ce-s1);color:var(--ce-fg);cursor:pointer}
-.ce-term-reconnect:hover{background:var(--ce-fill-strong)}
-.ce-term-title{display:inline-flex;align-items:center;gap:4px;font-family:var(--ce-mono)}
-@media(prefers-reduced-motion:reduce){
-	.ce-term-focused .ce-term-cursor-blink{animation:none}
-	.ce-term-notice{animation:none}
-}
 `;
