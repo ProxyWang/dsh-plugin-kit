@@ -8,7 +8,7 @@ import { HintButton } from "./hint.js";
 import { IconFolder } from "./icons.js";
 import { FileGlyph, fileTint } from "./changetree.js";
 import { ancestorDirs, canDropInto, parentDir, toAbs } from "./pathtools.js";
-import { createDirectoryRequests, uniqueDirectoryEntries } from "./treemodel.js";
+import { createDirectoryRequests, isMissingWorkspace, uniqueDirectoryEntries } from "./treemodel.js";
 
 export function TreePanel({ cwd, t, onOpenFile, activePath, revealPath, refreshKey, staleTick, staleDirs, onNotify, onDeleted, onSearchDirectory, sessionId }) {
 	const [listing, setListing] = useState({});
@@ -38,7 +38,7 @@ export function TreePanel({ cwd, t, onOpenFile, activePath, revealPath, refreshK
 		api("fs.list", { cwd, path }).then((res) => {
 			if (!isCurrent()) return;
 			setListing((current) => {
-				if (!res.ok) return current[path]?.entries ? current : { ...current, [path]: { error: res.error } };
+				if (!res.ok) return current[path]?.entries ? current : { ...current, [path]: { error: res.error, code: res.code } };
 				return { ...current, [path]: res.value };
 			});
 		});
@@ -352,6 +352,18 @@ export function TreePanel({ cwd, t, onOpenFile, activePath, revealPath, refreshK
 		const state = listing[path];
 		if (!state) return null;
 		if (state.loading) return h("div", { key: `${path}-l`, className: "ce-note", style: { paddingLeft: 8 + depth * 14 } }, t("loading"));
+		if (state.error && isMissingWorkspace(state.code, path)) {
+			// The workspace folder itself is gone (a removed worktree, a cleaned checkout).
+			// A raw `ENOENT: realpath ...` line tells the user nothing actionable; say what
+			// happened and offer the one useful retry.
+			return h(
+				"div",
+				{ key: `${path}-l`, className: "ce-note ce-wsmissing", style: { paddingLeft: 8 } },
+				h("div", null, t("tree.workspaceMissing")),
+				h("div", { className: "ce-tiny" }, cwd),
+				h(HintButton, { hint: t("tree.workspaceMissingRetry"), title: t("tree.workspaceMissingRetry"), onClick: () => loadDir("") }, "↻"),
+			);
+		}
 		if (state.error) return h("div", { key: `${path}-l`, className: "ce-note", style: { paddingLeft: 8 + depth * 14 } }, `${t("tree.failed")}: ${state.error}`);
 		const entries = uniqueDirectoryEntries(state.entries).sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === "directory" ? -1 : 1));
 		const rows = [];

@@ -1,3 +1,15 @@
+## Unreleased — a vanished workspace says so instead of dumping errno
+
+- The file tree now distinguishes **the workspace folder itself being gone** (a removed
+  worktree, a cleaned checkout) from an ordinary listing failure: the root `fs.list` answering
+  `not-found` renders a dedicated state — what happened, WHICH folder is missing, and a ↻
+  re-check button — instead of the raw `无法读取目录: ENOENT: no such file or directory,
+  realpath ...` line the user cannot act on. Sub-directory and permission failures keep the
+  raw message, because "directory missing" would be a lie for a folder that exists.
+- Verified: +7 `node test-client.mjs` (1432) — the classifier, and the exact screenshot
+  replayed as a component test (ENOENT envelope in, dedicated state out, no errno string,
+  path shown, re-check re-requests the root).
+
 ## 2.5.0 (2026-12-03)
 
 This release turns the code panel into an IDE: unsaved edits reach the language server, so completion, rename, quick fixes, inlay hints and semantic colouring answer against the buffer you are typing in, for Go, Rust, TypeScript/JavaScript and Python. Run configurations come from the project itself (`go test`, `cargo test`, per package or per test, with clickable failure lines), the tab strip follows you across sessions and projects instead of the chat, the left rail toggles pages the way an activity bar does, and the whole editing surface now shares one chord table so a shortcut hint can no longer lie. Other plugins and the model can drive it through `ctx.pluginKit` v2 and two new agent tools. The audit trail for every step is in the sections below.

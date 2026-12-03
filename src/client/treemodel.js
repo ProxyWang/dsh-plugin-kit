@@ -21,3 +21,18 @@ export function uniqueDirectoryEntries(entries) {
 		seen.add(entry.name); return true;
 	});
 }
+
+/**
+ * Whether a failed root listing means the workspace directory itself is gone.
+ *
+ * The host maps ENOENT to the `not-found` code; a deleted worktree or cleaned-up
+ * project lands here. Sub-directory failures and permission problems are NOT this
+ * state — they keep the raw message, because "directory missing" would be a lie
+ * for a folder that exists but cannot be read.
+ *
+ * @param code - the error envelope's machine code.
+ * @param path - the listing path ("" is the workspace root).
+ */
+export function isMissingWorkspace(code, path) {
+	return path === "" && code === "not-found";
+}

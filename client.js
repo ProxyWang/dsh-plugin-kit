@@ -219,6 +219,8 @@ var zh = {
   "changes.pickRepo": "选择仓库…",
   loading: "加载中…",
   error: "失败",
+  "tree.workspaceMissing": "工作区目录已不存在（可能是被移除的 worktree 或已清理的项目）",
+  "tree.workspaceMissingRetry": "重新检查目录",
   "tree.failed": "无法读取目录",
   "tree.empty": "空目录",
   "editor.placeholder": "从左侧文件树选择文件，或在“变更”中查看 diff",
@@ -1137,6 +1139,8 @@ var en = {
   "changes.pickRepo": "Pick repository…",
   loading: "Loading…",
   error: "Failed",
+  "tree.workspaceMissing": "The workspace folder no longer exists (a removed worktree or cleaned-up checkout)",
+  "tree.workspaceMissingRetry": "Re-check the folder",
   "tree.failed": "Cannot list directory",
   "tree.empty": "Empty directory",
   "editor.placeholder": "Pick a file in the tree, or open a diff under Changes",
@@ -3563,6 +3567,9 @@ function uniqueDirectoryEntries(entries) {
     return true;
   });
 }
+function isMissingWorkspace(code, path) {
+  return path === "" && code === "not-found";
+}
 
 // src/client/tree.js
 function TreePanel({ cwd, t, onOpenFile, activePath, revealPath, refreshKey, staleTick, staleDirs, onNotify, onDeleted, onSearchDirectory, sessionId }) {
@@ -3598,7 +3605,7 @@ function TreePanel({ cwd, t, onOpenFile, activePath, revealPath, refreshKey, sta
     api("fs.list", { cwd, path }).then((res) => {
       if (!isCurrent()) return;
       setListing((current) => {
-        if (!res.ok) return current[path]?.entries ? current : { ...current, [path]: { error: res.error } };
+        if (!res.ok) return current[path]?.entries ? current : { ...current, [path]: { error: res.error, code: res.code } };
         return { ...current, [path]: res.value };
       });
     });
@@ -3928,6 +3935,15 @@ function TreePanel({ cwd, t, onOpenFile, activePath, revealPath, refreshKey, sta
     const state = listing[path];
     if (!state) return null;
     if (state.loading) return h("div", { key: `${path}-l`, className: "ce-note", style: { paddingLeft: 8 + depth * 14 } }, t("loading"));
+    if (state.error && isMissingWorkspace(state.code, path)) {
+      return h(
+        "div",
+        { key: `${path}-l`, className: "ce-note ce-wsmissing", style: { paddingLeft: 8 } },
+        h("div", null, t("tree.workspaceMissing")),
+        h("div", { className: "ce-tiny" }, cwd),
+        h(HintButton, { hint: t("tree.workspaceMissingRetry"), title: t("tree.workspaceMissingRetry"), onClick: () => loadDir("") }, "↻")
+      );
+    }
     if (state.error) return h("div", { key: `${path}-l`, className: "ce-note", style: { paddingLeft: 8 + depth * 14 } }, `${t("tree.failed")}: ${state.error}`);
     const entries = uniqueDirectoryEntries(state.entries).sort((a, b) => a.type === b.type ? a.name.localeCompare(b.name) : a.type === "directory" ? -1 : 1);
     const rows = [];

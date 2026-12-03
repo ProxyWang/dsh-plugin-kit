@@ -6321,5 +6321,54 @@ check(
 	termRoute();
 	check("host kinds keep reach-only semantics", fakeTerm.closed.length === 0 && focused === "x1", { closed: fakeTerm.closed.length, focused });}
 
+// --- missing workspace: the tree says what happened, not what errno said -----------------
+{
+	const model = await import("./src/client/treemodel.js");
+	check("a root not-found is a missing workspace", model.isMissingWorkspace("not-found", "") === true, null);
+	check("a subdirectory not-found is not", model.isMissingWorkspace("not-found", "src") === false, null);
+	check("other codes at the root are not", model.isMissingWorkspace("forbidden", "") === false && model.isMissingWorkspace(undefined, "") === false, null);
+
+	// Component level: the exact screenshot — fs.list failing with ENOENT realpath.
+	const { createHookRenderer } = await import("./test-support/react-stub.mjs");
+	const { TreePanel } = await import("./src/client/tree.js");
+	const fetchReal = globalThis.fetch;
+	const timeoutReal = globalThis.setTimeout;
+	const seen = [];
+	globalThis.fetch = async (url, options) => {
+		const route = String(url).split("/").pop();
+		let body = {};
+		try { body = JSON.parse(options?.body ?? "{}"); } catch { /* stub */ }
+		seen.push({ route, path: body.path });
+		if (route === "fs.list") {
+			return { json: async () => body.path === ""
+				? { ok: false, error: "ENOENT: no such file or directory, realpath '/w/gone'", code: "not-found" }
+				: { ok: false, error: "EPERM: operation not permitted", code: "forbidden" } };
+		}
+		return { json: async () => ({ ok: true, value: {} }) };
+	};
+	globalThis.setTimeout = (fn) => { fn(); return 0; };
+	try {
+		const render = createHookRenderer(TreePanel, { cwd: "/w/gone", t: (k) => k, onOpenFile: () => {}, onNotify: () => {}, refreshKey: 1 }, { effects: true });
+		let tree = render();
+		render.flushEffects();
+		await new Promise((r) => setImmediate(r));
+		tree = render();
+		const text = JSON.stringify(tree);
+		check("a vanished workspace shows the dedicated state", text.includes("tree.workspaceMissing"), text.slice(0, 200));
+		check("the raw ENOENT line is gone from the panel", !text.includes("ENOENT"), text.slice(0, 200));
+		check("the path itself is shown so the user knows WHICH folder", text.includes("/w/gone"), null);
+		const retry = collect(tree).find((n) => typeof n.type === "function" && n.type.name === "HintButton" && n.children?.[0] === "↻");
+		check("the re-check control is offered", retry !== undefined, collect(tree).filter((n) => typeof n.type === "function" && n.type.name === "HintButton").map((n) => n.children?.[0]));
+		seen.length = 0;
+		retry.props.onClick();
+		await new Promise((r) => setImmediate(r));
+		render();
+		check("re-check re-requests the root listing", seen.some((row) => row.route === "fs.list" && row.path === ""), seen);
+	} finally {
+		globalThis.fetch = fetchReal;
+		globalThis.setTimeout = timeoutReal;
+	}
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
