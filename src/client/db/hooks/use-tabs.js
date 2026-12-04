@@ -45,13 +45,14 @@ export function useTabs({ connections, setConnections, activeConn, setActiveConn
 	}, [tabs]);
 
 	const closeTab = useCallback((id) => {
-		setTabs((current) => {
-			const index = current.findIndex((tab) => tab.id === id);
-			const next = current.filter((tab) => tab.id !== id);
-			if (id === activeTabId) setActiveTabId(next[Math.max(0, index - 1)]?.id ?? next[0]?.id ?? "");
-			return next;
-		});
-	}, [activeTabId]);
+		// No state write inside the updater: React may run it twice, and the
+		// neighbouring tab has to be picked from the list as it stands now.
+		const index = tabs.findIndex((tab) => tab.id === id);
+		if (index < 0) return;
+		const next = tabs.filter((tab) => tab.id !== id);
+		setTabs(next);
+		if (id === activeTabId) setActiveTabId(next[Math.max(0, index - 1)]?.id ?? next[0]?.id ?? "");
+	}, [tabs, activeTabId]);
 
 	// --- table pages -----------------------------------------------------------------------
 
@@ -69,8 +70,10 @@ export function useTabs({ connections, setConnections, activeConn, setActiveConn
 			dir: tab.dir,
 			filter: tab.filter,
 		});
-		if (!res.ok) { patchTab(tab.id, { loading: false, error: res.error }); return; }
-		patchTab(tab.id, { loading: false, result: res.value, error: "", runToken: "" });
+		// The token identifies THIS request: paging or sorting while the response
+		// was in flight means a stale page would otherwise land as the current one.
+		if (!res.ok) { patchTab(tab.id, (cur) => (cur.runToken === token ? { loading: false, error: res.error, runToken: "" } : {})); return; }
+		patchTab(tab.id, (cur) => (cur.runToken === token ? { loading: false, result: res.value, error: "", runToken: "" } : {}));
 		onConnectionOk?.(tab.conn);
 	}, [patchTab, onConnectionOk]);
 
@@ -158,8 +161,8 @@ export function useTabs({ connections, setConnections, activeConn, setActiveConn
 		// A failed statement is history too: the next attempt usually starts from
 		// what went wrong, so the drawer keeps it with its flag.
 		setHistory((current) => [{ sql, at: Date.now(), ms, ok: res.ok && !res.value?.error }, ...current.filter((entry) => entry.sql !== sql)].slice(0, HISTORY_CAP));
-		if (!res.ok) { patchTab(id, { loading: false, error: res.error, result: null }); return; }
-		patchTab(id, { loading: false, result: res.value, error: "", ms, runToken: "", offset });
+		if (!res.ok) { patchTab(id, (cur) => (cur.runToken === token ? { loading: false, error: res.error, result: null, runToken: "" } : {})); return; }
+		patchTab(id, (cur) => (cur.runToken === token ? { loading: false, result: res.value, error: "", ms, runToken: "", offset } : {}));
 		onConnectionOk?.(conn);
 		// A statement that changes the schema (CREATE/DROP/ALTER) refreshes the tree.
 		if (/^\s*(create|drop|alter|rename|truncate)\b/i.test(sql)) void refreshSchema(conn);

@@ -189,7 +189,7 @@ export function renderWorkbench(wb) {
 										value: activeTab.filter,
 										onChange: (event) => patchTab(activeTab.id, { filter: event.target.value, offset: 0 }),
 										onKeyDown: (event) => { if (event.key === "Enter") void loadRows(activeTab.id, { filter: event.currentTarget.value, offset: 0 }); } }),
-									h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading, title: t("db.refresh"), onClick: () => void loadRows(activeTab.id) }, activeTab.loading ? t("loading") : t("db.refresh")),
+									h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading, title: t("db.reloadRows"), onClick: () => void loadRows(activeTab.id) }, activeTab.loading ? t("loading") : t("db.reloadRows")),
 									h("button", { type: "button", className: "ce-sk-btn", title: t("db.sqlForTable"), onClick: () => openQueryTab(`${tableSql(activeTab.table, { ...activeTab, limit: PAGE_SIZE, driver: connections.find((entry) => entry.id === activeTab.conn)?.driver }).replace(/;\s*$/, "")};`) }, "SQL"),
 									h("span", { className: "ce-spacer" }),
 									activeTab.result ? h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", title: t("db.export"), onClick: () => exportResult(activeTab.result, activeTab.table) }, "CSV") : null,
@@ -212,12 +212,6 @@ export function renderWorkbench(wb) {
 									pkColumn === "" ? h("span", { className: "cedb-nopk", title: t("db.noPkHint") }, t("db.noPk")) : null,
 								),
 								activeTab.error ? h("div", { className: "cedb-error" }, activeTab.error) : null,
-								activeTab.result && (activeTab.result.hasMore || activeTab.offset > 0)
-									? h("div", { className: "cedb-pager" },
-										h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading || (activeTab.offset ?? 0) <= 0, onClick: () => void runQuery(activeTab.id, Math.max((activeTab.offset ?? 0) - QUERY_PAGE, 0)) }, "‹ " + t("db.prevPage")),
-										h("span", { className: "cedb-pager-info" }, `${t("db.rows")} ${(activeTab.offset ?? 0) + 1}–${(activeTab.offset ?? 0) + (activeTab.result.rows?.length ?? 0)}`),
-										h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading || !activeTab.result.hasMore, onClick: () => void runQuery(activeTab.id, (activeTab.offset ?? 0) + QUERY_PAGE) }, t("db.nextPage") + " ›"))
-									: null,
 								activeTab.result
 									? h(ResultGrid, {
 										t,
@@ -234,7 +228,7 @@ export function renderWorkbench(wb) {
 										h("span", { className: "cedb-empty-icon", "aria-hidden": "true" }, "▤"),
 										h("div", { className: "cedb-empty-title" }, activeTab.loading ? t("loading") : t("db.reloadTable")),
 										h("div", { className: "cedb-empty-hint" }, t("db.reloadTableHint")),
-										activeTab.loading ? null : h("button", { type: "button", className: "ce-sk-btn", onClick: () => void loadRows(activeTab.id) }, t("db.refresh"))),
+										activeTab.loading ? null : h("button", { type: "button", className: "ce-sk-btn", onClick: () => void loadRows(activeTab.id) }, t("db.reloadRows"))),
 								h("div", { className: "cedb-pager" },
 									h("button", {
 										type: "button",

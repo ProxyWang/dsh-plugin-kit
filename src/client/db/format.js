@@ -30,8 +30,17 @@ export function tableSql(table, { order, dir, limit, offset, filter, columns, dr
 		? `\`${String(name).replace(/`/g, "``")}\``
 		: `"${String(name).replace(/"/g, '""')}"`);
 	const quote = q(table);
-	const where = filter && filter.trim() && columns?.length
-		? ` WHERE (${columns.map((column) => `CAST(${q(column.name)} AS TEXT) LIKE '%${filter.trim().replace(/'/g, "''")}%'`).join(" OR ")})`
+	// The preview must be runnable, so it follows the host's rules: MySQL has no
+	// TEXT cast target, and `%`/`_`/`\` in the filter are LIKE metacharacters.
+	const cast = driver === "mysql" ? "CHAR" : "TEXT";
+	const likeEscape = driver === "mysql" ? "ESCAPE '\\\\'" : "ESCAPE '\\'";
+	const needle = String(filter ?? "").trim();
+	// Same three steps as the host's likePattern: escape the LIKE wildcards, then
+	// (MySQL only) double the backslashes the string literal will eat, then the quotes.
+	const likeEscaped = needle.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+	const escaped = (driver === "mysql" ? likeEscaped.replace(/\\/g, "\\\\") : likeEscaped).replace(/'/g, "''");
+	const where = needle !== "" && columns?.length
+		? ` WHERE (${columns.map((column) => `CAST(${q(column.name)} AS ${cast}) LIKE '%${escaped}%' ${likeEscape}`).join(" OR ")})`
 		: "";
 	const sorting = order ? ` ORDER BY ${q(order)} ${dir === "desc" ? "DESC" : "ASC"}` : "";
 	return `SELECT * FROM ${quote}${where}${sorting} LIMIT ${limit} OFFSET ${offset}`;

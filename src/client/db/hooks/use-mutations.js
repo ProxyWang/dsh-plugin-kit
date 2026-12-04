@@ -6,7 +6,7 @@
  * primary key" rule is stated once.
  */
 
-import { useCallback, useMemo, useState } from "../../react.js";
+import { useCallback, useEffect, useMemo, useState } from "../../react.js";
 import { api } from "../../api.js";
 import { deleteRowSql, insertRowSql, parseDataText, toInsertSql, updateCellSql } from "../../dbtools.js";
 
@@ -20,6 +20,12 @@ export function useMutations({ t, connections, activeConn, activeTab, schemas, l
 	const [pendingDelete, setPendingDelete] = useState(-1);
 	const [cellDetail, setCellDetail] = useState(null); // {title, value}
 	const [explainState, setExplainState] = useState({ busy: false, result: null, error: "" });
+	// `pendingDelete` is a row index, and an index only means something inside one
+	// result set: paging, sorting or a reload re-lays the rows, so an armed
+	// confirmation must not survive the set it was armed on — the second click
+	// would delete whoever now sits in that row.
+	const resultRows = activeTab?.result?.rows;
+	useEffect(() => { setPendingDelete(-1); }, [resultRows]);
 
 	/** The schema entry behind the open table tab, when there is one. */
 	const tableEntry = useMemo(() => {

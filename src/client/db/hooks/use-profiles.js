@@ -17,6 +17,24 @@ function draftPort(draft) {
 }
 
 /**
+ * A profile's address is display-only (the Host connects from host/port/user and
+ * the vaulted password), so a pasted URL's userinfo password must not ride along:
+ * `db.profile.list` hands the record back to every window that shows the rail.
+ * Keep the user, the host and the database — drop only the secret.
+ */
+function displayAddress(address) {
+	const value = String(address ?? "");
+	try {
+		const url = new URL(value);
+		if (url.password === "") return value;
+		url.password = "";
+		return url.toString();
+	} catch {
+		return value; // not a URL (a bare host, a file path): nothing to strip
+	}
+}
+
+/**
  * @param options - `{cwd, editingProfileId, onNotice}`
  *   `editingProfileId` makes a save update that profile instead of adding one;
  *   `onNotice(text)` surfaces a save failure where the dialog can show it.
@@ -80,7 +98,7 @@ export function useProfiles({ cwd, onNotice }) {
 				clientPath: draft.clientPath ?? "",
 			},
 			driver: draft.driver,
-			address: draft.address,
+			address: displayAddress(draft.address),
 			path: absolute,
 			host: draft.host,
 			port: Number(draft.port) || port,

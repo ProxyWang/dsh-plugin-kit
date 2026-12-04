@@ -88,6 +88,14 @@ export function requestToBru(state) {
 		// block in the grammar) and outdents it again when parsing.
 		push(["", `body:${mode} {`, String(state.body).split("\n").map((line) => (line === "" ? "" : `  ${line}`)).join("\n"), "}"]);
 	}
+	const extractRows = (state?.extracts ?? []).filter((row) => row && String(row.name ?? "").trim() !== "" && String(row.expr ?? "").trim() !== "" || String(row?.source ?? "") === "status" || String(row?.source ?? "") === "body");
+	if (extractRows.length > 0) {
+		push(["extracts {", ...extractRows.map((row) => {
+			const source = row.source ?? "json";
+			const expr = String(row.expr ?? "");
+			return `  ${row.enabled === false ? "!" : ""}${row.name}: ${source}${expr === "" ? ":" : `: ${expr}`}`;
+		}), "}"]);
+	}
 	if (state?.insecureTls === true) push(["settings {", "  ignoreSSL: true", "}"]);
 	return `${lines.join("\n")}\n`;
 }
@@ -111,12 +119,43 @@ function parseRow(line) {
  * paramPairs, bodyType, rawSub, body, formPairs, auth}). Unknown blocks are
  * skipped so files written by newer Bruno versions still import.
  */
+/** Sources a saved extract may name; `json` is the default and may be omitted. */
+const EXTRACT_SOURCES = new Set(["json", "header", "status", "body", "regex", "query"]);
+
+/**
+ * One `extracts` line: `name: source: expr`, `name: expr` (json) or
+ * `name: status:` for a source that takes no expression. A leading `!` marks a
+ * rule the runner must skip, mirroring the panel's enabled checkbox.
+ */
+export function parseExtract(line) {
+	const text = String(line ?? "");
+	if (text === "" || text.startsWith("#")) return null;
+	const disabled = text.startsWith("!");
+	const body = disabled ? text.slice(1).trim() : text;
+	const at = body.indexOf(":");
+	if (at < 0) return null;
+	const name = body.slice(0, at).trim();
+	if (name === "") return null;
+	let rest = body.slice(at + 1).trim();
+	let source = "json";
+	const head = rest.split(":")[0]?.trim();
+	if (EXTRACT_SOURCES.has(head)) {
+		source = head;
+		rest = rest.split(":").slice(1).join(":").trim();
+	}
+	return { name, source, expr: rest, enabled: !disabled };
+}
+
 export function parseBru(text) {
 	const out = {
 		name: "", method: "GET", url: "", headers: [], paramPairs: [],
 		bodyType: "none", rawSub: "json", body: "", formPairs: [],
 		auth: { mode: "none", token: "", user: "", pass: "" },
 		insecureTls: false,
+		// The runner chains requests through these; without a parsed block every
+		// collection reported `extracts: { applied: [], missed: [] }` and silently
+		// did nothing.
+		extracts: [],
 	};
 	const lines = String(text ?? "").replace(/\r\n/g, "\n").split("\n");
 	let i = 0;
@@ -223,6 +262,13 @@ export function parseBru(text) {
 					if (row) out.formPairs.push({ name: row.name, value: row.value, enabled: row.enabled, description: "" });
 				}
 			}
+			continue;
+		}
+		if (line === "extracts {") {
+			readBlock((inner) => {
+				const row = parseExtract(inner.trim());
+				if (row) out.extracts.push(row);
+			});
 			continue;
 		}
 		if (line === "settings {") {
