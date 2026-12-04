@@ -61,6 +61,35 @@ export const Config = z.object({
 	dbDefaultDriver: z.string().default("sqlite").describe("Default database driver for new connections (sqlite, mysql, postgres)."),
 }).prefault({});
 
+/** `http://127.0.0.1:49156` → `127.0.0.1:49156`; an unparsable Origin has no host. */
+function originHost(origin) {
+	try {
+		return new URL(origin).host.toLowerCase();
+	} catch {
+		return "";
+	}
+}
+
+/**
+ * Whether two `host:port` strings name this same server.
+ *
+ * `localhost` and `127.0.0.1` are the same listener and the page may be opened by
+ * either, so a plain string compare would reject the GUI's own requests whenever
+ * the Origin and Host headers spell the loopback address differently.
+ */
+function sameHost(a, b) {
+	const norm = (value) => {
+		const text = String(value ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+		if (text === "") return "";
+		const at = text.lastIndexOf(":");
+		const host = at > 0 && /^\d+$/.test(text.slice(at + 1)) ? text.slice(0, at) : text;
+		const port = at > 0 && /^\d+$/.test(text.slice(at + 1)) ? text.slice(at + 1) : "";
+		const loop = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0";
+		return `${loop ? "loopback" : host}:${port}`;
+	};
+	return norm(a) !== "" && norm(a) === norm(b);
+}
+
 function apply(ctx, config = {}) {
 	// Language-server tuning lives in the LSP module; this is where the plugin's
 	// config reaches it (see Config above).
@@ -127,7 +156,20 @@ function apply(ctx, config = {}) {
 			const browserShaped = headers.origin !== undefined || headers["sec-fetch-site"] !== undefined || headers.cookie !== undefined;
 			return !browserShaped && loopbackHost;
 		}
-		return loopbackHost;
+		// No Host policy to ask, so the boundary is ours to draw — and it cannot be
+		// "has browser markers": the GUI **is** a browser caller and sends Origin,
+		// Sec-Fetch-Site and its session cookie on every single request, so refusing
+		// those switched the whole panel surface off. What gets refused is a marker
+		// that disagrees with the address being called — a foreign Origin, or a
+		// cross-site Sec-Fetch-Site — which is the DNS-rebinding and cross-site-POST
+		// shape. Same-origin page traffic and the documented local curl workflow (no
+		// browser markers at all) keep working.
+		if (!loopbackHost) return false;
+		const origin = typeof headers.origin === "string" ? headers.origin : "";
+		if (origin !== "" && !sameHost(originHost(origin), String(headers.host ?? ""))) return false;
+		const fetchSite = typeof headers["sec-fetch-site"] === "string" ? headers["sec-fetch-site"].trim().toLowerCase() : "";
+		if (fetchSite !== "" && fetchSite !== "same-origin" && fetchSite !== "none") return false;
+		return true;
 	}
 
 	ctx.inject(["webServer"], (webCtx) => {
@@ -190,7 +232,7 @@ function apply(ctx, config = {}) {
 			const seen = new Map();
 			for (const workspace of registry.list() ?? []) {
 				if (typeof workspace?.path !== "string" || workspace.path === "") continue;
-				seen.set(String(workspace.id), { path: workspace.path, sessionIds: (workspace.sessionIds ?? []).map(String) });
+				seen.set(String(workspace.id), { id: String(workspace.id), path: workspace.path, sessionIds: (workspace.sessionIds ?? []).map(String) });
 			}
 			return seen;
 		};

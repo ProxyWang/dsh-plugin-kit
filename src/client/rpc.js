@@ -17,8 +17,10 @@ import { api } from "./api.js";
 import { useAutoHeight } from "./autosize.js";
 import { GRPC_SCHEMES, joinAddress, splitAddress } from "./grpcaddr.js";
 import { RPC_TAB_ID, RPC_TAB_KIND } from "./constants.js";
-import { apiKey, migrateLegacyApiStores } from "./apistore.js";
-import { activeVariables, entryLabel, filterByProtocol, HISTORY_CAP, interpolateDeep, interpolateVariables, withProtocol, removeHistoryEntry, clearHistoryEntries } from "./apientries.js";
+import { apiKey, clearScopedRows, collectSecretRefs, HISTORY_CAP, migrateLegacyApiStores, readScopedRows, resolveSecrets, SAVED_CAP, writeScopedRows } from "./apistore.js";
+import { normalizeEnvStore } from "./reqmodel.js";
+import { readJson } from "./storage.js";
+import { activeVariables, entryLabel, interpolateDeep, interpolateVariables, withProtocol, pushHistory, removeHistoryEntry } from "./apientries.js";
 import { useDismissLayer } from "./dismiss.js";
 
 export const rpcDefinition = (t) => ({
@@ -196,48 +198,28 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		env: apiKey("env", cwd ?? ""),
 	}), [cwd]);
 
+	/**
+	 * Load the rows this pane owns.
+	 *
+	 * History and favorites are shared with HTTP, so only this protocol's slice
+	 * is read. The env store arrives resolved: its variable values are
+	 * `secret:<id>` markers held by the Host vault, and interpolating a marker
+	 * verbatim would send the literal `secret:9f3a1c` as a credential.
+	 */
 	const readStored = useCallback(() => {
-		const read = (key) => {
-			try {
-				const raw = localStorage.getItem(key);
-				const value = raw === null ? null : JSON.parse(raw);
-				return Array.isArray(value) ? value : null;
-			} catch {
-				return null;
-			}
-		};
 		if (cwd) migrateLegacyApiStores(cwd);
-		// The stores are shared with HTTP; this pane keeps only its own protocol.
-		setHistory(filterByProtocol(read(keys.history), "grpc"));
-		setSaved(filterByProtocol(read(keys.saved), "grpc"));
-		try {
-			const env = JSON.parse(localStorage.getItem(keys.env) ?? "null");
-			setEnvStore(env && typeof env === "object" && Array.isArray(env.envs) ? env : { envs: [], activeId: null });
-		} catch {
-			setEnvStore({ envs: [], activeId: null });
-		}
+		setHistory(readScopedRows(keys.history, "grpc"));
+		setSaved(readScopedRows(keys.saved, "grpc"));
+		let cancelled = false;
+		const store = normalizeEnvStore(readJson(keys.env));
+		const ids = collectSecretRefs(store);
+		const settle = (resolved) => { if (!cancelled) setEnvStore(resolved); };
+		if (ids.length === 0) settle(store);
+		else api("vault", { action: "get", ids }).then((res) => settle(resolveSecrets(store, res.ok ? res.value?.values ?? {} : {}))).catch(() => settle(store));
+		return () => { cancelled = true; };
 	}, [cwd, keys]);
 
-	useEffect(() => { readStored(); }, [readStored]);
-
-	/**
-	 * Write one record into a shared store without dropping the other protocol's
-	 * rows: the pane owns only its own slice of the list.
-	 * @param key - the storage key.
-	 * @param entry - the record to add.
-	 * @param cap - maximum rows kept (history only).
-	 * @returns the full merged list that was stored.
-	 */
-	const writeMerged = useCallback((key, entry, cap = Number.POSITIVE_INFINITY) => {
-		let rows = [];
-		try {
-			const raw = JSON.parse(localStorage.getItem(key) ?? "null");
-			if (Array.isArray(raw)) rows = raw;
-		} catch { rows = []; }
-		const next = [entry, ...rows.filter((row) => row?.id !== entry.id)].slice(0, cap);
-		try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* quota: the call still ran */ }
-		return next;
-	}, []);
+	useEffect(() => readStored(), [readStored]);
 
 	/** Put one stored record back into the editor. */
 	const applyEntry = useCallback((entry) => {
@@ -378,10 +360,10 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		readStored();
 	}, [drawerTab, keys.history, keys.saved, readStored]);
 
-	/** Empty the visible store (two steps: the first click arms it). */
+	/** Empty this protocol's slice of the visible store (two steps: the first click arms it). */
 	const clearEntries = useCallback(() => {
 		if (!confirmClear) { setConfirmClear(true); return; }
-		clearHistoryEntries(drawerTab === "history" ? keys.history : keys.saved);
+		clearScopedRows(drawerTab === "history" ? keys.history : keys.saved, "grpc");
 		readStored();
 		setConfirmClear(false);
 	}, [confirmClear, drawerTab, keys.history, keys.saved, readStored]);
@@ -420,7 +402,9 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		const value = res.ok ? res.value : { error: res.error };
 		setResponse(value);
 		// Every settled call joins the shared history, tagged so the merged list can
-		// tell it apart from an HTTP request.
+		// tell it apart from an HTTP request. The row keeps the editor's template, not
+		// the interpolated call: environment values are vaulted secrets, so a resolved
+		// address or body would write them straight into localStorage.
 		const entry = withProtocol({
 			id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 			ts: Date.now(),
@@ -428,21 +412,22 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 			ms: value?.ms,
 			error: value?.error ?? void 0,
 			request: {
-				address: target,
+				address: address.trim(),
 				proto: protoPath.trim(),
 				method: selectedMethod.path,
-				body,
+				body: request.value ?? {},
 				metadata: metadata.filter((row) => String(row.name ?? "").trim() !== "" && row.enabled !== false).map((row) => ({ ...row })),
 			},
 		}, "grpc");
-		const merged = writeMerged(keys.history, entry, HISTORY_CAP);
-		setHistory(filterByProtocol(merged, "grpc"));
-	}, [busy, cwd, protoPath, selectedMethod, address, request, metadata, timeoutMs, insecureTls, envStore, keys.history]);
+		const next = pushHistory(history, entry, HISTORY_CAP);
+		writeScopedRows(keys.history, next, "grpc");
+		setHistory(next);
+	}, [busy, cwd, protoPath, selectedMethod, address, request, metadata, timeoutMs, insecureTls, envStore, history, keys.history]);
 
-	/** Save the current call into favorites under a readable, derived name. */
+	/** Save the current call into favorites under a name derived from the template, never a resolved variable. */
 	const saveFavorite = useCallback(() => {
 		if (!selectedMethod) return;
-		const name = `${selectedMethod.name} → ${interpolateVariables(address.trim(), activeVariables(envStore)) || "?"}`;
+		const name = `${selectedMethod.name} → ${address.trim() || "?"}`;
 		const entry = withProtocol({
 			id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 			ts: Date.now(),
@@ -455,11 +440,12 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				metadata: metadata.filter((row) => String(row.name ?? "").trim() !== "" && row.enabled !== false).map((row) => ({ ...row })),
 			},
 		}, "grpc");
-		// Same name replaces the old favorite, across the whole shared store.
-		const merged = writeMerged(keys.saved, entry).filter((row) => row?.name !== name || row.id === entry.id);
-		try { localStorage.setItem(keys.saved, JSON.stringify(merged)); } catch { /* best effort */ }
-		setSaved(filterByProtocol(merged, "grpc"));
-	}, [selectedMethod, address, envStore, protoPath, request, metadata, keys.saved]);
+		// Same name replaces the old favorite inside this protocol's rows only; the
+		// HTTP pane owns its own names.
+		const next = [entry, ...saved.filter((row) => row?.name !== name)].slice(0, SAVED_CAP);
+		writeScopedRows(keys.saved, next, "grpc");
+		setSaved(next);
+	}, [selectedMethod, address, protoPath, request, metadata, saved, keys.saved]);
 
 	const onKeyDown = useCallback((event) => {
 		if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {

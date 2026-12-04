@@ -104,6 +104,9 @@ export function interpolateVariables(text, variables) {
 	if (typeof text !== "string" || text === "") return text;
 	const source = variables && typeof variables === "object" ? variables : {};
 	return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/gu, (all, name) => {
+		// Own properties only: an inherited key such as `constructor` would
+		// otherwise interpolate native function source into the request.
+		if (!Object.hasOwn(source, name)) return all;
 		const value = source[name];
 		return value === undefined || value === null ? all : String(value);
 	});

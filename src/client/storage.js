@@ -56,8 +56,12 @@ export const keys = {
 	orphansCleaned: () => "dsh.plugin-kit.orphans.cleaned",
 };
 
-/** Prefixes that own session-scoped keys, for orphan pruning. */
-export const SESSION_KEY_PREFIXES = ["dsh.plugin-kit.v1.", "dsh.plugin-kit.browser.tabs.v2."];
+/**
+ * Prefixes that own session-scoped keys, for orphan pruning. Every session key
+ * builder above must appear here: a family missing from this list is a key that
+ * outlives its session forever.
+ */
+export const SESSION_KEY_PREFIXES = ["dsh.plugin-kit.v1.", "dsh.plugin-kit.browser.tabs.v2.", "dsh.plugin-kit.browser.page.v1."];
 
 /** The scope each key family belongs to; exported for tests and docs. */
 export const KEY_SCOPES = {

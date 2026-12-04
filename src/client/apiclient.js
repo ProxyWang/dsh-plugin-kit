@@ -25,11 +25,9 @@ import {
 } from "./reqmodel.js";
 import { RequestFields } from "./requestfields.js";
 import { useDismissLayer } from "./dismiss.js";
-import { apiKey, migrateLegacyApiStores, collectSecretRefs, resolveSecrets, isSecretRef, secretRef, secretId } from "./apistore.js";
+import { apiKey, clearScopedRows, collectSecretRefs, HISTORY_CAP, isSecretRef, migrateLegacyApiStores, readScopedRows, resolveSecrets, SAVED_CAP, secretKeysOf, secretRef, writeScopedRows } from "./apistore.js";
 
-const HIST_CAP = 30;
-const SAVED_CAP = 50;
-/** Draft/snapshot format: 2 = URL and params are synced; absent = legacy (merge at load). */
+/** Snapshot format: 2 = URL and params are synced; absent = legacy (merge at load). */
 const SNAPSHOT_V = 2;
 
 function statusClass(status) {
@@ -53,11 +51,6 @@ function loadJson(key) {
 	}
 }
 
-function loadList(key) {
-	const value = loadJson(key);
-	return Array.isArray(value) ? value : [];
-}
-
 function storeJson(key, value) {
 	try {
 		localStorage.setItem(key, JSON.stringify(value));
@@ -67,6 +60,21 @@ function storeJson(key, value) {
 /** Editor state → the snapshot stored in drafts, history rows and favorites. */
 function requestSnapshot(state) {
 	return { v: SNAPSHOT_V, ...state };
+}
+
+/**
+ * The plaintext secret fields of an auth object, keyed by their stable vault key.
+ * Keyed by field, not by mode: switching auth mode leaves the other field in the
+ * editor state, and a leftover token must not become the one thing that leaks.
+ */
+function authSecrets(auth) {
+	const entries = [];
+	if (!auth || typeof auth !== "object") return entries;
+	for (const field of ["token", "pass"]) {
+		const value = String(auth[field] ?? "");
+		if (value !== "" && !isSecretRef(value)) entries.push({ stableKey: `auth.${field}`, value });
+	}
+	return entries;
 }
 
 /**
@@ -109,15 +117,18 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const migratedRef = useRef(false);
 	if (!migratedRef.current && scopeCwd) { migratedRef.current = true; migrateLegacyApiStores(scopeCwd); }
 	// Secret vault: plaintext lives Host-side; snapshots keep secret:<id> markers.
-	// vaultReady=false (no storageDomain in this profile) degrades to inline values.
-	const [vaultReady, setVaultReady] = useState(false);
+	// vaultReady=false (no storageDomain in this profile) degrades to inline
+	// values, null means the probe has not answered yet and nothing is written.
+	const [vaultReady, setVaultReady] = useState(null);
 	const secretCacheRef = useRef({}); // id → plaintext (resolved for display/send)
 	const secretIdByKeyRef = useRef({}); // stable key (auth.token / env:<id>:<name>) → vault id
+	const persistSeqRef = useRef({}); // storage key → newest persist run, so an older answer cannot rewrite it
+	const pendingDraftRef = useRef(Promise.resolve()); // in-flight draft persist; a send waits for it before storing its row
 	const vaultProbeRef = useRef(false);
 	useEffect(() => {
 		if (vaultProbeRef.current) return;
 		vaultProbeRef.current = true;
-		api("vault", { action: "get", ids: [] }).then((res) => { if (res.ok) setVaultReady(true); }).catch(() => {});
+		api("vault", { action: "get", ids: [] }).then((res) => setVaultReady(res.ok === true)).catch(() => setVaultReady(false));
 	}, []);
 	const [method, setMethod] = useState("GET");
 	const [url, setUrl] = useState("");
@@ -182,9 +193,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	};
 
 	// Reload the per-workspace stores whenever the session workspace changes.
-	// Secret markers in drafts/envs are resolved through the Host vault before
-	// they reach the editor, so the UI always shows plaintext while storage
-	// keeps only refs.
+	// Secret markers reach the editor as plaintext through the Host vault, while
+	// every store — rows included — keeps only refs. Resolving a row into state
+	// would write the plaintext straight back on the next send or delete.
 	const loadScopeRef = useRef(null);
 	useEffect(() => {
 		if (loadScopeRef.current === scopeCwd) return;
@@ -192,13 +203,16 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		let cancelled = false;
 		const draftRaw = loadJson(keys.draft);
 		const envRaw = normalizeEnvStore(loadJson(keys.env));
-		const histRaw = loadList(keys.history);
-		const savedRaw = loadList(keys.saved);
+		const histRaw = readScopedRows(keys.history, "http");
+		const savedRaw = readScopedRows(keys.saved, "http");
 		const applyStores = (lookup) => {
 			if (cancelled) return;
 			for (const [id, value] of Object.entries(lookup ?? {})) secretCacheRef.current[id] = value;
-			setHistory(histRaw.map((row) => (row?.request ? { ...row, request: resolveSecrets(row.request, lookup) } : row)));
-			setSaved(savedRaw.map((row) => (row?.request ? { ...row, request: resolveSecrets(row.request, lookup) } : row)));
+			for (const shape of [draftRaw, envRaw, ...histRaw.map((r) => r?.request), ...savedRaw.map((r) => r?.request)]) {
+				for (const [stableKey, id] of secretKeysOf(shape)) secretIdByKeyRef.current[stableKey] = id;
+			}
+			setHistory(histRaw);
+			setSaved(savedRaw);
 			setEnvStore(resolveSecrets(envRaw, lookup));
 			try { setCollectionDir(localStorage.getItem(keys.colldir) ?? ""); } catch { setCollectionDir(""); }
 			if (draftRaw && typeof draftRaw === "object") {
@@ -228,73 +242,73 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		return () => { cancelled = true; };
 	}, [scopeCwd, keys]);
 
-	/** Persist a snapshot with secrets replaced by vault refs (when available). */
-	const persistWithSecrets = useCallback(async (key, snapshot, secretEntries) => {
-		if (!vaultReady || secretEntries.length === 0) { storeJson(key, snapshot); return; }
-		const entries = secretEntries.map(({ stableKey, value }) => ({ key: stableKey, id: secretIdByKeyRef.current[stableKey], value }));
-		const res = await api("vault", { action: "set", entries }).catch(() => null);
-		if (!res?.ok) { storeJson(key, snapshot); return; } // vault write failed: keep data inline rather than lose it
-		for (const [stableKey, id] of Object.entries(res.value.ids ?? {})) { secretIdByKeyRef.current[stableKey] = id; secretCacheRef.current[id] = entries.find((e) => e.key === stableKey)?.value ?? ""; }
-		storeJson(key, snapshot);
+	/**
+	 * The one path a secret-bearing snapshot takes to storage: the vault gets the
+	 * plaintext, localStorage only ever receives `toRefs(snapshot)`. A vault
+	 * failure writes nothing at all, so the last sanitized value survives and the
+	 * next state change retries — plaintext is never the fallback. The per-key
+	 * sequence makes an older in-flight run drop out once the vault answers.
+	 *
+	 * @returns whether the snapshot reached storage.
+	 */
+	const persistWithSecrets = useCallback(async (key, snapshot, secretEntries, toRefs) => {
+		if (vaultReady === null) return false; // vault unknown: neither the ref form nor the inline form is safe to write yet
+		const seq = (persistSeqRef.current[key] ?? 0) + 1;
+		persistSeqRef.current[key] = seq;
+		if (vaultReady && secretEntries.length > 0) {
+			const entries = secretEntries.map(({ stableKey, value }) => ({ key: stableKey, id: secretIdByKeyRef.current[stableKey], value }));
+			const res = await api("vault", { action: "set", entries }).catch(() => null);
+			if (!res?.ok) return false;
+			for (const [stableKey, id] of Object.entries(res.value.ids ?? {})) { secretIdByKeyRef.current[stableKey] = id; secretCacheRef.current[id] = entries.find((e) => e.key === stableKey)?.value ?? ""; }
+		}
+		if (persistSeqRef.current[key] !== seq) return false;
+		storeJson(key, toRefs(snapshot));
+		return true;
+	}, [vaultReady]);
+
+	/**
+	 * Replace plaintext secrets in a snapshot with vault refs for storage.
+	 *
+	 * With a vault available a secret always leaves storage as a ref: no id yet
+	 * (the vault write failed) empties the field instead, because a history row
+	 * that needs its auth retyped is recoverable and a token in localStorage is
+	 * not.
+	 */
+	const snapshotWithRefs = useCallback((snap) => {
+		if (vaultReady !== true) return snap;
+		const out = { ...snap, auth: { ...snap.auth } };
+		for (const field of ["token", "pass"]) {
+			if (isSecretRef(out.auth?.[field])) continue;
+			const id = secretIdByKeyRef.current[`auth.${field}`];
+			if (String(out.auth?.[field] ?? "") !== "") out.auth[field] = id ? secretRef(id) : "";
+		}
+		return out;
+	}, [vaultReady]);
+
+	/** The stored form of the environment store: every var value is a vault ref. */
+	const envStoreWithRefs = useCallback((store) => {
+		if (vaultReady !== true) return store;
+		return { ...store, envs: (store.envs ?? []).map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => {
+			const id = secretIdByKeyRef.current[`env:${env.id}:${v?.name}`];
+			return id && String(v?.value ?? "") !== "" && !isSecretRef(v?.value) ? { ...v, value: secretRef(id) } : v;
+		}) })) };
 	}, [vaultReady]);
 
 	// Draft persistence: auth token/pass become vault refs; the editor keeps plaintext.
 	useEffect(() => {
 		const snapshot = requestSnapshot({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls });
-		const secretEntries = [];
-		if (vaultReady) {
-			if (auth.mode === "bearer" && String(auth.token ?? "") !== "" && !isSecretRef(auth.token)) {
-				secretEntries.push({ stableKey: "auth.token", value: String(auth.token) });
-			}
-			if (auth.mode === "basic" && String(auth.pass ?? "") !== "" && !isSecretRef(auth.pass)) {
-				secretEntries.push({ stableKey: "auth.pass", value: String(auth.pass) });
-			}
-		}
-		if (secretEntries.length === 0) { storeJson(keys.draft, snapshot); return; }
-		// Store refs immediately; the vault write resolves ids asynchronously.
-		const refSnapshot = { ...snapshot, auth: { ...auth } };
-		let pending = Promise.resolve();
-		for (const { stableKey } of secretEntries) {
-			const existing = secretIdByKeyRef.current[stableKey];
-			if (existing) {
-				if (stableKey === "auth.token") refSnapshot.auth.token = secretRef(existing);
-				else refSnapshot.auth.pass = secretRef(existing);
-			}
-		}
-		storeJson(keys.draft, refSnapshot);
-		pending = persistWithSecrets(keys.draft, snapshot, secretEntries).then(() => {
-			// Re-store with the (possibly new) ids now that the vault answered.
-			const finalSnapshot = { ...snapshot, auth: { ...auth } };
-			if (secretIdByKeyRef.current["auth.token"] && auth.mode === "bearer") finalSnapshot.auth.token = secretRef(secretIdByKeyRef.current["auth.token"]);
-			if (secretIdByKeyRef.current["auth.pass"] && auth.mode === "basic") finalSnapshot.auth.pass = secretRef(secretIdByKeyRef.current["auth.pass"]);
-			storeJson(keys.draft, finalSnapshot);
-		});
-		void pending;
-	}, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys.draft, vaultReady, persistWithSecrets]);
+		pendingDraftRef.current = persistWithSecrets(keys.draft, snapshot, vaultReady === true ? authSecrets(auth) : [], snapshotWithRefs).catch(() => false);
+	}, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys.draft, vaultReady, persistWithSecrets, snapshotWithRefs]);
 
 	// Environment persistence: every non-empty var value becomes a vault ref.
 	useEffect(() => {
-		if (!vaultReady) { storeJson(keys.env, envStore); return; }
 		const entries = [];
-		const refStore = { ...envStore, envs: envStore.envs.map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => {
+		if (vaultReady) for (const env of envStore.envs ?? []) for (const v of env.vars ?? []) {
 			const value = String(v?.value ?? "");
-			if (value === "" || isSecretRef(value)) return v;
-			const stableKey = `env:${env.id}:${v.name}`;
-			entries.push({ stableKey, value });
-			const existing = secretIdByKeyRef.current[stableKey];
-			return existing ? { ...v, value: secretRef(existing) } : v;
-		}) })) };
-		storeJson(keys.env, refStore);
-		if (entries.length === 0) return;
-		void persistWithSecrets(keys.env, envStore, entries).then(() => {
-			const finalStore = { ...envStore, envs: envStore.envs.map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => {
-				const stableKey = `env:${env.id}:${v.name}`;
-				const id = secretIdByKeyRef.current[stableKey];
-				return id && String(v?.value ?? "") !== "" ? { ...v, value: secretRef(id) } : v;
-			}) })) };
-			storeJson(keys.env, finalStore);
-		});
-	}, [envStore, keys.env, vaultReady, persistWithSecrets]);
+			if (value !== "" && !isSecretRef(value)) entries.push({ stableKey: `env:${env.id}:${v?.name}`, value });
+		}
+		void persistWithSecrets(keys.env, envStore, entries, envStoreWithRefs);
+	}, [envStore, keys.env, vaultReady, persistWithSecrets, envStoreWithRefs]);
 	useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
 
 	const beautify = useCallback(() => {
@@ -312,17 +326,6 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		[method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls],
 	);
 	const snapshot = useCallback(() => requestSnapshot(editorState()), [editorState]);
-
-	/** Replace plaintext secrets in a snapshot with vault refs for storage. */
-	const snapshotWithRefs = useCallback((snap) => {
-		if (!vaultReady) return snap;
-		const out = { ...snap, auth: { ...snap.auth } };
-		const tokenId = secretIdByKeyRef.current["auth.token"];
-		const passId = secretIdByKeyRef.current["auth.pass"];
-		if (tokenId && out.auth?.mode === "bearer" && String(out.auth.token ?? "") !== "") out.auth.token = secretRef(tokenId);
-		if (passId && out.auth?.mode === "basic" && String(out.auth.pass ?? "") !== "") out.auth.pass = secretRef(passId);
-		return out;
-	}, [vaultReady]);
 
 	const restoreRequest = useCallback((req) => {
 		if (!req || typeof req !== "object") return;
@@ -363,10 +366,14 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		// resolve from the active environment here; editors keep the template.
 		const state = overrides ? { ...editorState(), ...overrides } : editorState();
 		const resolved = resolveRequest(state, envMapOf(envStore));
-		const sentSnapshot = snapshotWithRefs(requestSnapshot(state));
 		setSending(true);
 		setResponseCopied(false);
-		api("api.send", resolved).then((res) => {
+		const pendingDraft = pendingDraftRef.current;
+		api("api.send", resolved).then(async (res) => {
+			// The draft effect vaults the token on its own schedule: wait for it, or a
+			// fast send would store a row whose secret never reached the vault.
+			await pendingDraft;
+			const sentSnapshot = snapshotWithRefs(requestSnapshot(state));
 			setSending(false);
 			const value = res.ok ? res.value : { error: res.error };
 			if (value?.streaming) {
@@ -387,8 +394,8 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				setResponse({ ...value, sent: resolved });
 				if (value?.error) setRespTab("body");
 			}
-			// Every settled send lands in the history (newest first, capped),
-			// carrying the full request so one click restores it.
+			// Every settled send lands in the HTTP slice of the shared history
+			// (newest first, capped), carrying the full request so one click restores it.
 			const entry = {
 				id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
 				ts: Date.now(),
@@ -400,8 +407,8 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				request: sentSnapshot,
 			};
 			setHistory((prev) => {
-				const next = pushEntry(prev, entry, HIST_CAP);
-				storeJson(keys.history, next);
+				const next = pushEntry(prev, entry, HISTORY_CAP);
+				writeScopedRows(keys.history, next, "http");
 				return next;
 			});
 			// Post-response extracts: write hits into the ACTIVE environment
@@ -498,7 +505,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 			setSaved((prev) => {
 				const names = new Set(entries.map((e) => e.name));
 				const next = [...entries, ...prev.filter((e) => e && !names.has(e.name))].slice(0, SAVED_CAP);
-				storeJson(keys.saved, next);
+				writeScopedRows(keys.saved, next, "http");
 				return next;
 			});
 			const first = collection.requests[0];
@@ -532,6 +539,12 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				insecureTls: bru.insecureTls,
 			}
 			: parseCurl(importText);
+		// parseCurl now reports what it could not do instead of quietly loading a
+		// request aimed at a socket path or a flag argument.
+		if (p.error) {
+			setImportError(`${t("api.importFailed")}: ${p.error}`);
+			return;
+		}
 		const seedPairs = isBru ? bru.paramPairs : [];
 		const syncedUrl = isBru ? applyParamsToUrl(p.url, seedPairs) : p.url;
 		setMethod(p.method);
@@ -560,9 +573,16 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 			setBodyType("none");
 			setRequestTab("params");
 		}
+		// A partial import (`--next` truncation, an unhandled flag) lands what it
+		// understood and stays visible: the request is in the editor behind this
+		// dialog, but the part that was dropped has to be read before it is lost.
+		if (p.note) {
+			setImportError(p.note);
+			return;
+		}
 		setImportText("");
 		setImportOpen(false);
-	}, [importText, t]);
+	}, [importText, t, keys.saved]);
 
 	// Read the on-disk .bru collection folder: parse each file with the same
 	// brucol reader the import dialog uses; results land as favorites (dedup
@@ -595,13 +615,13 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		setSaved((prev) => {
 			const names = new Set(entries.map((e) => e.name));
 			const next = [...entries, ...prev.filter((e) => e && !names.has(e.name))].slice(0, SAVED_CAP);
-			storeJson(keys.saved, next);
+			writeScopedRows(keys.saved, next, "http");
 			return next;
 		});
 		// The import row's error line is the quiet confirmation; keep the
 		// saved panel closed so the dialog's buttons stay reachable.
 		setImportNote(`${(res.value.files ?? []).length} · ${t("api.collectionLoaded")}`);
-	}, [collectionDir, cwd, t]);
+	}, [collectionDir, cwd, t, keys.colldir, keys.saved]);
 
 	const doSaveFavorite = useCallback(async () => {
 		const name = saveName.trim();
@@ -628,9 +648,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		}
 		const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, ts: Date.now(), request: snapshotWithRefs(snap) };
 		setSaved((prev) => {
-			// Same name replaces the old favorite (differing ids).
+			// Same name replaces the old favorite, inside this protocol's rows only.
 			const next = [entry, ...prev.filter((e) => e && e.name !== name)].slice(0, SAVED_CAP);
-			storeJson(keys.saved, next);
+			writeScopedRows(keys.saved, next, "http");
 			return next;
 		});
 		setSaveName("");
@@ -642,21 +662,21 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const removeHistory = useCallback((id) => {
 		setHistory((prev) => {
 			const next = prev.filter((e) => e && e.id !== id);
-			storeJson(keys.history, next);
+			writeScopedRows(keys.history, next, "http");
 			return next;
 		});
-	}, []);
+	}, [keys.history]);
 	const removeSaved = useCallback((id) => {
 		setSaved((prev) => {
 			const next = prev.filter((e) => e && e.id !== id);
-			storeJson(keys.saved, next);
+			writeScopedRows(keys.saved, next, "http");
 			return next;
 		});
-	}, []);
+	}, [keys.saved]);
 	const clearHistory = useCallback(() => {
 		setHistory([]);
-		storeJson(keys.history, []);
-	}, []);
+		clearScopedRows(keys.history, "http");
+	}, [keys.history]);
 
 	/* environments (Bruno-style named variable sets with an active selector) */
 	const activeEnv = activeEnvOf(envStore);

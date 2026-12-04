@@ -12,9 +12,15 @@
  * display/send and writes new values back through the vault routes. When the
  * Host vault is unavailable the workbench degrades to the old inline behavior
  * rather than losing data.
+ *
+ * HTTP and gRPC share the history and favorites keys, so a panel may only read,
+ * cap, dedup and clear *its own protocol's slice* — the row helpers below are
+ * the only sanctioned way in, and the caps live here so both panels agree on
+ * one number.
  */
 
-import { LEGACY_API_SUFFIX, keys, workspaceScope } from "./storage.js";
+import { LEGACY_API_SUFFIX, keys, readJson, workspaceScope, writeJson } from "./storage.js";
+import { entryProtocol, filterByProtocol, HISTORY_CAP } from "./apientries.js";
 
 export { workspaceScope } from "./storage.js";
 
@@ -94,6 +100,22 @@ export function collectSecretRefs(shape) {
 }
 
 /**
+ * The stable vault keys carried by a shape, as `[stableKey, vaultId]` pairs —
+ * the counterpart of `collectSecretRefs`. Remembering them when a store is
+ * loaded lets a later write update the same vault entry instead of minting a
+ * fresh one on every page load.
+ */
+export function secretKeysOf(shape) {
+	const pairs = [];
+	const remember = (value, stableKey) => { const id = secretId(value); if (id) pairs.push([stableKey, id]); };
+	if (shape && typeof shape === "object") {
+		if (shape.auth && typeof shape.auth === "object") for (const field of ["token", "pass"]) remember(shape.auth[field], `auth.${field}`);
+		if (Array.isArray(shape.envs)) for (const env of shape.envs) for (const v of env?.vars ?? []) remember(v?.value, `env:${env.id}:${v?.name}`);
+	}
+	return pairs;
+}
+
+/**
  * Replace secret refs with their resolved plaintext using a lookup map.
  * Unknown refs resolve to "" (the vault entry was deleted elsewhere).
  * Returns a new object; the input is never mutated.
@@ -106,4 +128,41 @@ export function resolveSecrets(shape, lookup) {
 	if (Array.isArray(shape.envs)) out.envs = shape.envs.map((env) => ({ ...env, vars: (env?.vars ?? []).map((v) => ({ ...v, value: subst(v?.value) })) }));
 	if (Array.isArray(shape.vars)) out.vars = shape.vars.map((v) => ({ ...v, value: subst(v?.value) }));
 	return out;
+}
+
+// --- protocol-scoped stores -------------------------------------------------------------
+
+// Re-exported instead of repeated: apientries.js is where a row's protocol lives,
+// and a second literal here is how the two panels ended up capping each other.
+export { HISTORY_CAP };
+
+/** Favorite requests are hand-written, so they outlive history's churn. */
+export const SAVED_CAP = 50;
+
+/** Rows of one protocol in a shared store; the other protocol's rows stay untouched. */
+export function readScopedRows(key, protocol, storage = globalThis.localStorage) {
+	return filterByProtocol(readJson(key, storage), protocol);
+}
+
+/**
+ * Replace one protocol's rows in a shared store, newest first.
+ *
+ * The other protocol's rows are read back out of the store and carried over:
+ * capping or clearing this pane's slice must never truncate the other pane's
+ * records, which is what happens when a panel writes its own filtered view
+ * over the shared key.
+ *
+ * @returns the whole stored list (both protocols), or null when storage failed.
+ */
+export function writeScopedRows(key, rows, protocol, storage = globalThis.localStorage) {
+	const mine = Array.isArray(rows) ? rows : [];
+	const stored = readJson(key, storage);
+	const others = (Array.isArray(stored) ? stored : []).filter((row) => entryProtocol(row) !== protocol);
+	const next = [...mine, ...others].sort((a, b) => Number(b?.ts ?? 0) - Number(a?.ts ?? 0));
+	return writeJson(key, next, storage) ? next : null;
+}
+
+/** Drop one protocol's rows from a shared store, leaving the other's in place. */
+export function clearScopedRows(key, protocol, storage = globalThis.localStorage) {
+	return writeScopedRows(key, [], protocol, storage);
 }
