@@ -441,8 +441,6 @@ var zh = {
   "db.sqlPlaceholder": "输入 SQL…（⌘/Ctrl+Enter 执行）",
   "db.run": "执行",
   "db.runHint": "执行后结果会显示在这里。",
-  "db.columns": "列",
-  "db.refresh": "刷新",
   "db.reloadTable": "表数据需要重新加载",
   "db.reloadTableHint": "连接可能已断开，或页面刚刚切换。",
   "db.noConnectionCtx": "未选择连接",
@@ -498,6 +496,7 @@ var zh = {
   "db.history": "历史",
   "db.export": "导出 CSV",
   "db.refresh": "刷新结构",
+  "db.reloadRows": "刷新",
   "db.filterRows": "在该表的任意列中搜索…",
   "db.sqlForTable": "生成 SQL",
   "db.noConnection": "请先选择一个连接",
@@ -1361,8 +1360,6 @@ var en = {
   "db.sqlPlaceholder": "Enter SQL… (⌘/Ctrl+Enter to run)",
   "db.run": "Run",
   "db.runHint": "Results appear here after a statement runs.",
-  "db.columns": "columns",
-  "db.refresh": "Refresh",
   "db.reloadTable": "Table data needs a reload",
   "db.reloadTableHint": "The connection may have dropped, or the tab just switched.",
   "db.noConnectionCtx": "No connection",
@@ -1418,6 +1415,7 @@ var en = {
   "db.history": "History",
   "db.export": "Export CSV",
   "db.refresh": "Reload schema",
+  "db.reloadRows": "Refresh",
   "db.filterRows": "Search every column of this table…",
   "db.sqlForTable": "Generate SQL",
   "db.noConnection": "Pick a connection first",
@@ -1948,7 +1946,7 @@ var keys = {
   apiMigrated: () => "dsh.ce.api.migrated.v1",
   orphansCleaned: () => "dsh.plugin-kit.orphans.cleaned"
 };
-var SESSION_KEY_PREFIXES = ["dsh.plugin-kit.v1.", "dsh.plugin-kit.browser.tabs.v2."];
+var SESSION_KEY_PREFIXES = ["dsh.plugin-kit.v1.", "dsh.plugin-kit.browser.tabs.v2.", "dsh.plugin-kit.browser.page.v1."];
 function defaultStorage() {
   try {
     return globalThis.localStorage;
@@ -2151,7 +2149,7 @@ function buildLineStates(lines, lang = "") {
 var TOKEN_RE = /\/\*.*?(?:\*\/|$)|\/\/.*$|"(?:[^"\\\n]|\\.)*(?:"|$)|'(?:\\.|[^'\\\n])*'?|`[^`\n]*`?|0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*/g;
 var TOKEN_RE_HASH = /#.*$|"(?:[^"\\\n]|\\.)*(?:"|$)|'(?:\\.|[^'\\\n])*'?|`[^`\n]*`?|0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*/g;
 function tokenizeLine(text, lang, entryState) {
-  if (lang === "text") return [{ cls: "", s: text }];
+  if (lang === "text") return [{ cls: "", s: text, startCol: 1 }];
   const hash = HASH_LANGS.has(lang);
   const re = hash ? TOKEN_RE_HASH : TOKEN_RE;
   const runs = [];
@@ -2159,7 +2157,7 @@ function tokenizeLine(text, lang, entryState) {
   let consumed = 0;
   if (entryState === 1) {
     const end = rest.indexOf("*/");
-    if (end < 0) return [{ cls: "ce-com", s: rest }];
+    if (end < 0) return [{ cls: "ce-com", s: rest, startCol: 1 }];
     runs.push({ cls: "ce-com", s: rest.slice(0, end + 2) });
     consumed = end + 2;
     rest = rest.slice(end + 2);
@@ -2182,7 +2180,7 @@ function tokenizeLine(text, lang, entryState) {
     while (m = ident.exec(chunk)) {
       if (m.index > last) runs.push({ cls: "", s: chunk.slice(last, m.index) });
       const word = m[0];
-      runs.push({ cls: kwClass(word), s: word, word, startCol: consumed + base + m.index + 1 });
+      runs.push({ cls: kwClass(word), s: word, word });
       last = m.index + word.length;
     }
     if (last < chunk.length) runs.push({ cls: "", s: chunk.slice(last) });
@@ -2197,11 +2195,19 @@ function tokenizeLine(text, lang, entryState) {
       runs.push({ cls, s: token });
     } else if (/^\d/.test(token)) runs.push({ cls: "ce-num", s: token });
     else if (/^[A-Za-z_]/.test(token)) {
-      runs.push({ cls: kwClass(token), s: token, word: token, startCol: consumed + match.index + 1 });
+      runs.push({ cls: kwClass(token), s: token, word: token });
     } else runs.push({ cls: "", s: token });
   }
   pushPlain(rest.slice(index), index);
   re.lastIndex = 0;
+  return withColumns(runs);
+}
+function withColumns(runs) {
+  let column = 1;
+  for (const run of runs) {
+    run.startCol = column;
+    column += String(run.s ?? "").length;
+  }
   return runs;
 }
 function wordAt(text, col) {
@@ -4120,9 +4126,15 @@ function ChangesPanel({ cwd, t, git, repos, repoSel, onSelectRepo, commitsOpen, 
   const stashConfirmRef = useDismissLayer({ open: stashConfirm !== null, onDismiss: () => setStashConfirm(null) });
   const repoArgs = repoSel ? { cwd, repo: repoSel } : { cwd };
   const isRepo = Boolean(git && git.repo);
+  const stashRequestsRef = useRef(null);
+  if (stashRequestsRef.current === null) stashRequestsRef.current = createDirectoryRequests();
   const refreshStashes = useCallback(() => {
+    stashRequestsRef.current.reset();
+    setStashes([]);
     if (!cwd || !isRepo) return;
+    const isCurrent = stashRequestsRef.current.begin(repoSel ?? "");
     api("git.stash.list", repoSel ? { cwd, repo: repoSel } : { cwd }).then((res) => {
+      if (!isCurrent()) return;
       if (res.ok && Array.isArray(res.value?.stashes)) setStashes(res.value.stashes);
     }).catch(() => {
     });
@@ -4741,6 +4753,10 @@ function WorkspaceSymbolRow({ symbol, index, cwd, selected: selected2, onSelect,
     h("span", { className: "ce-qdir" }, `:${symbol.line}`)
   );
 }
+function recentRank(recents, id) {
+  const i = (recents ?? []).indexOf(id);
+  return i < 0 ? Number.POSITIVE_INFINITY : i;
+}
 function CommandPalette({ t, commands, recents = [], onUse, onClose, files, symbols, wsymbols, gotoLine, initial = "" }) {
   const [query, setQuery] = useState(initial);
   const [sel, setSel] = useState(0);
@@ -4758,7 +4774,7 @@ function CommandPalette({ t, commands, recents = [], onUse, onClose, files, symb
         const rank = (item) => order.has(item.id) ? order.get(item.id) : order.size + 1;
         return [...list].sort((a, b) => rank(a) - rank(b));
       }
-      return list.map((item) => ({ item, score: matchScore(q, [item.label, item.keywords, item.hint]) })).filter((row) => row.score !== null).sort((a, b) => b.score - a.score || (recents ?? []).indexOf(a.item.id) - (recents ?? []).indexOf(b.item.id)).map((row) => row.item);
+      return list.map((item) => ({ item, score: matchScore(q, [item.label, item.keywords, item.hint]) })).filter((row) => row.score !== null).sort((a, b) => b.score - a.score || recentRank(recents, a.item.id) - recentRank(recents, b.item.id)).map((row) => row.item);
     }
     if (mode === "symbols") {
       const list = symbols?.items ?? [];
@@ -5377,7 +5393,7 @@ function ProblemsPanel({ t, diagnostics, onPick, onClose, workspaceFiles }) {
     if (Array.isArray(workspaceFiles)) {
       for (const file of workspaceFiles) {
         const rel = file.path?.split("/").slice(-2).join("/") ?? file.path ?? "";
-        for (const item of file.items ?? []) items2.push({ ...item, _file: rel });
+        for (const item of file.items ?? []) items2.push({ ...item, _file: rel, _path: file.path ?? rel });
       }
     } else {
       for (const item of diagnostics ?? []) items2.push({ ...item, _file: "" });
@@ -5937,8 +5953,8 @@ function buildTokenCells(text, lang, state, lineNo, flash, current, hints, seman
     const marked = flash && flash.col != null && run.startCol === flash.col && flash.word && run.s === flash.word;
     const segments = curStart !== null ? splitRunAt(run, curStart, curEnd) : [{ s: run.s, in: false, offset: 0 }];
     for (const seg of segments) {
-      const cls = `ce-t ${run.cls}${jumpable ? " ce-jump" : ""}${marked ? " ce-mark" : ""}${seg.in ? " ce-mark-cur" : ""}`;
       const hookable = isJumpableClass(run.cls);
+      const cls = `ce-t ${run.cls}${hookable && jumpable ? " ce-jump" : ""}${marked ? " ce-mark" : ""}${seg.in ? " ce-mark-cur" : ""}`;
       cells.push(h(
         "span",
         {
@@ -6559,7 +6575,7 @@ function docAction(paths2, docPath, dirty) {
   if (!docPath || !paths2.includes(docPath)) return "ignore";
   return dirty ? "conflict" : "reload";
 }
-function createWatchLoop({ poll, onChanges, onReset, onUnsupported, schedule = (fn) => setTimeout(fn, 0), unschedule = clearTimeout, maxBackoffMs = 6e4, supportedRetryMs = 3e4 }) {
+function createWatchLoop({ poll, onChanges, onReset, onUnsupported, schedule = (fn, ms) => setTimeout(fn, Number.isFinite(ms) ? ms : 0), unschedule = clearTimeout, maxBackoffMs = 6e4, supportedRetryMs = 3e4 }) {
   let stopped = false;
   let since = -1;
   let timer = null;
@@ -6602,7 +6618,8 @@ function createWatchLoop({ poll, onChanges, onReset, onUnsupported, schedule = (
 function draftDiskDiff(oldText, newText, path = "") {
   const a = splitLines(oldText);
   const b = splitLines(newText);
-  if (oldText === newText) return { text: "", add: 0, del: 0, identical: true };
+  const same = a.length === b.length && a.every((line, index) => line === b[index]);
+  if (same) return { text: "", add: 0, del: 0, identical: true, eolOnly: String(oldText ?? "") !== String(newText ?? "") };
   const ops = a.length * b.length > 4e6 ? coarseOps(a, b) : lcsOps(a, b);
   let add = 0;
   let del = 0;
@@ -6763,14 +6780,17 @@ function handleTabIndent(text, start, end, shift) {
   const newEnd = start === end ? newStart : Math.max(lineStart, end + delta);
   return { text: newText, start: newStart, end: newEnd };
 }
+function findPattern(query, opts = {}) {
+  const escaped = opts.regex ? String(query) : String(query).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const wrapped = opts.words ? `\\b(?:${escaped})\\b` : escaped;
+  return { source: wrapped, flags: opts.caseSensitive ? "" : "i" };
+}
 function findInText(text, query, opts = {}) {
   if (!query) return [];
-  const flags = (opts.caseSensitive ? "" : "i") + (opts.regex ? "" : "");
+  const { source, flags } = findPattern(query, opts);
   let pattern;
   try {
-    const escaped = opts.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const wrapped = opts.words ? `\\b${escaped}\\b` : escaped;
-    pattern = new RegExp(wrapped, flags + "g");
+    pattern = new RegExp(source, flags + "g");
   } catch {
     return [];
   }
@@ -6785,35 +6805,27 @@ function findInText(text, query, opts = {}) {
 function replaceInText2(text, query, replacement, opts = {}, idx = 0, all = false) {
   const ranges = findInText(text, query, opts);
   if (ranges.length === 0) return { text, count: 0 };
-  if (opts.regex && replacement.includes("$") && /\$\d/.test(replacement)) {
-    try {
-      const flags = (opts.caseSensitive ? "" : "i") + (all ? "g" : "");
-      const pattern = new RegExp(query, flags);
-      const result = all ? text.replace(pattern, replacement) : text.replace(pattern, replacement);
-      const count = all ? (text.match(pattern) ?? []).length : result !== text ? 1 : 0;
-      return { text: result, count };
-    } catch {
-    }
+  const targets = all ? ranges : idx >= 0 && idx < ranges.length ? [ranges[idx]] : [];
+  if (targets.length === 0) return { text, count: 0 };
+  const { source, flags } = findPattern(query, opts);
+  let pattern = null;
+  try {
+    pattern = new RegExp(source, flags);
+  } catch {
+    pattern = null;
   }
-  if (all) {
-    let result = "";
-    let pos = 0;
-    let count = 0;
-    for (const r2 of ranges) {
-      result += text.slice(pos, r2.start);
-      result += expandReplacement(replacement, text.slice(r2.start, r2.end), opts.regex);
-      pos = r2.end;
-      count++;
-    }
-    result += text.slice(pos);
-    return { text: result, count };
+  let result = "";
+  let pos = 0;
+  let count = 0;
+  for (const r of targets) {
+    result += text.slice(pos, r.start);
+    const matched = text.slice(r.start, r.end);
+    result += opts.regex && pattern !== null ? matched.replace(pattern, replacement) : expandReplacement(replacement, matched, opts.regex);
+    pos = r.end;
+    count++;
   }
-  if (idx < 0 || idx >= ranges.length) return { text, count: 0 };
-  const r = ranges[idx];
-  const before = text.slice(0, r.start);
-  const after = text.slice(r.end);
-  const expanded = expandReplacement(replacement, text.slice(r.start, r.end), opts.regex);
-  return { text: before + expanded + after, count: 1 };
+  result += text.slice(pos);
+  return { text: result, count };
 }
 function expandReplacement(replacement, matched, isRegex) {
   if (!isRegex || !replacement.includes("$")) return replacement;
@@ -6971,6 +6983,10 @@ function expandSnippet(source, values = {}) {
     if (pipe > 0 && body.endsWith("|")) {
       const head2 = body.slice(0, pipe);
       const choice = body.slice(pipe + 1, -1).split(",")[0] ?? "";
+      if (!/^\d+$/.test(head2)) {
+        push(valueOf(head2, values, choice) || choice);
+        return;
+      }
       place(head2, choice, choice);
       return;
     }
@@ -7026,7 +7042,7 @@ function caretAfterInsertion(stops, textLength) {
 }
 function nextStop(stops, caret) {
   const byPosition = (stops ?? []).slice().sort((a, b) => a.from - b.from || a.index - b.index);
-  const ahead = byPosition.find((stop) => stop.index > 0 && stop.from >= caret);
+  const ahead = byPosition.find((stop) => stop.index > 0 && (stop.from > caret || stop.from === caret && stop.to > stop.from));
   if (ahead !== void 0) return ahead;
   return byPosition.find((stop) => stop.index === 0) ?? null;
 }
@@ -7034,7 +7050,7 @@ function nextStop(stops, caret) {
 // src/client/edits.js
 var WORD_RE = /[\p{L}\p{N}_$]/u;
 function applyTextEdits(text, edits) {
-  if (!Array.isArray(edits) || edits.length === 0) return { text, applied: 0, skipped: 0 };
+  if (!Array.isArray(edits) || edits.length === 0) return { text, applied: 0, skipped: 0, done: [] };
   const starts = lineStarts(text);
   const at = (line, col) => positionToOffset(starts, text, line, col);
   const items = edits.map((edit) => ({ s: at(edit.line ?? 1, edit.col ?? 1), t: at(edit.endLine ?? edit.line ?? 1, edit.endCol ?? edit.col ?? 1), n: typeof edit.text === "string" ? edit.text : "" })).filter((item) => item.s <= item.t).sort((a, b) => b.s - a.s || b.t - a.t);
@@ -7042,6 +7058,7 @@ function applyTextEdits(text, edits) {
   let floor = Infinity;
   let applied = 0;
   let skipped = 0;
+  const done = [];
   for (const item of items) {
     if (item.t > floor) {
       skipped += 1;
@@ -7050,8 +7067,9 @@ function applyTextEdits(text, edits) {
     out = out.slice(0, item.s) + item.n + out.slice(item.t);
     floor = item.s;
     applied += 1;
+    done.push(item);
   }
-  return { text: out, applied, skipped };
+  return { text: out, applied, skipped, done };
 }
 function wordRange(text, offset) {
   const from = Math.max(0, Math.min(offset, text.length));
@@ -7077,7 +7095,7 @@ function applyCompletion(item, text, offset, values = {}, mode = "insert") {
   let applied = 0;
   let skipped = 0;
   for (const edit of sorted) {
-    if (edit.t > floor) {
+    if (edit.t > floor || edit.t > main.start && edit.s < main.end) {
       skipped += 1;
       continue;
     }
@@ -7257,15 +7275,17 @@ function applyToLocal(text, textEdits, caret) {
   const source = text ?? "";
   const edits = textEdits ?? [];
   const done = applyTextEdits(source, edits);
-  const starts = lineStarts(source);
   const at = Math.max(0, Math.min(caret ?? 0, source.length));
   let next = at;
-  for (const edit of edits) {
-    const from = positionToOffset(starts, source, edit.line ?? 1, edit.col ?? 1);
-    const to = positionToOffset(starts, source, edit.endLine ?? edit.line ?? 1, edit.endCol ?? edit.col ?? 1);
-    const length = (edit.text ?? "").length;
-    if (to <= at) next += length - (to - from);
-    else if (from <= at && at < to) next = at - (at - from) + length;
+  for (const item of done.done.slice().reverse()) {
+    if (item.t <= at) {
+      next += item.n.length - (item.t - item.s);
+      continue;
+    }
+    if (item.s <= at && at < item.t) {
+      next = item.s + (next - at) + item.n.length;
+      break;
+    }
   }
   return { text: done.text, caret: Math.max(0, Math.min(next, done.text.length)), applied: done.applied, skipped: done.skipped };
 }
@@ -7470,13 +7490,14 @@ function matchesCombo(combo, event) {
   if (bareModPressed || bareShiftPressed || bareAltPressed) return false;
   return true;
 }
-function resolveKey(bindings, event) {
+function resolveKey(bindings, event, states = {}) {
   const list = Array.isArray(bindings) ? bindings : [];
   let best = null;
   let bestWeight = -1;
   for (const binding of list) {
-    if (typeof binding?.when === "function" && binding.when(event) !== true) continue;
-    const parsed = parseCombo(binding?.combo);
+    const when = binding?.when;
+    if (typeof when === "function" ? when(event) !== true : !whenAllows(when, states)) continue;
+    const parsed = parseCombo(binding?.combo ?? binding?.chord);
     if (!matchesCombo(parsed, event)) continue;
     const weight = (parsed.mod ? 1 : 0) + (parsed.ctrl ? 1 : 0) + (parsed.alt ? 1 : 0) + (parsed.shift ? 1 : 0);
     if (weight > bestWeight) {
@@ -7485,6 +7506,11 @@ function resolveKey(bindings, event) {
     }
   }
   return best;
+}
+function whenAllows(token, states) {
+  if (token === "doc") return states.doc === true;
+  if (token === "edit") return states.edit === true;
+  return true;
 }
 var EDITOR_CHORDS = [
   // jump / refactor surface: resolved by the read-only view's keydown
@@ -7509,7 +7535,7 @@ var EDITOR_CHORDS = [
   { id: "toggle-rail", chord: "⌘B", label: "command.toggleRail", surface: "root", when: "none" },
   { id: "toggle-wrap", chord: "⌥Z", label: "command.wrap", surface: "root", when: "doc" },
   { id: "toggle-hints", chord: "⌥⌘H", label: "hints.title", surface: "root", when: "doc" },
-  { id: "format-document", chord: "⌥⇧F", label: "command.format", surface: "root", when: "doc" },
+  { id: "toggle-format-on-save", chord: "⌥⇧F", label: "command.formatOnSave", surface: "root", when: "doc" },
   { id: "save", chord: "⌘S", label: "editor.save", surface: "root", when: "edit" },
   // edit surface: the textarea owns these while a draft is open
   { id: "trigger-completion", chord: "⌃Space", label: "comp.command", surface: "edit", when: "edit" }
@@ -7566,6 +7592,9 @@ function warmLanguage(cwd, path, onState) {
   }).catch(() => {
     warmedFiles.delete(key);
   });
+}
+function editableDoc(d) {
+  return Boolean(d) && !d.truncated && !d.image && String(d.raw ?? "").length <= 2 * 1024 * 1024 && (d.lines?.length ?? 0) <= 5e4;
 }
 function CodeBody(props) {
   const { useTabInfo, sessionId, useSessions, t, right } = props;
@@ -7699,6 +7728,7 @@ function CodeBody(props) {
   const docRef = useRef(null);
   const cursorRef = useRef(null);
   const modeRef = useRef("code");
+  const savingRef = useRef(false);
   const openSeqRef = useRef(0);
   const noticeTimer = useRef(null);
   const peekRef = useRef(null);
@@ -8154,6 +8184,12 @@ function CodeBody(props) {
       const lines = text.split("\n");
       if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
       const entry = { path, lines, states: buildLineStates(lines, langFor(path)), truncated: res.value.truncated, raw: text, mtimeMs: res.value.mtimeMs };
+      hoverNonce.current++;
+      if (hoverTimer.current) {
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = null;
+      }
+      if (opts?.background && docRef.current?.path !== path) return entry;
       peekNonce.current++;
       setPeek(null);
       setEditing(false);
@@ -8163,6 +8199,7 @@ function CodeBody(props) {
       setFileHist(null);
       setGotoOpen(false);
       setSymPalette(null);
+      setConflictDiff(null);
       setPreviewOn(PREVIEW_RE.test(path));
       const keepScroll = opts?.background ? codeRef.current?.scrollTop ?? 0 : 0;
       setDoc(entry);
@@ -9192,6 +9229,10 @@ function CodeBody(props) {
   const doReplace = useCallback((all) => {
     const d = docRef.current;
     if (!d || !findQuery || findRe === false) return;
+    if (!editableDoc(d)) {
+      say(t("editor.tooBig"), "error");
+      return;
+    }
     const res = applyReplace(d.lines, findMatches, replaceText, {
       all,
       index: findIdx,
@@ -9206,11 +9247,12 @@ function CodeBody(props) {
     if (String(d.raw ?? "").endsWith("\n")) text += "\n";
     setEditText(text);
     setEditing(true);
+    setPreviewPath((current) => commitPreview(current, d.path));
     say(t(all ? "replace.replacedAll" : "replace.replacedOne", { n: res.count }));
   }, [findQuery, findRe, findMatches, findIdx, replaceText, preserveCase, say, t]);
   const startEdit = useCallback(() => {
-    if (!doc || doc.truncated || doc.image) return;
-    if (doc.raw.length > 2 * 1024 * 1024 || doc.lines.length > 5e4) {
+    if (!doc || doc.image) return;
+    if (!editableDoc(doc)) {
       say(t("editor.tooBig"), "error");
       return;
     }
@@ -9220,10 +9262,25 @@ function CodeBody(props) {
   }, [doc, say, t]);
   const saveEdit = useCallback((opts) => {
     if (!doc || !editing) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
+    if (!editableDoc(doc)) {
+      say(t("editor.tooBig"), "error");
+      setEditing(false);
+      return;
+    }
     const useFormat = formatOnSave && LSP_RE.test(doc.path);
     const payload = { cwd, path: doc.path, content: editText };
     if (typeof doc.mtimeMs === "number" && opts?.overwrite !== true) payload.baseMtime = doc.mtimeMs;
-    api(useFormat ? "fs.formatDraft" : "fs.write", payload).then((res) => {
+    const finish = (fn) => (...args) => {
+      savingRef.current = false;
+      fn(...args);
+    };
+    api(useFormat ? "fs.formatDraft" : "fs.write", payload).then(finish((res) => {
+      if (docRef.current?.path !== doc.path) {
+        savingRef.current = false;
+        return;
+      }
       if (!res.ok) {
         if (/modified on disk/i.test(res.error ?? "")) {
           setExternalConflict({ path: doc.path });
@@ -9243,19 +9300,21 @@ function CodeBody(props) {
       else if (res.value.formatted) say(t("editor.savedFormatted"));
       else if (useFormat) say(t("editor.formatSkipped"), "error");
       else say(t("editor.saved"));
-    });
+    }));
   }, [doc, editing, editText, cwd, say, t, formatOnSave]);
   const openConflictDiff = useCallback(async () => {
     const d = docRef.current;
     if (!d || !cwd) return;
-    setConflictDiff({ path: d.path, text: "", add: 0, del: 0, busy: true, error: "" });
-    const res = await api("fs.read", { cwd, path: d.path });
+    const path = d.path;
+    setConflictDiff({ path, text: "", add: 0, del: 0, busy: true, error: "" });
+    const res = await api("fs.read", { cwd, path });
+    if (docRef.current?.path !== path) return;
     if (!res.ok || res.value.kind !== "text") {
       setConflictDiff({ path: d.path, text: "", add: 0, del: 0, busy: false, error: res.ok ? t("binary") : String(res.error ?? "") });
       return;
     }
-    const built = draftDiskDiff(res.value.content, editText, d.path);
-    setConflictDiff({ path: d.path, ...built, busy: false, error: "" });
+    const built = draftDiskDiff(res.value.content, editText, path);
+    setConflictDiff({ path, ...built, busy: false, error: "" });
   }, [cwd, editText, t]);
   const cancelEdit = useCallback(() => {
     setEditing(false);
@@ -9315,6 +9374,9 @@ function CodeBody(props) {
   }, [problemsOpen, dismissPanels, cwd]);
   const onRootKeyDown = useCallback(
     (event) => {
+      const inField = event.target?.tagName === "INPUT" || event.target?.isContentEditable === true;
+      const isSave = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === "KeyS";
+      if (inField && !isSave && event.key !== "Escape") return;
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.code === "KeyF" && !event.shiftKey) {
         if (modeRef.current === "code" && docRef.current && !editing) {
           event.preventDefault();
@@ -9535,7 +9597,7 @@ function CodeBody(props) {
         else if (hover) setHover(null);
         return;
       }
-      const id = resolveKey(chordsFor("view"), event);
+      const id = resolveKey(chordsFor("view"), event, { doc: Boolean(docRef.current), edit: false });
       if (id === null) return;
       const run = viewKeysRef.current[id];
       if (run === void 0) return;
@@ -9615,7 +9677,7 @@ function CodeBody(props) {
     hoverTimer.current = setTimeout(() => {
       hoverTimer.current = null;
       api("lsp.request", { cwd, path, kind: "hover", line, col }).then((res) => {
-        if (hoverNonce.current !== nonce) return;
+        if (hoverNonce.current !== nonce || docRef.current?.path !== path) return;
         const text = res.ok ? String(res.value.hover ?? "") : "";
         if (text.trim()) setHover({ x: col, y: line, text });
       }).catch(() => {
@@ -9643,9 +9705,11 @@ function CodeBody(props) {
     });
   }, [tab, refreshGit, loadFile]);
   useEffect(() => () => {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-    if (autoMarksTimer.current) clearTimeout(autoMarksTimer.current);
-    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    for (const timer of [noticeTimer, autoMarksTimer, hoverTimer, paletteTimer, compTimer, semTimer, hintTimer, searchTimer]) {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+    }
+    endRailDrag.current?.();
   }, []);
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
@@ -9680,7 +9744,7 @@ function CodeBody(props) {
   }, [scrollAreaToLine]);
   const visible = useMemo(
     () => wrapOn ? null : computeVisible({ doc, scroll, viewport, diagByLine, flash, current: currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null }),
-    [wrapOn, doc, scroll, viewport, diagByLine, flash, currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit]
+    [wrapOn, doc, scroll, viewport, diagByLine, flash, currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, hintsOn, hintRows, semOn, semRows]
   );
   const gutter = useMemo(
     () => wrapOn ? null : computeGutter({ doc, scroll, viewport, cursor, findLines, current: currentFind, diffMarks, delAnchors }),
@@ -9688,7 +9752,7 @@ function CodeBody(props) {
   );
   const wrapDoc = useMemo(
     () => wrapOn ? computeWrapRows({ doc, flash, current: currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null }) : null,
-    [wrapOn, doc, flash, currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t]
+    [wrapOn, doc, flash, currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, hintsOn, hintRows, semOn, semRows]
   );
   const statusTitle = (status.state === "error" ? `${t("status.error")}: ${status.message}` : status.state === "starting" ? t("status.starting") : status.state === "ready" ? t("status.ready") : t("status.off")) + (status.progress ? ` · ${status.progress}` : "");
   const previewActive = previewOn && doc !== null && PREVIEW_RE.test(doc.path);
@@ -9731,8 +9795,8 @@ function CodeBody(props) {
       { id: "problems", icon: "⚠", label: t("command.problems"), chord: "problems", hint: "", keywords: "problems diagnostics errors warnings linter build 诊断 报错", run: toggleProblems },
       { id: "completion", icon: "◈", label: t("comp.command"), chord: "trigger-completion", hint: "", keywords: "complete completion intellisense suggest 补全 自动", run: () => {
         if (!editing) {
-          setEditing(true);
-          setEditText(doc?.raw ?? "");
+          if (!editableDoc(doc)) return;
+          startEdit();
         }
         requestAnimationFrame(() => void openCompletions(2));
       } },
@@ -9760,7 +9824,7 @@ function CodeBody(props) {
         }
         say(t(next ? "watch.on" : "watch.off"));
       } },
-      { id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, chord: "format-document", hint: "", keywords: "format on save prettier gofmt eslint tidy 格式化", run: () => {
+      { id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, chord: "toggle-format-on-save", hint: "", keywords: "format on save prettier gofmt eslint tidy 格式化", run: () => {
         const next = !formatOnSave;
         setFormatOnSave(next);
         try {
@@ -9772,6 +9836,7 @@ function CodeBody(props) {
     ].map((row) => row.chord ? { ...row, hint: chordLabel(row.chord) } : row),
     [t, refreshGit, openSearch, openPalette, toggleWrap, toggleHints, toggleSemantic, runTestHere, openInSplit, floatThisTab, say, loadFile, dismissPanels, editing, toggleProblems, reopenClosedTab, closeTabs, tabs, liveOn, cwd, formatOnSave, openCompare, openTasks, findReferences, doJump]
   );
+  const endRailDrag = useRef(null);
   const startRailDrag = useCallback((event) => {
     event.preventDefault();
     const startX = event.clientX;
@@ -9780,7 +9845,9 @@ function CodeBody(props) {
     const up = () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
+      endRailDrag.current = null;
     };
+    endRailDrag.current = up;
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   }, [railW]);
@@ -10487,10 +10554,8 @@ function CodeBody(props) {
           workspaceFiles: workspaceDiag,
           onPick: (item) => {
             setProblemsOpen(false);
-            if (item._file && cwd) {
-              const parts = item._file.split("/");
-              const path = parts.length >= 2 ? parts.slice(-2).join("/") : item._file;
-              void openFile(path, item.line, item.col, true, { line: item.line, col: item.col, word: "" });
+            if (item._path || item._file) {
+              void openFile(item._path ?? item._file, item.line, item.col, true, { line: item.line, col: item.col, word: "" });
             } else revealPosition(item.line, item.col, "");
           },
           onClose: () => setProblemsOpen(false)
@@ -12418,7 +12483,10 @@ function SkillsView({ cwd, t, say, visible, sessionId }) {
     }
     setReading(true);
     api("skills.read", { cwd, path: skill.path }).then((res) => {
-      if (seq !== readSeq.current) return;
+      if (seq !== readSeq.current) {
+        setBusy(false);
+        return;
+      }
       setReading(false);
       if (!res.ok) {
         setReadError(res.error);
@@ -12434,7 +12502,10 @@ function SkillsView({ cwd, t, say, visible, sessionId }) {
     const seq = readSeq.current;
     setBusy(true);
     api("skills.write", { cwd, path: sel.path, content }).then((res) => {
-      if (seq !== readSeq.current) return;
+      if (seq !== readSeq.current) {
+        setBusy(false);
+        return;
+      }
       setBusy(false);
       if (!res.ok) {
         say(`${t("error")}: ${res.error}`, "error");
@@ -12451,7 +12522,10 @@ function SkillsView({ cwd, t, say, visible, sessionId }) {
     const seq = readSeq.current;
     setBusy(true);
     api("skills.delete", { cwd, path: sel.path }).then((res) => {
-      if (seq !== readSeq.current) return;
+      if (seq !== readSeq.current) {
+        setBusy(false);
+        return;
+      }
       setBusy(false);
       if (!res.ok) {
         say(`${t("error")}: ${res.error}`, "error");
@@ -12472,7 +12546,10 @@ function SkillsView({ cwd, t, say, visible, sessionId }) {
     const seq = readSeq.current;
     setBusy(true);
     api("skills.create", { cwd, name: newName.trim(), scope }).then((res) => {
-      if (seq !== readSeq.current) return;
+      if (seq !== readSeq.current) {
+        setBusy(false);
+        return;
+      }
       setBusy(false);
       if (!res.ok) {
         say(`${t("error")}: ${res.error}`, "error");
@@ -12736,15 +12813,17 @@ var VALUE_FLAGS = /* @__PURE__ */ new Set([
   "--retry-delay",
   "--retry-max-time",
   "--limit-rate",
-  "--compressed-ssh",
   "-K",
   "--config",
   "--proto",
   "--max-redirs",
   "--ciphers",
-  "--max-filesize"
+  "--max-filesize",
+  "--unix-socket"
 ]);
+var SINGLE_VALUE_NAMES = /* @__PURE__ */ new Set(["content-type", "content-length", "host", "authorization"]);
 var ANSI_C_ESCAPES = { n: "\n", t: "	", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v", e: "\x1B", "\\": "\\", "'": "'", '"': '"' };
+var DQ_ESCAPES = /* @__PURE__ */ new Set(["$", "`", '"', "\\"]);
 function tokenizeCurl(input) {
   const joined = String(input ?? "").trim();
   const tokens = [];
@@ -12786,7 +12865,8 @@ function tokenizeCurl(input) {
           continue;
         }
         if (i + 1 < joined.length) {
-          cur += joined[++i];
+          const esc = joined[++i];
+          cur += DQ_ESCAPES.has(esc) ? esc : ch + esc;
           continue;
         }
         continue;
@@ -12855,6 +12935,11 @@ function decodeFormBody(joined) {
   for (const [name, value] of new URLSearchParams(joined)) pairs.push({ name, value });
   return pairs;
 }
+function urlRank(token) {
+  if (/:\/\//i.test(token)) return 3;
+  if (!token.startsWith("/") && /\.[A-Za-z]/.test(token)) return 2;
+  return token.startsWith("/") ? 0 : 1;
+}
 function parseCurl(input) {
   const tokens = expandShortFlags(tokenizeCurl(input));
   let method = "";
@@ -12865,12 +12950,15 @@ function parseCurl(input) {
   let userPass = null;
   let hasJson = false;
   let insecureTls = false;
+  let note = "";
+  let error = "";
   const headers = [];
   const form = [];
   const dataChunks = [];
+  const positionals = [];
   const urlQueries = [];
   const setHeader = (name, value) => {
-    const existing = headers.find((hd) => hd.name.toLowerCase() === name.toLowerCase());
+    const existing = SINGLE_VALUE_NAMES.has(name.toLowerCase()) ? headers.find((hd) => hd.name.toLowerCase() === name.toLowerCase()) : null;
     if (existing) existing.value = value;
     else headers.push({ name, value });
   };
@@ -12897,7 +12985,9 @@ function parseCurl(input) {
       continue;
     }
     if (t === "--data-urlencode") {
-      dataChunks.push(next());
+      const dv = next();
+      const eq = dv.indexOf("=");
+      dataChunks.push(eq > 0 ? `${dv.slice(0, eq)}=${encodeURIComponent(dv.slice(eq + 1))}` : dv);
       hasBody = true;
       continue;
     }
@@ -12949,11 +13039,29 @@ function parseCurl(input) {
       url = next();
       continue;
     }
+    if (t === "--next") {
+      note = `--next: ignored the ${tokens.length - i - 1} argument(s) of the next request`;
+      break;
+    }
     if (t.startsWith("-")) {
       if (VALUE_FLAGS.has(t)) next();
       continue;
     }
-    if (url === "") url = t;
+    positionals.push(t);
+  }
+  if (url === "") {
+    let rank = -1;
+    for (const p of positionals) {
+      const r = urlRank(p);
+      if (r > rank) {
+        rank = r;
+        url = p;
+      }
+    }
+    if (rank === 0) {
+      error = `no URL in the curl command: "${url}" looks like a file or socket path`;
+      url = "";
+    }
   }
   body = dataChunks.join("&");
   if (asQuery && body !== "") {
@@ -13005,6 +13113,8 @@ function parseCurl(input) {
   if (formPairs) result.form = formPairs;
   if (auth) result.auth = auth;
   if (insecureTls) result.insecureTls = true;
+  if (error) result.error = error;
+  if (note) result.note = note;
   return result;
 }
 function decodeBasicValue(value) {
@@ -13115,6 +13225,14 @@ function requestToBru(state) {
   } else if (mode !== "none" && String(state?.body ?? "") !== "") {
     push(["", `body:${mode} {`, String(state.body).split("\n").map((line) => line === "" ? "" : `  ${line}`).join("\n"), "}"]);
   }
+  const extractRows = (state?.extracts ?? []).filter((row) => row && String(row.name ?? "").trim() !== "" && String(row.expr ?? "").trim() !== "" || String(row?.source ?? "") === "status" || String(row?.source ?? "") === "body");
+  if (extractRows.length > 0) {
+    push(["extracts {", ...extractRows.map((row) => {
+      const source = row.source ?? "json";
+      const expr = String(row.expr ?? "");
+      return `  ${row.enabled === false ? "!" : ""}${row.name}: ${source}${expr === "" ? ":" : `: ${expr}`}`;
+    }), "}"]);
+  }
   if (state?.insecureTls === true) push(["settings {", "  ignoreSSL: true", "}"]);
   return `${lines.join("\n")}
 `;
@@ -13130,6 +13248,25 @@ function parseRow(line) {
   const name = m[2].startsWith('"') ? JSON.parse(m[2]) : m[2].trim();
   return { name, value: m[4] ?? "", enabled, description: "", kind: "query" };
 }
+var EXTRACT_SOURCES = /* @__PURE__ */ new Set(["json", "header", "status", "body", "regex", "query"]);
+function parseExtract(line) {
+  const text = String(line ?? "");
+  if (text === "" || text.startsWith("#")) return null;
+  const disabled = text.startsWith("!");
+  const body = disabled ? text.slice(1).trim() : text;
+  const at = body.indexOf(":");
+  if (at < 0) return null;
+  const name = body.slice(0, at).trim();
+  if (name === "") return null;
+  let rest = body.slice(at + 1).trim();
+  let source = "json";
+  const head = rest.split(":")[0]?.trim();
+  if (EXTRACT_SOURCES.has(head)) {
+    source = head;
+    rest = rest.split(":").slice(1).join(":").trim();
+  }
+  return { name, source, expr: rest, enabled: !disabled };
+}
 function parseBru(text) {
   const out = {
     name: "",
@@ -13142,7 +13279,11 @@ function parseBru(text) {
     body: "",
     formPairs: [],
     auth: { mode: "none", token: "", user: "", pass: "" },
-    insecureTls: false
+    insecureTls: false,
+    // The runner chains requests through these; without a parsed block every
+    // collection reported `extracts: { applied: [], missed: [] }` and silently
+    // did nothing.
+    extracts: []
   };
   const lines = String(text ?? "").replace(/\r\n/g, "\n").split("\n");
   let i = 0;
@@ -13246,6 +13387,13 @@ function parseBru(text) {
           if (row) out.formPairs.push({ name: row.name, value: row.value, enabled: row.enabled, description: "" });
         }
       }
+      continue;
+    }
+    if (line === "extracts {") {
+      readBlock((inner) => {
+        const row = parseExtract(inner.trim());
+        if (row) out.extracts.push(row);
+      });
       continue;
     }
     if (line === "settings {") {
@@ -13404,22 +13552,22 @@ function detectCollectionImport(text) {
 }
 
 // src/client/sse.js
+var FRAME_SEP = /\r\r|\r?\n\r?\n/;
+var LINE_SEP = /\r\n|\r|\n/;
 function parseSse(state, text) {
   const buf = state.buf + text;
   const events = [];
   let rest = buf;
   for (; ; ) {
-    const idx = rest.search(/\r?\n\r?\n/);
+    const idx = rest.search(FRAME_SEP);
     if (idx === -1) break;
     const frame = rest.slice(0, idx);
-    const skip = rest.slice(idx).match(/^\r?\n\r?\n/)?.[0]?.length ?? 2;
-    rest = rest.slice(idx + skip);
+    rest = rest.slice(idx + (FRAME_SEP.exec(rest.slice(idx))?.[0].length ?? 2));
     let event = "message";
     let id = state.lastId;
     let retry;
     const dataLines = [];
-    for (const rawLine of frame.split(/\r?\n/)) {
-      const line = rawLine;
+    for (const line of frame.split(LINE_SEP)) {
       if (line === "" || line.startsWith(":")) continue;
       const colon = line.indexOf(":");
       const field = colon === -1 ? line : line.slice(0, colon);
@@ -13427,16 +13575,11 @@ function parseSse(state, text) {
       if (value.startsWith(" ")) value = value.slice(1);
       if (field === "data") dataLines.push(value);
       else if (field === "event") event = value;
-      else if (field === "id") id = value;
+      else if (field === "id") id = state.lastId = value;
       else if (field === "retry" && /^\d+$/.test(value)) retry = Number(value);
     }
     if (dataLines.length === 0 && event === "message" && retry === void 0) continue;
-    if (dataLines.length > 0) {
-      events.push({ event, data: dataLines.join("\n"), id, retry });
-    } else {
-      events.push({ event, data: "", id, retry });
-    }
-    state.lastId = id;
+    events.push({ event, data: dataLines.join("\n"), id, retry });
   }
   return { events, state: { buf: rest, lastId: state.lastId } };
 }
@@ -13447,7 +13590,8 @@ function foldStream(state, snap) {
   const raw = snap.reset ? "" : state.raw;
   const texts = (snap.chunks ?? []).map((c) => c.text ?? "");
   const nextRaw = (snap.reset ? "" : raw) + texts.join("");
-  const parsed = parseSse(snap.reset ? emptySseState() : state.sse ?? emptySseState(), texts.join(""));
+  let parsed = parseSse(snap.reset ? emptySseState() : state.sse ?? emptySseState(), texts.join(""));
+  if (snap.done === true && parsed.state.buf !== "") parsed = parseSse(parsed.state, "\n\n");
   const events = snap.reset ? parsed.events : [...state.events, ...parsed.events];
   return {
     raw: nextRaw,
@@ -13486,23 +13630,36 @@ function resolvedToCurlRequest(resolved) {
 function toCurlSnippet(resolved) {
   return toCurl(resolvedToCurlRequest(resolved));
 }
+function headersInit(headers) {
+  if (headers.length === 0) return "";
+  const rows = headers.map((hd) => [String(hd?.name ?? ""), String(hd?.value ?? "")]);
+  if (new Set(rows.map(([name]) => name.toLowerCase())).size !== rows.length) return `  headers: ${JSON.stringify(rows)}`;
+  return `  headers: {
+${rows.map(([name, value]) => `    ${JSON.stringify(name)}: ${JSON.stringify(value)},`).join("\n")}
+  }`;
+}
 function toFetchSnippet(resolved) {
   const req = resolved ?? {};
+  const method = String(req.method ?? "GET");
+  const sendsBody = method !== "GET" && method !== "HEAD";
+  const hasMultipart = Array.isArray(req.multipart);
+  const hasBody = hasMultipart || typeof req.body === "string" && req.body !== "";
+  const multipart = sendsBody && hasMultipart ? req.multipart : null;
   const lines = [];
-  if (Array.isArray(req.multipart)) {
+  if (!sendsBody && hasBody) {
+    lines.push(`// ${method} sends no body: the host drops it and fetch would reject it.`, "");
+  }
+  if (multipart) {
     lines.push("const form = new FormData();");
-    for (const f of req.multipart) lines.push(`form.append(${JSON.stringify(String(f?.name ?? ""))}, ${JSON.stringify(String(f?.value ?? ""))});`);
+    for (const f of multipart) lines.push(`form.append(${JSON.stringify(String(f?.name ?? ""))}, ${JSON.stringify(String(f?.value ?? ""))});`);
     lines.push("");
   }
-  const opts = [`  method: ${JSON.stringify(String(req.method ?? "GET"))}`];
-  const headers = req.headers ?? [];
-  if (headers.length > 0) {
-    opts.push("  headers: {");
-    for (const hd of headers) opts.push(`    ${JSON.stringify(String(hd?.name ?? ""))}: ${JSON.stringify(String(hd?.value ?? ""))},`);
-    opts.push("  }");
-  }
-  if (Array.isArray(req.multipart)) opts.push("  body: form");
-  else if (typeof req.body === "string") opts.push(`  body: ${JSON.stringify(req.body)}`);
+  const opts = [`  method: ${JSON.stringify(method)}`];
+  const headers = (req.headers ?? []).filter((hd) => !hasMultipart || String(hd?.name ?? "").trim().toLowerCase() !== "content-type");
+  const headerInit = headersInit(headers);
+  if (headerInit !== "") opts.push(headerInit);
+  if (multipart) opts.push("  body: form");
+  else if (sendsBody && typeof req.body === "string") opts.push(`  body: ${JSON.stringify(req.body)}`);
   if (Number.isFinite(req.timeoutMs) && req.timeoutMs > 0) opts.push(`  signal: AbortSignal.timeout(${req.timeoutMs})`);
   lines.push(`const response = await fetch(${JSON.stringify(String(req.url ?? ""))}, {`);
   lines.push(opts.join(",\n"));
@@ -13762,10 +13919,8 @@ function guessRawSubType(headers, body) {
 function activePairs(pairs) {
   return (pairs ?? []).filter((p) => p?.enabled !== false && String(p?.name ?? "").trim() !== "");
 }
-function upsertHeader(list, name, value) {
-  const found = list.find((hd) => hd.name.toLowerCase() === name.toLowerCase());
-  if (found) found.value = value;
-  else list.push({ name, value });
+function addHeaderIfMissing(list, name, value) {
+  if (!list.some((hd) => hd.name.toLowerCase() === name.toLowerCase())) list.push({ name, value });
 }
 function resolveRequest(state, envMap) {
   const env = envMap ?? {};
@@ -13777,10 +13932,10 @@ function resolveRequest(state, envMap) {
   const bodyType = state?.bodyType || "none";
   if (bodyType === "raw") {
     body = substituteVars(String(state?.body ?? ""), env);
-    upsertHeader(headers, "Content-Type", SUB_CT[state?.rawSub] ?? "text/plain");
+    addHeaderIfMissing(headers, "Content-Type", SUB_CT[state?.rawSub] ?? "text/plain");
   } else if (bodyType === "form") {
     body = new URLSearchParams(activePairs(state?.formPairs).map((p) => [String(p.name).trim(), substituteVars(String(p.value ?? ""), env)])).toString();
-    upsertHeader(headers, "Content-Type", "application/x-www-form-urlencoded");
+    addHeaderIfMissing(headers, "Content-Type", "application/x-www-form-urlencoded");
   } else if (bodyType === "multipart") {
     multipart = activePairs(state?.formPairs).map((p) => ({ name: String(p.name).trim(), value: substituteVars(String(p.value ?? ""), env) }));
   }
@@ -13958,6 +14113,93 @@ function RequestFields({ t, label, rows, onChange, hint }) {
   );
 }
 
+// src/client/apientries.js
+var PROTOCOLS = ["http", "grpc"];
+var HISTORY_CAP = 60;
+function entryProtocol(entry) {
+  return entry?.protocol === "grpc" ? "grpc" : "http";
+}
+function withProtocol(entry, protocol) {
+  return protocol === "grpc" ? { ...entry, protocol: "grpc" } : entry;
+}
+function filterByProtocol(list, protocol) {
+  const wanted = PROTOCOLS.includes(protocol) ? protocol : "http";
+  return (Array.isArray(list) ? list : []).filter((entry) => entryProtocol(entry) === wanted);
+}
+function mergeProtocols(...lists) {
+  const rows = lists.flatMap((list) => Array.isArray(list) ? list : []);
+  return rows.slice().sort((a, b) => Number(b?.ts ?? 0) - Number(a?.ts ?? 0));
+}
+function pushHistory(list, entry, cap = HISTORY_CAP) {
+  const rows = [entry, ...Array.isArray(list) ? list : []];
+  return rows.slice(0, Math.max(1, cap));
+}
+function entryLabel(entry) {
+  if (entryProtocol(entry) === "grpc") {
+    const request = entry.request ?? {};
+    const method2 = String(request.method ?? "").trim();
+    const address = String(request.address ?? "").trim();
+    return `${method2 || "(method)"}${address ? ` → ${address}` : ""}`;
+  }
+  const method = String(entry.method ?? entry.request?.method ?? "").toUpperCase();
+  const url = String(entry.url ?? entry.request?.url ?? "");
+  return `${method}${url ? ` ${url}` : ""}`.trim();
+}
+function interpolateVariables(text, variables) {
+  if (typeof text !== "string" || text === "") return text;
+  const source = variables && typeof variables === "object" ? variables : {};
+  return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/gu, (all, name) => {
+    if (!Object.hasOwn(source, name)) return all;
+    const value = source[name];
+    return value === void 0 || value === null ? all : String(value);
+  });
+}
+function interpolateDeep(value, variables) {
+  if (typeof value === "string") return interpolateVariables(value, variables);
+  if (Array.isArray(value)) return value.map((item) => interpolateDeep(item, variables));
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) out[key] = interpolateDeep(item, variables);
+    return out;
+  }
+  return value;
+}
+function activeVariables(envStore) {
+  const active = (envStore?.envs ?? []).find((env) => env.id === envStore?.activeId);
+  const vars = {};
+  for (const row of active?.vars ?? []) {
+    if (row && row.enabled !== false && typeof row.name === "string" && row.name !== "") vars[row.name] = row.value ?? "";
+  }
+  return vars;
+}
+function removeHistoryEntry(key, id, storage = globalThis.localStorage) {
+  const rows = readArray(key, storage);
+  if (rows === null) return null;
+  const next = rows.filter((entry) => entry?.id !== String(id));
+  writeArray(key, next, storage);
+  return next;
+}
+function clearHistoryEntries(key, storage = globalThis.localStorage) {
+  writeArray(key, [], storage);
+  return [];
+}
+function readArray(key, storage) {
+  try {
+    const raw = storage?.getItem?.(key);
+    if (raw === null || raw === void 0) return [];
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+function writeArray(key, rows, storage) {
+  try {
+    storage?.setItem?.(key, JSON.stringify(rows));
+  } catch {
+  }
+}
+
 // src/client/apistore.js
 var MIGRATED_FLAG = keys.apiMigrated();
 function apiKey(kind, cwd) {
@@ -14022,6 +14264,18 @@ function collectSecretRefs(shape) {
   }
   return [...ids];
 }
+function secretKeysOf(shape) {
+  const pairs = [];
+  const remember = (value, stableKey) => {
+    const id = secretId(value);
+    if (id) pairs.push([stableKey, id]);
+  };
+  if (shape && typeof shape === "object") {
+    if (shape.auth && typeof shape.auth === "object") for (const field of ["token", "pass"]) remember(shape.auth[field], `auth.${field}`);
+    if (Array.isArray(shape.envs)) for (const env of shape.envs) for (const v of env?.vars ?? []) remember(v?.value, `env:${env.id}:${v?.name}`);
+  }
+  return pairs;
+}
 function resolveSecrets(shape, lookup) {
   const subst = (value) => isSecretRef(value) ? String(lookup?.[secretId(value)] ?? "") : value;
   if (!shape || typeof shape !== "object") return shape;
@@ -14031,10 +14285,22 @@ function resolveSecrets(shape, lookup) {
   if (Array.isArray(shape.vars)) out.vars = shape.vars.map((v) => ({ ...v, value: subst(v?.value) }));
   return out;
 }
+var SAVED_CAP = 50;
+function readScopedRows(key, protocol, storage = globalThis.localStorage) {
+  return filterByProtocol(readJson(key, storage), protocol);
+}
+function writeScopedRows(key, rows, protocol, storage = globalThis.localStorage) {
+  const mine = Array.isArray(rows) ? rows : [];
+  const stored = readJson(key, storage);
+  const others = (Array.isArray(stored) ? stored : []).filter((row) => entryProtocol(row) !== protocol);
+  const next = [...mine, ...others].sort((a, b) => Number(b?.ts ?? 0) - Number(a?.ts ?? 0));
+  return writeJson(key, next, storage) ? next : null;
+}
+function clearScopedRows(key, protocol, storage = globalThis.localStorage) {
+  return writeScopedRows(key, [], protocol, storage);
+}
 
 // src/client/apiclient.js
-var HIST_CAP = 30;
-var SAVED_CAP = 50;
 var SNAPSHOT_V = 2;
 function statusClass(status) {
   if (status < 300) return "cea-ok";
@@ -14054,10 +14320,6 @@ function loadJson(key) {
     return null;
   }
 }
-function loadList(key) {
-  const value = loadJson(key);
-  return Array.isArray(value) ? value : [];
-}
 function storeJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -14066,6 +14328,15 @@ function storeJson(key, value) {
 }
 function requestSnapshot(state) {
   return { v: SNAPSHOT_V, ...state };
+}
+function authSecrets(auth) {
+  const entries = [];
+  if (!auth || typeof auth !== "object") return entries;
+  for (const field of ["token", "pass"]) {
+    const value = String(auth[field] ?? "");
+    if (value !== "" && !isSecretRef(value)) entries.push({ stableKey: `auth.${field}`, value });
+  }
+  return entries;
 }
 function errorHeadline(response, t) {
   const kind = String(response?.errorKind ?? "");
@@ -14094,17 +14365,16 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     migratedRef.current = true;
     migrateLegacyApiStores(scopeCwd);
   }
-  const [vaultReady, setVaultReady] = useState(false);
+  const [vaultReady, setVaultReady] = useState(null);
   const secretCacheRef = useRef({});
   const secretIdByKeyRef = useRef({});
+  const persistSeqRef = useRef({});
+  const pendingDraftRef = useRef(Promise.resolve());
   const vaultProbeRef = useRef(false);
   useEffect(() => {
     if (vaultProbeRef.current) return;
     vaultProbeRef.current = true;
-    api("vault", { action: "get", ids: [] }).then((res) => {
-      if (res.ok) setVaultReady(true);
-    }).catch(() => {
-    });
+    api("vault", { action: "get", ids: [] }).then((res) => setVaultReady(res.ok === true)).catch(() => setVaultReady(false));
   }, []);
   const [method, setMethod] = useState("GET");
   const [url, setUrl] = useState("");
@@ -14181,13 +14451,16 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     let cancelled = false;
     const draftRaw = loadJson(keys2.draft);
     const envRaw = normalizeEnvStore(loadJson(keys2.env));
-    const histRaw = loadList(keys2.history);
-    const savedRaw = loadList(keys2.saved);
+    const histRaw = readScopedRows(keys2.history, "http");
+    const savedRaw = readScopedRows(keys2.saved, "http");
     const applyStores = (lookup) => {
       if (cancelled) return;
       for (const [id, value] of Object.entries(lookup ?? {})) secretCacheRef.current[id] = value;
-      setHistory(histRaw.map((row) => row?.request ? { ...row, request: resolveSecrets(row.request, lookup) } : row));
-      setSaved(savedRaw.map((row) => row?.request ? { ...row, request: resolveSecrets(row.request, lookup) } : row));
+      for (const shape of [draftRaw, envRaw, ...histRaw.map((r) => r?.request), ...savedRaw.map((r) => r?.request)]) {
+        for (const [stableKey, id] of secretKeysOf(shape)) secretIdByKeyRef.current[stableKey] = id;
+      }
+      setHistory(histRaw);
+      setSaved(savedRaw);
       setEnvStore(resolveSecrets(envRaw, lookup));
       try {
         setCollectionDir(localStorage.getItem(keys2.colldir) ?? "");
@@ -14241,81 +14514,52 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       cancelled = true;
     };
   }, [scopeCwd, keys2]);
-  const persistWithSecrets = useCallback(async (key, snapshot2, secretEntries) => {
-    if (!vaultReady || secretEntries.length === 0) {
-      storeJson(key, snapshot2);
-      return;
+  const persistWithSecrets = useCallback(async (key, snapshot2, secretEntries, toRefs) => {
+    if (vaultReady === null) return false;
+    const seq = (persistSeqRef.current[key] ?? 0) + 1;
+    persistSeqRef.current[key] = seq;
+    if (vaultReady && secretEntries.length > 0) {
+      const entries = secretEntries.map(({ stableKey, value }) => ({ key: stableKey, id: secretIdByKeyRef.current[stableKey], value }));
+      const res = await api("vault", { action: "set", entries }).catch(() => null);
+      if (!res?.ok) return false;
+      for (const [stableKey, id] of Object.entries(res.value.ids ?? {})) {
+        secretIdByKeyRef.current[stableKey] = id;
+        secretCacheRef.current[id] = entries.find((e) => e.key === stableKey)?.value ?? "";
+      }
     }
-    const entries = secretEntries.map(({ stableKey, value }) => ({ key: stableKey, id: secretIdByKeyRef.current[stableKey], value }));
-    const res = await api("vault", { action: "set", entries }).catch(() => null);
-    if (!res?.ok) {
-      storeJson(key, snapshot2);
-      return;
+    if (persistSeqRef.current[key] !== seq) return false;
+    storeJson(key, toRefs(snapshot2));
+    return true;
+  }, [vaultReady]);
+  const snapshotWithRefs = useCallback((snap) => {
+    if (vaultReady !== true) return snap;
+    const out = { ...snap, auth: { ...snap.auth } };
+    for (const field of ["token", "pass"]) {
+      if (isSecretRef(out.auth?.[field])) continue;
+      const id = secretIdByKeyRef.current[`auth.${field}`];
+      if (String(out.auth?.[field] ?? "") !== "") out.auth[field] = id ? secretRef(id) : "";
     }
-    for (const [stableKey, id] of Object.entries(res.value.ids ?? {})) {
-      secretIdByKeyRef.current[stableKey] = id;
-      secretCacheRef.current[id] = entries.find((e) => e.key === stableKey)?.value ?? "";
-    }
-    storeJson(key, snapshot2);
+    return out;
+  }, [vaultReady]);
+  const envStoreWithRefs = useCallback((store) => {
+    if (vaultReady !== true) return store;
+    return { ...store, envs: (store.envs ?? []).map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => {
+      const id = secretIdByKeyRef.current[`env:${env.id}:${v?.name}`];
+      return id && String(v?.value ?? "") !== "" && !isSecretRef(v?.value) ? { ...v, value: secretRef(id) } : v;
+    }) })) };
   }, [vaultReady]);
   useEffect(() => {
     const snapshot2 = requestSnapshot({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls });
-    const secretEntries = [];
-    if (vaultReady) {
-      if (auth.mode === "bearer" && String(auth.token ?? "") !== "" && !isSecretRef(auth.token)) {
-        secretEntries.push({ stableKey: "auth.token", value: String(auth.token) });
-      }
-      if (auth.mode === "basic" && String(auth.pass ?? "") !== "" && !isSecretRef(auth.pass)) {
-        secretEntries.push({ stableKey: "auth.pass", value: String(auth.pass) });
-      }
-    }
-    if (secretEntries.length === 0) {
-      storeJson(keys2.draft, snapshot2);
-      return;
-    }
-    const refSnapshot = { ...snapshot2, auth: { ...auth } };
-    let pending2 = Promise.resolve();
-    for (const { stableKey } of secretEntries) {
-      const existing = secretIdByKeyRef.current[stableKey];
-      if (existing) {
-        if (stableKey === "auth.token") refSnapshot.auth.token = secretRef(existing);
-        else refSnapshot.auth.pass = secretRef(existing);
-      }
-    }
-    storeJson(keys2.draft, refSnapshot);
-    pending2 = persistWithSecrets(keys2.draft, snapshot2, secretEntries).then(() => {
-      const finalSnapshot = { ...snapshot2, auth: { ...auth } };
-      if (secretIdByKeyRef.current["auth.token"] && auth.mode === "bearer") finalSnapshot.auth.token = secretRef(secretIdByKeyRef.current["auth.token"]);
-      if (secretIdByKeyRef.current["auth.pass"] && auth.mode === "basic") finalSnapshot.auth.pass = secretRef(secretIdByKeyRef.current["auth.pass"]);
-      storeJson(keys2.draft, finalSnapshot);
-    });
-    void pending2;
-  }, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys2.draft, vaultReady, persistWithSecrets]);
+    pendingDraftRef.current = persistWithSecrets(keys2.draft, snapshot2, vaultReady === true ? authSecrets(auth) : [], snapshotWithRefs).catch(() => false);
+  }, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys2.draft, vaultReady, persistWithSecrets, snapshotWithRefs]);
   useEffect(() => {
-    if (!vaultReady) {
-      storeJson(keys2.env, envStore);
-      return;
-    }
     const entries = [];
-    const refStore = { ...envStore, envs: envStore.envs.map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => {
+    if (vaultReady) for (const env of envStore.envs ?? []) for (const v of env.vars ?? []) {
       const value = String(v?.value ?? "");
-      if (value === "" || isSecretRef(value)) return v;
-      const stableKey = `env:${env.id}:${v.name}`;
-      entries.push({ stableKey, value });
-      const existing = secretIdByKeyRef.current[stableKey];
-      return existing ? { ...v, value: secretRef(existing) } : v;
-    }) })) };
-    storeJson(keys2.env, refStore);
-    if (entries.length === 0) return;
-    void persistWithSecrets(keys2.env, envStore, entries).then(() => {
-      const finalStore = { ...envStore, envs: envStore.envs.map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => {
-        const stableKey = `env:${env.id}:${v.name}`;
-        const id = secretIdByKeyRef.current[stableKey];
-        return id && String(v?.value ?? "") !== "" ? { ...v, value: secretRef(id) } : v;
-      }) })) };
-      storeJson(keys2.env, finalStore);
-    });
-  }, [envStore, keys2.env, vaultReady, persistWithSecrets]);
+      if (value !== "" && !isSecretRef(value)) entries.push({ stableKey: `env:${env.id}:${v?.name}`, value });
+    }
+    void persistWithSecrets(keys2.env, envStore, entries, envStoreWithRefs);
+  }, [envStore, keys2.env, vaultReady, persistWithSecrets, envStoreWithRefs]);
   useEffect(() => () => {
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
   }, []);
@@ -14332,15 +14576,6 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls]
   );
   const snapshot = useCallback(() => requestSnapshot(editorState()), [editorState]);
-  const snapshotWithRefs = useCallback((snap) => {
-    if (!vaultReady) return snap;
-    const out = { ...snap, auth: { ...snap.auth } };
-    const tokenId = secretIdByKeyRef.current["auth.token"];
-    const passId = secretIdByKeyRef.current["auth.pass"];
-    if (tokenId && out.auth?.mode === "bearer" && String(out.auth.token ?? "") !== "") out.auth.token = secretRef(tokenId);
-    if (passId && out.auth?.mode === "basic" && String(out.auth.pass ?? "") !== "") out.auth.pass = secretRef(passId);
-    return out;
-  }, [vaultReady]);
   const restoreRequest = useCallback((req) => {
     if (!req || typeof req !== "object") return;
     const r = resolveSecrets(req, secretCacheRef.current);
@@ -14372,10 +14607,12 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     if (url.trim() === "" || sending) return;
     const state = overrides ? { ...editorState(), ...overrides } : editorState();
     const resolved = resolveRequest(state, envMapOf(envStore));
-    const sentSnapshot = snapshotWithRefs(requestSnapshot(state));
     setSending(true);
     setResponseCopied(false);
-    api("api.send", resolved).then((res) => {
+    const pendingDraft = pendingDraftRef.current;
+    api("api.send", resolved).then(async (res) => {
+      await pendingDraft;
+      const sentSnapshot = snapshotWithRefs(requestSnapshot(state));
       setSending(false);
       const value = res.ok ? res.value : { error: res.error };
       if (value?.streaming) {
@@ -14409,8 +14646,8 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
         request: sentSnapshot
       };
       setHistory((prev) => {
-        const next = pushEntry(prev, entry, HIST_CAP);
-        storeJson(keys2.history, next);
+        const next = pushEntry(prev, entry, HISTORY_CAP);
+        writeScopedRows(keys2.history, next, "http");
         return next;
       });
       const { store: nextStore, applied, missed } = applyExtracts(extracts, value, resolved, envStore);
@@ -14490,7 +14727,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       setSaved((prev) => {
         const names = new Set(entries.map((e) => e.name));
         const next = [...entries, ...prev.filter((e) => e && !names.has(e.name))].slice(0, SAVED_CAP);
-        storeJson(keys2.saved, next);
+        writeScopedRows(keys2.saved, next, "http");
         return next;
       });
       const first = collection.requests[0];
@@ -14519,6 +14756,10 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       form: bru.bodyType === "form" ? bru.formPairs : null,
       insecureTls: bru.insecureTls
     } : parseCurl(importText);
+    if (p.error) {
+      setImportError(`${t("api.importFailed")}: ${p.error}`);
+      return;
+    }
     const seedPairs = isBru ? bru.paramPairs : [];
     const syncedUrl = isBru ? applyParamsToUrl(p.url, seedPairs) : p.url;
     setMethod(p.method);
@@ -14547,9 +14788,13 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       setBodyType("none");
       setRequestTab("params");
     }
+    if (p.note) {
+      setImportError(p.note);
+      return;
+    }
     setImportText("");
     setImportOpen(false);
-  }, [importText, t]);
+  }, [importText, t, keys2.saved]);
   const loadCollection = useCallback(async () => {
     if (collectionDir.trim() === "") return;
     try {
@@ -14582,11 +14827,11 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     setSaved((prev) => {
       const names = new Set(entries.map((e) => e.name));
       const next = [...entries, ...prev.filter((e) => e && !names.has(e.name))].slice(0, SAVED_CAP);
-      storeJson(keys2.saved, next);
+      writeScopedRows(keys2.saved, next, "http");
       return next;
     });
     setImportNote(`${(res.value.files ?? []).length} · ${t("api.collectionLoaded")}`);
-  }, [collectionDir, cwd, t]);
+  }, [collectionDir, cwd, t, keys2.colldir, keys2.saved]);
   const doSaveFavorite = useCallback(async () => {
     const name = saveName.trim();
     if (name === "") return;
@@ -14611,7 +14856,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, ts: Date.now(), request: snapshotWithRefs(snap) };
     setSaved((prev) => {
       const next = [entry, ...prev.filter((e) => e && e.name !== name)].slice(0, SAVED_CAP);
-      storeJson(keys2.saved, next);
+      writeScopedRows(keys2.saved, next, "http");
       return next;
     });
     setSaveName("");
@@ -14622,21 +14867,21 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
   const removeHistory = useCallback((id) => {
     setHistory((prev) => {
       const next = prev.filter((e) => e && e.id !== id);
-      storeJson(keys2.history, next);
+      writeScopedRows(keys2.history, next, "http");
       return next;
     });
-  }, []);
+  }, [keys2.history]);
   const removeSaved = useCallback((id) => {
     setSaved((prev) => {
       const next = prev.filter((e) => e && e.id !== id);
-      storeJson(keys2.saved, next);
+      writeScopedRows(keys2.saved, next, "http");
       return next;
     });
-  }, []);
+  }, [keys2.saved]);
   const clearHistory = useCallback(() => {
     setHistory([]);
-    storeJson(keys2.history, []);
-  }, []);
+    clearScopedRows(keys2.history, "http");
+  }, [keys2.history]);
   const activeEnv = activeEnvOf(envStore);
   const envDraftName = envNameDraft && activeEnv && envNameDraft.id === activeEnv.id ? envNameDraft.name : activeEnv?.name ?? "";
   const createEnv = useCallback(() => {
@@ -15259,88 +15504,6 @@ function ApiTitle({ useTabInfo }) {
   return h(Fragment, null, h("span", { className: "ce-title-ico" }, h(ApiGlyph)), tabInfo?.tab?.title ?? "API");
 }
 
-// src/client/apientries.js
-var PROTOCOLS = ["http", "grpc"];
-var HISTORY_CAP = 60;
-function entryProtocol(entry) {
-  return entry?.protocol === "grpc" ? "grpc" : "http";
-}
-function withProtocol(entry, protocol) {
-  return protocol === "grpc" ? { ...entry, protocol: "grpc" } : entry;
-}
-function filterByProtocol(list, protocol) {
-  const wanted = PROTOCOLS.includes(protocol) ? protocol : "http";
-  return (Array.isArray(list) ? list : []).filter((entry) => entryProtocol(entry) === wanted);
-}
-function mergeProtocols(...lists) {
-  const rows = lists.flatMap((list) => Array.isArray(list) ? list : []);
-  return rows.slice().sort((a, b) => Number(b?.ts ?? 0) - Number(a?.ts ?? 0));
-}
-function entryLabel(entry) {
-  if (entryProtocol(entry) === "grpc") {
-    const request = entry.request ?? {};
-    const method2 = String(request.method ?? "").trim();
-    const address = String(request.address ?? "").trim();
-    return `${method2 || "(method)"}${address ? ` → ${address}` : ""}`;
-  }
-  const method = String(entry.method ?? entry.request?.method ?? "").toUpperCase();
-  const url = String(entry.url ?? entry.request?.url ?? "");
-  return `${method}${url ? ` ${url}` : ""}`.trim();
-}
-function interpolateVariables(text, variables) {
-  if (typeof text !== "string" || text === "") return text;
-  const source = variables && typeof variables === "object" ? variables : {};
-  return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/gu, (all, name) => {
-    const value = source[name];
-    return value === void 0 || value === null ? all : String(value);
-  });
-}
-function interpolateDeep(value, variables) {
-  if (typeof value === "string") return interpolateVariables(value, variables);
-  if (Array.isArray(value)) return value.map((item) => interpolateDeep(item, variables));
-  if (value && typeof value === "object") {
-    const out = {};
-    for (const [key, item] of Object.entries(value)) out[key] = interpolateDeep(item, variables);
-    return out;
-  }
-  return value;
-}
-function activeVariables(envStore) {
-  const active = (envStore?.envs ?? []).find((env) => env.id === envStore?.activeId);
-  const vars = {};
-  for (const row of active?.vars ?? []) {
-    if (row && row.enabled !== false && typeof row.name === "string" && row.name !== "") vars[row.name] = row.value ?? "";
-  }
-  return vars;
-}
-function removeHistoryEntry(key, id, storage = globalThis.localStorage) {
-  const rows = readArray(key, storage);
-  if (rows === null) return null;
-  const next = rows.filter((entry) => entry?.id !== String(id));
-  writeArray(key, next, storage);
-  return next;
-}
-function clearHistoryEntries(key, storage = globalThis.localStorage) {
-  writeArray(key, [], storage);
-  return [];
-}
-function readArray(key, storage) {
-  try {
-    const raw = storage?.getItem?.(key);
-    if (raw === null || raw === void 0) return [];
-    const value = JSON.parse(raw);
-    return Array.isArray(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-function writeArray(key, rows, storage) {
-  try {
-    storage?.setItem?.(key, JSON.stringify(rows));
-  } catch {
-  }
-}
-
 // src/client/workbench.js
 var PROTOCOL_KEY = keys.protocol();
 var PROTOCOLS2 = ["http", "grpc"];
@@ -15562,6 +15725,34 @@ function collectBoxes(registry) {
   });
   return boxes;
 }
+function isGoneTabRow(error) {
+  return /no committed occurrence|unknown tab|no such tab/i.test(String(error?.message ?? error));
+}
+function raiseTab(sidebarRight, tabId, kind) {
+  try {
+    sidebarRight.focus(tabId);
+  } catch (error) {
+    if (!isGoneTabRow(error)) throw error;
+    sidebarRight.openTab(kind);
+  }
+}
+function openToolTab(sidebarRight, kind, target) {
+  try {
+    sidebarRight.openTabFromTarget(kind, target);
+  } catch (error) {
+    if (!isGoneTabRow(error)) throw error;
+    sidebarRight.openTab(kind);
+  }
+}
+function currentTarget(sidebarRight) {
+  try {
+    return sidebarRight.commandTarget(null);
+  } catch (error) {
+    if (!isGoneTabRow(error)) throw error;
+    const sessionId = sidebarRight.mounted?.getSnapshot?.();
+    return typeof sessionId === "string" && sessionId !== "" ? { sessionId } : void 0;
+  }
+}
 function makeBrowserOpener(sidebarRight, now = Date.now) {
   let pendingSession;
   let openedAt = -Infinity;
@@ -15572,7 +15763,7 @@ function makeBrowserOpener(sidebarRight, now = Date.now) {
       const existing = tabs.find((tab) => tab.kind === "browser");
       if (existing) {
         if (sidebarRight.isExpanded?.() === false) sidebarRight.toggleExpanded();
-        sidebarRight.focus(existing.id ?? existing.tabId);
+        raiseTab(sidebarRight, existing.id ?? existing.tabId, "browser");
         return;
       }
     }
@@ -15718,7 +15909,7 @@ function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, kinds =
     routing = true;
     try {
       layout.selectPanel(null);
-      const target = sidebarRight.commandTarget(null);
+      const target = currentTarget(sidebarRight);
       if (target === void 0) {
         report(t("shortcut.noSession"));
         return;
@@ -15736,17 +15927,17 @@ function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, kinds =
           try {
             sidebarRight.close(tabId);
           } catch (error) {
-            report(t("left.closeFailed") + ": " + String(error?.message ?? error));
+            if (!isGoneTabRow(error)) report(t("left.closeFailed") + ": " + String(error?.message ?? error));
           }
           return;
         }
         if (sidebarRight.isExpanded() === false) sidebarRight.toggleExpanded();
-        sidebarRight.focus(tabId);
+        raiseTab(sidebarRight, tabId, tool.kind);
         if (tool.kind === "browser") openBrowser = makeBrowserOpener(sidebarRight);
         return;
       }
       if (tool.kind === "browser") openBrowser();
-      else sidebarRight.openTabFromTarget(tool.kind, target);
+      else openToolTab(sidebarRight, tool.kind, target);
     } catch (error) {
       report(`${t("left.openFailed")}: ${error?.message ?? error}`);
     } finally {
@@ -16116,7 +16307,12 @@ function toCsv(columns, rows) {
 function tableSql(table, { order, dir, limit, offset, filter, columns, driver }) {
   const q = (name) => driver === "mysql" ? `\`${String(name).replace(/`/g, "``")}\`` : `"${String(name).replace(/"/g, '""')}"`;
   const quote = q(table);
-  const where = filter && filter.trim() && columns?.length ? ` WHERE (${columns.map((column) => `CAST(${q(column.name)} AS TEXT) LIKE '%${filter.trim().replace(/'/g, "''")}%'`).join(" OR ")})` : "";
+  const cast = driver === "mysql" ? "CHAR" : "TEXT";
+  const likeEscape = driver === "mysql" ? "ESCAPE '\\\\'" : "ESCAPE '\\'";
+  const needle = String(filter ?? "").trim();
+  const likeEscaped = needle.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  const escaped = (driver === "mysql" ? likeEscaped.replace(/\\/g, "\\\\") : likeEscaped).replace(/'/g, "''");
+  const where = needle !== "" && columns?.length ? ` WHERE (${columns.map((column) => `CAST(${q(column.name)} AS ${cast}) LIKE '%${escaped}%' ${likeEscape}`).join(" OR ")})` : "";
   const sorting = order ? ` ORDER BY ${q(order)} ${dir === "desc" ? "DESC" : "ASC"}` : "";
   return `SELECT * FROM ${quote}${where}${sorting} LIMIT ${limit} OFFSET ${offset}`;
 }
@@ -16251,6 +16447,17 @@ function draftPort(draft) {
   if (draft.driver === "postgres") return 5432;
   return 0;
 }
+function displayAddress(address) {
+  const value = String(address ?? "");
+  try {
+    const url = new URL(value);
+    if (url.password === "") return value;
+    url.password = "";
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
 function useProfiles({ cwd, onNotice }) {
   const [profiles, setProfiles] = useState([]);
   const [editingProfileId, setEditingProfileId] = useState("");
@@ -16294,7 +16501,7 @@ function useProfiles({ cwd, onNotice }) {
         clientPath: draft.clientPath ?? ""
       },
       driver: draft.driver,
-      address: draft.address,
+      address: displayAddress(draft.address),
       path: absolute,
       host: draft.host,
       port: Number(draft.port) || port,
@@ -16337,13 +16544,12 @@ function useTabs({ connections, setConnections, activeConn, setActiveConn, t, re
     setActiveTabId(tab.id);
   }, [tabs]);
   const closeTab = useCallback((id) => {
-    setTabs((current) => {
-      const index = current.findIndex((tab) => tab.id === id);
-      const next = current.filter((tab) => tab.id !== id);
-      if (id === activeTabId) setActiveTabId(next[Math.max(0, index - 1)]?.id ?? next[0]?.id ?? "");
-      return next;
-    });
-  }, [activeTabId]);
+    const index = tabs.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    const next = tabs.filter((tab) => tab.id !== id);
+    setTabs(next);
+    if (id === activeTabId) setActiveTabId(next[Math.max(0, index - 1)]?.id ?? next[0]?.id ?? "");
+  }, [tabs, activeTabId]);
   const fetchRows = useCallback(async (tab) => {
     const token = requestToken("rows");
     patchTab(tab.id, { loading: true, error: "", runToken: token });
@@ -16359,10 +16565,10 @@ function useTabs({ connections, setConnections, activeConn, setActiveConn, t, re
       filter: tab.filter
     });
     if (!res.ok) {
-      patchTab(tab.id, { loading: false, error: res.error });
+      patchTab(tab.id, (cur) => cur.runToken === token ? { loading: false, error: res.error, runToken: "" } : {});
       return;
     }
-    patchTab(tab.id, { loading: false, result: res.value, error: "", runToken: "" });
+    patchTab(tab.id, (cur) => cur.runToken === token ? { loading: false, result: res.value, error: "", runToken: "" } : {});
     onConnectionOk?.(tab.conn);
   }, [patchTab, onConnectionOk]);
   const loadRows = useCallback((tabId, override) => {
@@ -16437,10 +16643,10 @@ function useTabs({ connections, setConnections, activeConn, setActiveConn, t, re
     const ms = Date.now() - started;
     setHistory((current) => [{ sql, at: Date.now(), ms, ok: res.ok && !res.value?.error }, ...current.filter((entry) => entry.sql !== sql)].slice(0, HISTORY_CAP2));
     if (!res.ok) {
-      patchTab(id, { loading: false, error: res.error, result: null });
+      patchTab(id, (cur) => cur.runToken === token ? { loading: false, error: res.error, result: null, runToken: "" } : {});
       return;
     }
-    patchTab(id, { loading: false, result: res.value, error: "", ms, runToken: "", offset });
+    patchTab(id, (cur) => cur.runToken === token ? { loading: false, result: res.value, error: "", ms, runToken: "", offset } : {});
     onConnectionOk?.(conn);
     if (/^\s*(create|drop|alter|rename|truncate)\b/i.test(sql)) void refreshSchema(conn);
   }, [tabs, activeConn, patchTab, refreshSchema, onConnectionOk, t]);
@@ -16776,6 +16982,10 @@ function useMutations({ t, connections, activeConn, activeTab, schemas, loadRows
   const [pendingDelete, setPendingDelete] = useState(-1);
   const [cellDetail, setCellDetail] = useState(null);
   const [explainState, setExplainState] = useState({ busy: false, result: null, error: "" });
+  const resultRows = activeTab?.result?.rows;
+  useEffect(() => {
+    setPendingDelete(-1);
+  }, [resultRows]);
   const tableEntry = useMemo(() => {
     if (activeTab?.kind !== "table") return null;
     const schemaFor = schemas[activeTab.conn || activeConn];
@@ -17848,7 +18058,7 @@ function renderWorkbench(wb) {
                   if (event.key === "Enter") void loadRows(activeTab.id, { filter: event.currentTarget.value, offset: 0 });
                 }
               }),
-              h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading, title: t("db.refresh"), onClick: () => void loadRows(activeTab.id) }, activeTab.loading ? t("loading") : t("db.refresh")),
+              h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading, title: t("db.reloadRows"), onClick: () => void loadRows(activeTab.id) }, activeTab.loading ? t("loading") : t("db.reloadRows")),
               h("button", { type: "button", className: "ce-sk-btn", title: t("db.sqlForTable"), onClick: () => openQueryTab(`${tableSql(activeTab.table, { ...activeTab, limit: PAGE_SIZE, driver: connections.find((entry) => entry.id === activeTab.conn)?.driver }).replace(/;\s*$/, "")};`) }, "SQL"),
               h("span", { className: "ce-spacer" }),
               activeTab.result ? h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", title: t("db.export"), onClick: () => exportResult(activeTab.result, activeTab.table) }, "CSV") : null,
@@ -17874,13 +18084,6 @@ function renderWorkbench(wb) {
               pkColumn === "" ? h("span", { className: "cedb-nopk", title: t("db.noPkHint") }, t("db.noPk")) : null
             ),
             activeTab.error ? h("div", { className: "cedb-error" }, activeTab.error) : null,
-            activeTab.result && (activeTab.result.hasMore || activeTab.offset > 0) ? h(
-              "div",
-              { className: "cedb-pager" },
-              h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading || (activeTab.offset ?? 0) <= 0, onClick: () => void runQuery(activeTab.id, Math.max((activeTab.offset ?? 0) - QUERY_PAGE, 0)) }, "‹ " + t("db.prevPage")),
-              h("span", { className: "cedb-pager-info" }, `${t("db.rows")} ${(activeTab.offset ?? 0) + 1}–${(activeTab.offset ?? 0) + (activeTab.result.rows?.length ?? 0)}`),
-              h("button", { type: "button", className: "ce-sk-btn", disabled: activeTab.loading || !activeTab.result.hasMore, onClick: () => void runQuery(activeTab.id, (activeTab.offset ?? 0) + QUERY_PAGE) }, t("db.nextPage") + " ›")
-            ) : null,
             activeTab.result ? h(ResultGrid, {
               t,
               result: activeTab.result,
@@ -17898,7 +18101,7 @@ function renderWorkbench(wb) {
               h("span", { className: "cedb-empty-icon", "aria-hidden": "true" }, "▤"),
               h("div", { className: "cedb-empty-title" }, activeTab.loading ? t("loading") : t("db.reloadTable")),
               h("div", { className: "cedb-empty-hint" }, t("db.reloadTableHint")),
-              activeTab.loading ? null : h("button", { type: "button", className: "ce-sk-btn", onClick: () => void loadRows(activeTab.id) }, t("db.refresh"))
+              activeTab.loading ? null : h("button", { type: "button", className: "ce-sk-btn", onClick: () => void loadRows(activeTab.id) }, t("db.reloadRows"))
             ),
             h(
               "div",
@@ -18532,43 +18735,22 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
     env: apiKey("env", cwd ?? "")
   }), [cwd]);
   const readStored = useCallback(() => {
-    const read = (key) => {
-      try {
-        const raw = localStorage.getItem(key);
-        const value = raw === null ? null : JSON.parse(raw);
-        return Array.isArray(value) ? value : null;
-      } catch {
-        return null;
-      }
-    };
     if (cwd) migrateLegacyApiStores(cwd);
-    setHistory(filterByProtocol(read(keys2.history), "grpc"));
-    setSaved(filterByProtocol(read(keys2.saved), "grpc"));
-    try {
-      const env = JSON.parse(localStorage.getItem(keys2.env) ?? "null");
-      setEnvStore(env && typeof env === "object" && Array.isArray(env.envs) ? env : { envs: [], activeId: null });
-    } catch {
-      setEnvStore({ envs: [], activeId: null });
-    }
+    setHistory(readScopedRows(keys2.history, "grpc"));
+    setSaved(readScopedRows(keys2.saved, "grpc"));
+    let cancelled = false;
+    const store = normalizeEnvStore(readJson(keys2.env));
+    const ids = collectSecretRefs(store);
+    const settle2 = (resolved) => {
+      if (!cancelled) setEnvStore(resolved);
+    };
+    if (ids.length === 0) settle2(store);
+    else api("vault", { action: "get", ids }).then((res) => settle2(resolveSecrets(store, res.ok ? res.value?.values ?? {} : {}))).catch(() => settle2(store));
+    return () => {
+      cancelled = true;
+    };
   }, [cwd, keys2]);
-  useEffect(() => {
-    readStored();
-  }, [readStored]);
-  const writeMerged = useCallback((key, entry, cap = Number.POSITIVE_INFINITY) => {
-    let rows = [];
-    try {
-      const raw = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (Array.isArray(raw)) rows = raw;
-    } catch {
-      rows = [];
-    }
-    const next = [entry, ...rows.filter((row) => row?.id !== entry.id)].slice(0, cap);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-    }
-    return next;
-  }, []);
+  useEffect(() => readStored(), [readStored]);
   const applyEntry = useCallback((entry) => {
     const request2 = entry?.request ?? {};
     if (typeof request2.address === "string") setAddress(request2.address);
@@ -18693,7 +18875,7 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       setConfirmClear(true);
       return;
     }
-    clearHistoryEntries(drawerTab === "history" ? keys2.history : keys2.saved);
+    clearScopedRows(drawerTab === "history" ? keys2.history : keys2.saved, "grpc");
     readStored();
     setConfirmClear(false);
   }, [confirmClear, drawerTab, keys2.history, keys2.saved, readStored]);
@@ -18735,19 +18917,20 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       ms: value?.ms,
       error: value?.error ?? void 0,
       request: {
-        address: target,
+        address: address.trim(),
         proto: protoPath.trim(),
         method: selectedMethod.path,
-        body,
+        body: request.value ?? {},
         metadata: metadata.filter((row) => String(row.name ?? "").trim() !== "" && row.enabled !== false).map((row) => ({ ...row }))
       }
     }, "grpc");
-    const merged = writeMerged(keys2.history, entry, HISTORY_CAP);
-    setHistory(filterByProtocol(merged, "grpc"));
-  }, [busy, cwd, protoPath, selectedMethod, address, request, metadata, timeoutMs, insecureTls, envStore, keys2.history]);
+    const next = pushHistory(history, entry, HISTORY_CAP);
+    writeScopedRows(keys2.history, next, "grpc");
+    setHistory(next);
+  }, [busy, cwd, protoPath, selectedMethod, address, request, metadata, timeoutMs, insecureTls, envStore, history, keys2.history]);
   const saveFavorite = useCallback(() => {
     if (!selectedMethod) return;
-    const name = `${selectedMethod.name} → ${interpolateVariables(address.trim(), activeVariables(envStore)) || "?"}`;
+    const name = `${selectedMethod.name} → ${address.trim() || "?"}`;
     const entry = withProtocol({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       ts: Date.now(),
@@ -18760,13 +18943,10 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
         metadata: metadata.filter((row) => String(row.name ?? "").trim() !== "" && row.enabled !== false).map((row) => ({ ...row }))
       }
     }, "grpc");
-    const merged = writeMerged(keys2.saved, entry).filter((row) => row?.name !== name || row.id === entry.id);
-    try {
-      localStorage.setItem(keys2.saved, JSON.stringify(merged));
-    } catch {
-    }
-    setSaved(filterByProtocol(merged, "grpc"));
-  }, [selectedMethod, address, envStore, protoPath, request, metadata, keys2.saved]);
+    const next = [entry, ...saved.filter((row) => row?.name !== name)].slice(0, SAVED_CAP);
+    writeScopedRows(keys2.saved, next, "grpc");
+    setSaved(next);
+  }, [selectedMethod, address, protoPath, request, metadata, saved, keys2.saved]);
   const onKeyDown = useCallback((event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
@@ -20059,30 +20239,27 @@ function installRightbarWidth({
 }
 
 // src/client/orphans.js
-var [NAV_PREFIX, BROWSER_PREFIX] = SESSION_KEY_PREFIXES;
 var CLEANED_FLAG = keys.orphansCleaned();
+var RESCAN_AFTER = 24 * 60 * 60 * 1e3;
 function pruneOrphanKeys(liveSessionIds, storage = globalThis.localStorage) {
   if (!storage || typeof storage.key !== "function") return 0;
+  let lastScan = 0;
   try {
-    if (storage.getItem(CLEANED_FLAG) !== null) return 0;
+    lastScan = Number(storage.getItem(CLEANED_FLAG)) || 0;
   } catch {
     return 0;
   }
-  const live = new Set(Array.isArray(liveSessionIds) ? liveSessionIds : []);
+  if (lastScan !== 0 && Date.now() - lastScan < RESCAN_AFTER) return 0;
+  const live = (Array.isArray(liveSessionIds) ? liveSessionIds : []).map(String).filter((id) => id !== "");
+  if (live.length === 0) return 0;
+  const owned = (rest) => live.some((id) => rest === id || rest.startsWith(`${id}.`));
   let removed = 0;
   const toRemove = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
     if (!key) continue;
-    if (key.startsWith(NAV_PREFIX)) {
-      const sid = key.slice(NAV_PREFIX.length);
-      if (!live.has(sid)) toRemove.push(key);
-    } else if (key.startsWith(BROWSER_PREFIX)) {
-      const rest = key.slice(BROWSER_PREFIX.length);
-      const dot = rest.indexOf(".");
-      const sid = dot >= 0 ? rest.slice(0, dot) : rest;
-      if (!live.has(sid)) toRemove.push(key);
-    }
+    const prefix = SESSION_KEY_PREFIXES.find((candidate) => key.startsWith(candidate));
+    if (prefix && !owned(key.slice(prefix.length))) toRemove.push(key);
   }
   for (const key of toRemove) {
     try {
@@ -20349,23 +20526,27 @@ function createFrame(t, ariaLabel) {
   card.append(head, body, errorLine, status, foot);
   overlay.append(card);
   let closed = false;
+  let closeAllowed = true;
   const closeDialog = () => {
     if (closed) return;
     closed = true;
     document.removeEventListener("keydown", onKey, true);
     overlay.remove();
   };
+  const requestClose = () => {
+    if (closeAllowed) closeDialog();
+  };
   const onKey = (event) => {
     if (event.key === "Escape") {
       event.stopPropagation();
-      closeDialog();
+      requestClose();
     }
   };
   document.addEventListener("keydown", onKey, true);
   overlay.addEventListener("mousedown", (event) => {
-    if (event.target === overlay) closeDialog();
+    if (event.target === overlay) requestClose();
   });
-  close.addEventListener("click", closeDialog);
+  close.addEventListener("click", requestClose);
   document.body.append(overlay);
   return {
     body,
@@ -20373,6 +20554,10 @@ function createFrame(t, ariaLabel) {
     card,
     close,
     closeDialog,
+    /** False while an operation runs, so the frame cannot be dismissed away. */
+    setCloseAllowed: (ok) => {
+      closeAllowed = ok !== false;
+    },
     isClosed: () => closed,
     setError: (text) => {
       errorLine.textContent = text ?? "";
@@ -20572,6 +20757,7 @@ async function openBranchDialog(ctx, t, target) {
   const repo = () => repoField.value();
   const setBusy = (busy) => {
     state.busy = busy;
+    frame.setCloseAllowed(!busy);
     create.disabled = busy;
     cancel.disabled = busy;
     modeExisting.disabled = busy;

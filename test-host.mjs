@@ -1278,6 +1278,14 @@ for (const cleanup of cleanups) cleanup();
 	const launchers = ts.launchers(root);
 	check("the TypeScript server launcher prefers the project binary", launchers[0].command === `${root}/node_modules/.bin/typescript-language-server` && launchers[0].args[0] === "--stdio", launchers[0]);
 	check("a missing server explains how to install it", typeof ts.install === "string" && ts.install.includes("typescript-language-server"), ts.install);
+	// gopls advertises inlayHintProvider but ships every hint OFF: without these
+	// settings the panel's ℹ toggle is "supported" and always answers an empty list.
+	const go = LANGUAGE_SERVERS.find((entry) => entry.id === "go");
+	const opts = go.initializationOptions ?? {};
+	const hintKeys = ["assignVariableTypes", "compositeLiteralFields", "compositeLiteralTypes", "constantValues", "functionTypeParameters", "parameterNames", "rangeVariableTypes"];
+	check("gopls turns its inlay hints on", hintKeys.every((key) => opts.hints?.[key] === true), opts.hints);
+	check("and under the ui. prefix newer gopls uses", hintKeys.every((key) => opts.ui?.hints?.[key] === true), opts.ui?.hints);
+	check("semantic colouring stays enabled both ways", opts.semanticTokens === true && opts.ui?.semanticTokens === true, opts);
 	rmSync(root, { recursive: true, force: true });
 	rmSync(`${root}-path`, { recursive: true, force: true });
 	clearBinaryCache();
@@ -1582,11 +1590,13 @@ export async function createConnection(config) {
 	const { filterClause, pageable } = await import("./lib/host/db/sql.js");
 	check("a MySQL filter casts to CHAR, which MySQL actually has", filterClause("mysql", [{ name: "name" }], "ada").includes("AS CHAR"), filterClause("mysql", [{ name: "name" }], "ada"));
 	const runnerFilters = await import("./lib/host/drivers/module-runner.js");
-	check("the module driver's MySQL filter also casts to CHAR", runnerFilters.filterClause("mysql", ["name"], "ada").includes("AS CHAR"), runnerFilters.filterClause("mysql", ["name"], "ada"));
-	const mysqlPathFilter = runnerFilters.filterClause("mysql", ["path"], "C:\\temp");
+	// Rows, the shape both call sites pass (bare strings stay accepted, but a test
+	// written against only that shape is what hid the [object Object] regression).
+	check("the module driver's MySQL filter also casts to CHAR", runnerFilters.filterClause("mysql", [{ name: "name" }], "ada").includes("AS CHAR"), runnerFilters.filterClause("mysql", [{ name: "name" }], "ada"));
+	const mysqlPathFilter = runnerFilters.filterClause("mysql", [{ name: "path" }], "C:\\temp");
 	const pathRun = mysqlPathFilter.match(/C:([\\]+)temp/);
 	check("the module driver's MySQL filter escapes backslashes twice over", pathRun?.[1]?.length === 4 && mysqlPathFilter.includes("ESCAPE"), { backslashes: pathRun?.[1]?.length, sql: mysqlPathFilter });
-	check("the module driver's PostgreSQL filter casts to TEXT", runnerFilters.filterClause("postgres", ["name"], "ada").includes("AS TEXT"), runnerFilters.filterClause("postgres", ["name"], "ada"));
+	check("the module driver's PostgreSQL filter casts to TEXT", runnerFilters.filterClause("postgres", [{ name: "name" }], "ada").includes("AS TEXT"), runnerFilters.filterClause("postgres", [{ name: "name" }], "ada"));
 	check("PostgreSQL and SQLite filters cast to TEXT", filterClause("postgres", [{ name: "name" }], "ada").includes("AS TEXT") && filterClause("sqlite", [{ name: "name" }], "ada").includes("AS TEXT"), null);
 	check("a filter escapes quotes", filterClause("pg", [{ name: "n" }], "O'Brien").includes("O''Brien"), null);
 	check("a filter treats % and _ literally", filterClause("postgres", [{ name: "n" }], "qa_agent").includes("qa\\_agent") && filterClause("postgres", [{ name: "n" }], "100%").includes("100\\%"), null);
@@ -1736,7 +1746,9 @@ export async function createConnection(config) {
 	check("saving keeps fields it was not given", updated.profile.path === "/tmp/demo.sqlite" && updated.profile.driver === "sqlite", updated.profile);
 
 	const conflicted = await profiles.save({ id: saved.profile.id, label: "stale", baseRevision: 0 }).then(() => null, (error) => error);
-	check("a stale revision is refused instead of overwriting", conflicted !== null && /conflict/i.test(conflicted.message), String(conflicted));
+	// The contract is the code (HTTP 409), not the prose: the message used to be a
+	// bare locale key that the panel printed to the user verbatim.
+	check("a stale revision is refused instead of overwriting", conflicted !== null && conflicted.code === "conflict" && conflicted.meta?.revision > 0, String(conflicted));
 
 	const gone = await profiles.remove(saved.profile.id);
 	const afterDelete = await vault.execute({ action: "get", ids: [saved.profile.secretId] });
@@ -1986,6 +1998,22 @@ service HelloService {
 	check("loopback Host is allowed without the connection service", loopback.status === 200, loopback);
 	const localhost = await callFull("fs.list", { cwd, path: "" }, { headers: { host: "localhost:7000" } });
 	check("localhost Host is allowed without the connection service", localhost.status === 200, localhost);
+	// The GUI is a BROWSER caller: it sends Origin, Sec-Fetch-Site and its session
+	// cookie on every request. A fallback that treats those markers as a refusal
+	// switches the whole panel surface off (403 on every route) — so the shapes the
+	// page actually produces are asserted here, not just the curl one above.
+	const gui = await callFull("fs.list", { cwd, path: "" }, { headers: { host: "127.0.0.1:49156", origin: "http://127.0.0.1:49156", "sec-fetch-site": "same-origin", cookie: "dsh_session=abc" } });
+	check("the page's own same-origin request is allowed", gui.status === 200 && gui.body?.ok === true, gui.body ?? gui.status);
+	const guiSpelled = await callFull("fs.list", { cwd, path: "" }, { headers: { host: "localhost:49156", origin: "http://127.0.0.1:49156" } });
+	check("localhost and 127.0.0.1 are the same listener", guiSpelled.status === 200, guiSpelled.status);
+	const cookieOnly = await callFull("fs.list", { cwd, path: "" }, { headers: { host: "127.0.0.1:49156", cookie: "dsh_session=abc" } });
+	check("a session cookie alone is not a refusal", cookieOnly.status === 200, cookieOnly.status);
+	const crossSite = await callFull("fs.list", { cwd, path: "" }, { headers: { host: "127.0.0.1:49156", origin: "http://evil.example", "sec-fetch-site": "cross-site" } });
+	check("a cross-site browser POST is refused", crossSite.status === 403 && crossSite.body?.code === "forbidden", crossSite.body ?? crossSite.status);
+	const rebinding = await callFull("fs.list", { cwd, path: "" }, { headers: { host: "127.0.0.1:49156", origin: "http://attacker.invalid:49156" } });
+	check("an Origin that is not this listener is refused", rebinding.status === 403, rebinding.status);
+	const badOrigin = await callFull("fs.list", { cwd, path: "" }, { headers: { host: "127.0.0.1:49156", origin: "not a url" } });
+	check("an unparsable Origin is refused rather than trusted", badOrigin.status === 403, badOrigin.status);
 	// The Host service, when present, is authoritative: it can reject a request
 	// the fallback would have allowed and accept one it would have refused.
 	ctx.get = (name) => name === "connection"
@@ -2944,6 +2972,365 @@ service HelloService {
 	check("UTF-16 columns slice CJK correctly", cjk.spans.length === 1 && "let 中文 = 1".slice(cjk.spans[0].start, cjk.spans[0].end) === "中文", cjk);
 	check("a token starting at column zero is dropped, not silently moved", st.lineSpans("abc", [{ col: 0, len: 2, type: "variable", mods: [] }]).dropped === 1, null);
 	check("no tokens for a line answers with nothing dropped", st.lineSpans("abc", undefined).spans.length === 0, null);
+}
+
+// --- regressions: silent data loss, error envelopes, and protocol round trips ---------
+{
+	const { mkdirSync, writeFileSync, readFileSync, rmSync, rmdirSync, statSync } = await import("node:fs");
+	const { createServer } = await import("node:http");
+	const { READ_CAP, LIST_CAP } = await import("./lib/host/constants.js");
+	const dir = "/tmp/ce-regress";
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(dir, { recursive: true });
+	mkdirSync(`${dir}/many`, { recursive: true });
+
+	// 1) a capped read whose cut lands inside a multi-byte character used to throw
+	//    (assignment to a const) and reach the panel as HTTP 500.
+	const boundary = Buffer.concat([Buffer.from("a".repeat(READ_CAP - 1), "utf8"), Buffer.from("中文内容", "utf8")]);
+	writeFileSync(`${dir}/cjk.txt`, boundary);
+	const big = (await call("fs.read", { cwd: dir, path: "cjk.txt" })).value;
+	check("a capped read that cuts a multi-byte character still returns text", typeof big?.content === "string" && big.truncated === true, big?.error ?? typeof big);
+	check("the cut tail holds no replacement character", typeof big?.content === "string" && !big.content.endsWith("\uFFFD"), big?.content?.slice(-2));
+
+	// 2) the same file must not be written back as a prefix by a rename.
+	const sizeBefore = statSync(`${dir}/cjk.txt`).size;
+	const edited = await callFull("fs.applyEdits", { cwd: dir, files: [{ path: "cjk.txt", textEdits: [{ line: 1, col: 1, endLine: 1, endCol: 2, text: "b" }] }] });
+	check("an edit of a capped file is refused instead of truncating it", edited.status === 413 && edited.body?.code === "too-large", edited.body ?? edited.status);
+	check("the refused edit left every byte on disk", statSync(`${dir}/cjk.txt`).size === sizeBefore, statSync(`${dir}/cjk.txt`).size);
+
+	// 3) a request body without `content` must fail, not empty the file.
+	writeFileSync(`${dir}/keep.txt`, "important data\n");
+	const wiped = await callFull("fs.write", { cwd: dir, path: "keep.txt" });
+	check("fs.write without content is a bad request", wiped.status === 400 && wiped.body?.code === "bad-request", wiped.body);
+	check("the file survived the content-less write", readFileSync(`${dir}/keep.txt`, "utf8") === "important data\n", null);
+
+	// 4) a baseMtime that arrives as a string still guards against an external edit.
+	writeFileSync(`${dir}/race.txt`, "mine\n");
+	const raced = await callFull("fs.write", { cwd: dir, path: "race.txt", content: "overwrite\n", baseMtime: "1700000000000" });
+	check("a numeric string baseMtime keeps the conflict guard", raced.status === 409 && raced.body?.code === "conflict", raced.body ?? raced.status);
+
+	// 5) a directory of exactly LIST_CAP entries is complete, not truncated.
+	for (let i = 0; i < LIST_CAP; i++) writeFileSync(`${dir}/many/f${i}.txt`, "x");
+	const listed = (await call("fs.list", { cwd: dir, path: "many" })).value;
+	check("an exactly-full listing does not claim truncation", listed.entries.length === LIST_CAP && listed.truncated === false, { n: listed.entries?.length, truncated: listed?.truncated });
+	rmSync(`${dir}/many`, { recursive: true, force: true });
+
+	// 6) the read fence no longer opens the whole parent tree.
+	const { extraReadRoots } = await import("./lib/host/roots.js");
+	const { homedir } = await import("node:os");
+	const { realpathSync } = await import("node:fs");
+	const home = realpathSync(homedir());
+	const roots = await extraReadRoots(`${home}/project`);
+	check("a workspace directly under HOME does not expose HOME to reads", !roots.includes(home), roots);
+	// Both cases need real directories: the root is realpath'd before its parent is taken.
+	mkdirSync(`${home}/groups/ce-fixture-project`, { recursive: true });
+	const roots2 = await extraReadRoots(`${home}/groups/ce-fixture-project`);
+	rmdirSync(`${home}/groups`, { recursive: true });
+	check("a nested workspace still keeps its sibling tree", roots2.includes(`${home}/groups`), roots2);
+
+	// 7) psql CLI rung: it used to throw ReferenceError before spawning.
+	const cli = await import("./lib/host/db/cli.js");
+	let psqlError = null;
+	try {
+		await cli.runPsql({ bin: "/bin/echo", host: "", port: 0, user: "", database: "" }, "select 1");
+	} catch (error) {
+		psqlError = error;
+	}
+	check("runPsql builds its argv instead of hitting an unbound name", !(psqlError instanceof ReferenceError), String(psqlError?.message ?? "no throw"));
+
+	// 8) the module rung builds its filter from the column ROWS its callers pass.
+	const runner = await import("./lib/host/drivers/module-runner.js");
+	const rowFilter = runner.filterClause("mysql", [{ name: "id" }, { name: "path" }], "abc");
+	check("the module driver filters on the real column names", rowFilter.includes("`id`") && rowFilter.includes("`path`") && !rowFilter.includes("[object Object]"), rowFilter);
+
+	// 9) a NULL-shaped last row is data, not the trailing newline.
+	const sql = await import("./lib/host/db/sql.js");
+	check("an empty-string last row survives CSV parsing", JSON.stringify(sql.parseCsv('c\n""\n')) === '[["c"],[""]]', sql.parseCsv('c\n""\n'));
+	check("a header-only result keeps one row", JSON.stringify(sql.parseCsv("c\n")) === '[["c"]]', sql.parseCsv("c\n"));
+
+	// 10) the read-only promise the agent tool makes.
+	check("a multi-statement script is not read-only", sql.isReadOnly("SELECT 1; DROP TABLE t") === false, null);
+	check("a data-changing CTE is not read-only", sql.isReadOnly("WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d") === false, null);
+	check("a literal semicolon is still one statement", sql.isReadOnly("SELECT * FROM t WHERE x=';'" ) === true, null);
+	check("a leading comment does not hide a SELECT", sql.isReadOnly("-- audit\nSELECT 2") === true, null);
+	check("MySQL literals escape backslashes", sql.literal("mysql", "a\\") === "'a\\\\'", sql.literal("mysql", "a\\"));
+
+	// 11) a multi-file patch carries the header of the file its hunk belongs to.
+	const { extractHunk } = await import("./lib/host/git.js");
+	const patch = ["diff --git a/one.txt b/one.txt", "index 1..2 100644", "--- a/one.txt", "+++ b/one.txt", "@@ -1 +1 @@", "-a", "+b", "diff --git a/two.txt b/two.txt", "index 3..4 100644", "--- a/two.txt", "+++ b/two.txt", "@@ -1 +1 @@", "-c", "+d"].join("\n");
+	const second = extractHunk(patch, 1) ?? "";
+	check("the second hunk patches the second file", second.includes("--- a/two.txt") && second.includes("+d") && !second.includes("one.txt"), second);
+
+	// 12) protobuf round trips that used to corrupt silently.
+	const pb = await import("./lib/host/protobuf.js");
+	const bytesSchema = { messages: { M: { fields: { b: { name: "b", number: 1, type: "bytes", repeated: false } } } }, enums: {} };
+	const asText = pb.decodeMessage(bytesSchema, "M", pb.encodeMessage(bytesSchema, "M", { b: Buffer.from([0xde, 0xad, 0xbe, 0xef]) }));
+	const back = Buffer.from(pb.encodeMessage(bytesSchema, "M", asText)).toString("hex");
+	check("a bytes field round-trips through its decoded form", back.endsWith("deadbeef"), { decoded: asText, reEncoded: back });
+	const bigSchema = { messages: { M: { fields: { i: { name: "i", number: 1, type: "int64", repeated: false } } } }, enums: {} };
+	const bigDecoded = pb.decodeMessage(bigSchema, "M", pb.encodeMessage(bigSchema, "M", { i: "9223372036854775807" }));
+	check("a 64-bit id keeps its value and sign", String(bigDecoded.i) === "9223372036854775807", bigDecoded);
+	const sfix = { messages: { M: { fields: { f: { name: "f", number: 1, type: "sfixed64", repeated: false } } } }, enums: {} };
+	const sfixRound = pb.decodeMessage(sfix, "M", pb.encodeMessage(sfix, "M", { f: -5 }));
+	check("a negative sfixed64 encodes and decodes", String(sfixRound.f) === "-5", sfixRound);
+
+	// 13) the live stream cursor and its waiter bookkeeping.
+	const streams = await import("./lib/host/streams.js");
+	check("an octet-stream download is not an event stream", streams.isEventStream({ get: () => "application/octet-stream" }) === false, null);
+	check("a real event stream still is", streams.isEventStream({ get: () => "text/event-stream" }) === true, null);
+
+	// 14) the saved-connection record must not carry the password in its address.
+	const { createDbProfileService } = await import("./lib/host/dbprofiles.js");
+	const fakeDomain = { async open(spec) { let value = structuredClone(spec.global.initial); return { global: { get: () => value, async set(next) { value = structuredClone(next); } }, async close() {} }; } };
+	const fakeVault = { async execute(request) { if (request.action === "set") return { ids: { password: "v1" } }; return { values: { v1: "pw" } }; } };
+	const profilesSvc = createDbProfileService(fakeDomain, fakeVault);
+	const stored = await profilesSvc.save({ label: "prod", driver: "postgres", address: "postgres://user:sup3r@db.internal:5432/app", host: "db.internal", port: 5432, user: "user", database: "app", password: "sup3r" });
+	check("a pasted address is stored without its password", !JSON.stringify(stored.profile).includes("sup3r") && stored.profile.address === "postgres://user@db.internal:5432/app", stored.profile.address);
+	// A record written before the write path redacted `address` still carries the
+	// pasted password on disk; the read side must not hand it to the browser.
+	const legacyStore = { revision: 1, profiles: [{ id: "legacy", label: "prod", color: "", note: "", options: {}, driver: "postgres", address: "postgres://u:OLDPW@h:5432/db", path: "", host: "h", port: 5432, user: "u", database: "db", secretId: "", updatedAt: 0 }] };
+	let snapshot = legacyStore;
+	const legacyDomain = { async open() { return { global: { get: () => snapshot, async set(next) { snapshot = structuredClone(next); } }, async close() {} }; } };
+	const legacySvc = createDbProfileService(legacyDomain, fakeVault);
+	const legacyRow = (await legacySvc.list()).profiles[0];
+	check("a legacy profile's password never reaches the client", !JSON.stringify(legacyRow).includes("OLDPW") && legacyRow.address === "postgres://u@h:5432/db", legacyRow.address);
+	check("resolving one is scrubbed the same way", !JSON.stringify(await legacySvc.resolve("legacy")).includes("OLDPW"), null);
+	check("the stored record itself is left alone", snapshot.profiles[0].address.includes("OLDPW"), null);
+	await legacySvc.close();
+
+	const conflict = await profilesSvc.save({ id: stored.profile.id, label: "x", baseRevision: 0 }).then(() => null, (error) => error);
+	check("a stale revision is a 409 carrying the current one", conflict?.code === "conflict" && conflict.meta?.revision === 1, String(conflict));
+	const ghost = await profilesSvc.remove("does-not-exist").then(() => null, (error) => error);
+	check("removing an unknown profile is a 404, not a silent success", ghost?.code === "not-found", String(ghost));
+	await profilesSvc.close();
+
+	// 15) skills routes refuse to work on the Host's own directory.
+	const noCwd = await callFull("skills.list", {});
+	check("skills.list requires a workspace", noCwd.status === 400, noCwd.body?.code ?? noCwd.status);
+
+	// 16) an edit shape the panel cannot apply is reported, not dropped.
+	const { workspaceEditToFiles } = await import("./lib/host/lspedit.js");
+	const partial = workspaceEditToFiles({ documentChanges: [{ edits: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: "x" }] }] });
+	check("a documentChange without a textDocument is listed as unsupported", partial.files.length === 0 && partial.unsupported.length === 1, partial);
+
+	// 17) ssh arguments cannot be smuggled in as options.
+	const { openTunnel } = await import("./lib/host/tunnel.js");
+	const injection = await openTunnel({ bastion: "-oProxyCommand=touch /tmp/pwn", targetHost: "db", targetPort: 5432 }).then(() => "started", (error) => String(error?.message ?? error));
+	check("a dashed tunnel host is refused before ssh is spawned", /must be a hostname/.test(injection) && !injection.includes("started"), injection);
+
+	// 18) the tool-level read-only guard, end to end.
+	const { createToolboxTools } = await import("./lib/host/tools.js");
+	const { dbRoutes } = await import("./lib/host/db.js");
+	const tool = createToolboxTools({ routes: (await import("./lib/host/routes.js")).routes, dbRoutes }).find((entry) => entry.name === "db_query");
+	const smuggled = await tool.execute({ sql: "SELECT 1; DROP TABLE users" });
+	check("db_query refuses a stacked write", JSON.parse(smuggled.data).error !== undefined, smuggled.data);
+
+	rmSync(dir, { recursive: true, force: true });
+}
+
+// --- end-to-end over real sockets: the runner envelope, the 413 exit, the TLS transport ---
+{
+	const { createServer, request: httpRequest } = await import("node:http");
+	const { nodeRequest } = await import("./lib/host/httpsend.js");
+	const { readJsonBody, sendError, sendOk } = await import("./lib/host/http.js");
+
+	// 1) collection.run reported EVERY request as "send failed" because it judged the
+	//    `ok` field that only the HTTP envelope has, after the send already happened.
+	const api = createServer((req, res) => { res.writeHead(200, { "content-type": "text/plain" }); res.end("pong"); });
+	await new Promise((r) => api.listen(0, "127.0.0.1", r));
+	const apiPort = api.address().port;
+	const dir = "/tmp/ce-runner";
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(`${dir}/col`, { recursive: true });
+	writeFileSync(`${dir}/col/ping.bru`, `meta {\n  name: Ping\n  type: http\n  method: GET\n}\n\nget {\n  url: http://127.0.0.1:${apiPort}/ping\n}\n`);
+
+	// 2) the TLS-override transport redirected 301/302 with the method still POST,
+	//    and folded repeated header names down to the last one.
+	const chain = [];
+	const redirect = createServer((req, res) => {
+		chain.push(`${req.method} ${req.url} tag=${req.headers["x-tag"] ?? ""}`);
+		if (req.url === "/start") { res.writeHead(302, { location: "/final" }); res.end(); return; }
+		res.writeHead(200); res.end("done");
+	});
+	await new Promise((r) => redirect.listen(0, "127.0.0.1", r));
+	const rPort = redirect.address().port;
+	const followed = await nodeRequest({ method: "POST", url: `http://127.0.0.1:${rPort}/start`, headers: [["X-Tag", "one"], ["X-Tag", "two"], ["Content-Type", "application/json"]], body: "{}", timeoutMs: 5000, maxBytes: 1e6, maxRedirects: 3 });
+	check("a 302 is followed as GET, like fetch does", chain.join("|") === `POST /start tag=one, two|GET /final tag=one, two`, chain);
+	check("repeated header names both reach the server", (chain[0]?.match(/one, two/) ?? null) !== null, chain);
+	check("the redirected call still reports its response", followed.status === 200, followed.status);
+
+	// 3) an over-cap body used to destroy the socket, so the 413 envelope never arrived.
+	const gate = createServer(async (req, res) => {
+		try { sendOk(res, await readJsonBody(req)); } catch (error) { sendError(res, error); }
+	});
+	await new Promise((r) => gate.listen(0, "127.0.0.1", r));
+	const gPort = gate.address().port;
+	const oversize = await new Promise((done) => {
+		const req = httpRequest({ host: "127.0.0.1", port: gPort, method: "POST", path: "/", headers: { "content-type": "application/json" } }, (res) => {
+			let text = "";
+			res.on("data", (chunk) => { text += chunk; });
+			res.on("end", () => done({ status: res.statusCode, body: text }));
+		});
+		req.on("error", (error) => done({ status: 0, body: `socket ${error.code}` }));
+		req.end(JSON.stringify({ blob: "x".repeat(1024 * 1024 + 64 * 1024) }));
+	});
+	check("an over-cap body answers 413 too-large instead of dropping the socket", oversize.status === 413 && JSON.parse(oversize.body || "{}").code === "too-large", oversize);
+
+	api.close(); redirect.close(); gate.close();
+	rmSync(dir, { recursive: true, force: true });
+}
+
+// --- collection runner: the envelope it judges, and the extracts that chain requests ---
+{
+	const { createServer } = await import("node:http");
+	const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+	const { routes } = await import("./lib/host/routes.js");
+	const { parseBru, requestToBru } = await import("./src/client/brucol.js");
+
+	check("an extract block parses into rules and round-trips", (() => {
+		const doc = ["meta {", "  name: Login", "  type: http", "  method: POST", "}", "", "extracts {", "  token: json: $.data.token", "  code: status:", "  !old: header: x-legacy", "}"].join("\n");
+		const rows = parseBru(doc).extracts;
+		if (rows?.length !== 3 || rows[1].source !== "status" || rows[2].enabled !== false) return false;
+		return JSON.stringify(parseBru(requestToBru({ method: "POST", url: "http://x/l", extracts: rows })).extracts) === JSON.stringify(rows);
+	})(), parseBru("extracts {\n  a: $.b\n}").extracts);
+
+	const chain = createServer((req, res) => {
+		if (req.url === "/login") { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ data: { token: "TK-42" } })); return; }
+		const auth = req.headers.authorization ?? "";
+		res.writeHead(auth === "Bearer TK-42" ? 200 : 401); res.end(auth);
+	});
+	await new Promise((r) => chain.listen(0, "127.0.0.1", r));
+	const port = chain.address().port;
+	const dir = "/tmp/ce-chain";
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(`${dir}/c`, { recursive: true });
+	const envStore = () => ({ envs: [{ id: "e1", name: "default", vars: [] }], activeId: "e1" });
+	writeFileSync(`${dir}/c/1-login.bru`, `meta {\n  name: Login\n  type: http\n  method: POST\n}\n\npost {\n  url: http://127.0.0.1:${port}/login\n}\n\nextracts {\n  token: json: $.data.token\n}\n`);
+	writeFileSync(`${dir}/c/2-me.bru`, `meta {\n  name: Me\n  type: http\n  method: GET\n}\n\nget {\n  url: http://127.0.0.1:${port}/me\n}\n\nheaders {\n  Authorization: Bearer {{token}}\n}\n`);
+	const run = await routes["collection.run"]({ cwd: dir, dir: "c", envStore: envStore() });
+	check("collection.run records a successful send as successful", run.results?.[0]?.status === 200 && !run.results[0].error, run.results?.[0]);
+	check("a saved extract chains into the next request on the wire", run.results?.[1]?.status === 200, run.results?.[1]);
+	writeFileSync(`${dir}/c/1-login.bru`, `meta {\n  name: Login\n  type: http\n  method: POST\n}\n\npost {\n  url: http://127.0.0.1:${port}/login\n}\n`);
+	const bare = await routes["collection.run"]({ cwd: dir, dir: "c", envStore: envStore() });
+	check("without the extract block the chained header cannot resolve", bare.results?.[1]?.status === 401, bare.results?.[1]);
+	chain.close();
+	rmSync(dir, { recursive: true, force: true });
+}
+
+// --- git in a LINKED WORKTREE: sequencer markers, and conflicts without a U ---
+{
+	const { execFileSync, spawnSync } = await import("node:child_process");
+	const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+	const { routes } = await import("./lib/host/routes.js");
+	const base = "/tmp/ce-seq";
+	rmSync(base, { recursive: true, force: true });
+	mkdirSync(base, { recursive: true });
+	const git = (dir, ...args) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-C", dir, ...args], { encoding: "utf8" }).trim();
+	git(base, "init", "-q", "-b", "main", "repo");
+	const repo = `${base}/repo`;
+	writeFileSync(`${repo}/base.txt`, "base\n");
+	git(repo, "add", ".");
+	git(repo, "commit", "-qm", "init");
+	git(repo, "branch", "feat");
+	writeFileSync(`${repo}/conflict.txt`, "from main\n");
+	git(repo, "add", ".");
+	git(repo, "commit", "-qm", "main side");
+	const mainPick = git(repo, "rev-parse", "HEAD");
+	git(repo, "checkout", "-q", "feat");
+	writeFileSync(`${repo}/conflict.txt`, "from feat\n");
+	git(repo, "add", ".");
+	git(repo, "commit", "-qm", "feat side");
+	git(repo, "checkout", "-q", "main");
+	// A worktree is the plugin's normal shape (one checkout per branch), and it is
+	// where `.git` is a FILE: the old probe joined under it and found nothing.
+	git(repo, "worktree", "add", "-q", "-b", "wt", `${base}/wt`, "feat");
+	const wt = `${base}/wt`;
+	// add/add is the usual cherry-pick conflict, and its porcelain code is `AA`:
+	// no `U` anywhere, which the old `xy.includes("U")` test missed entirely.
+	// (The worktree stays on its own branch: `main` is checked out in the primary.)
+	const picked = spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "-C", wt, "cherry-pick", mainPick], { encoding: "utf8" });
+	check("the fixture really produced an add/add conflict", picked.status !== 0 && git(wt, "status", "--porcelain").includes("AA conflict.txt"), { code: picked.status, out: picked.stdout.trim().slice(0, 60) });
+
+	const status = await routes["git.status"]({ cwd: wt });
+	check("a linked worktree reports the sequencer in progress", status.inProgress === "cherry-pick", status.inProgress);
+	check("the AA path is listed as conflicted", (status.working ?? []).some((row) => row.xy === "AA"), status.working);
+
+	const tooEarly = await routes["git.sequencerContinue"]({ cwd: wt, kind: "cherry-pick" });
+	// git prints its conflict report on stdout and exits 128, which the generous
+	// `ok` heuristic used to read as success.
+	check("continuing with conflicts is NOT a success", Boolean(tooEarly.error) && tooEarly.unresolved === true, { error: tooEarly.error?.slice(0, 40), unresolved: tooEarly.unresolved });
+
+	writeFileSync(`${wt}/conflict.txt`, "resolved\n");
+	git(wt, "add", "conflict.txt");
+	const done = await routes["git.sequencerContinue"]({ cwd: wt, kind: "cherry-pick" });
+	check("after resolving, continue reports success and a closed sequencer", !done.error && done.unresolved !== true && done.status?.inProgress == null, { error: done.error, inProgress: done.status?.inProgress });
+	check("the pick really landed", git(wt, "log", "-1", "--format=%s").includes("main side"), git(wt, "log", "-1", "--format=%s"));
+
+	// untracked files never block a cherry-pick
+	writeFileSync(`${wt}/scratch.local`, "build output\n");
+	const blocked = await routes["git.cherryPick"]({ cwd: wt, sha: git(repo, "rev-parse", "feat").slice(0, 8) });
+	check("an untracked file does not refuse the pick", blocked.error !== "commit or stash your changes before cherry-picking", { error: blocked.error?.slice(0, 50) });
+
+	rmSync(base, { recursive: true, force: true });
+}
+
+// --- live streams: the cursor gap is reported, and a vanished client releases the stream ---
+{
+	const { EventEmitter } = await import("node:events");
+	const { pollStream, startStream, streams } = await import("./lib/host/streams.js");
+
+	// A one-character frame, then a bulk one, then more: the retained window drops the
+	// first chunk, so a client still holding the old cursor has a gap. The off-by-one
+	// (`since < baseSeq - 1`) answered `reset: false` and the character was lost.
+	const queue = [];
+	let pullMore = null;
+	const body = new ReadableStream({
+		start(controller) {
+			queue.push(controller);
+		},
+		pull(controller) {
+			pullMore = controller;
+		},
+	});
+	const ctrl = new AbortController();
+	const headers = new Headers({ "content-type": "text/event-stream" });
+	const started = startStream(
+		{ body, headers, status: 200, statusText: "OK" },
+		ctrl,
+		{ url: "http://x/s", ms: 1 },
+	);
+	const id = started.id;
+	queue[0].enqueue(Buffer.from("A"));
+	await new Promise((r) => setImmediate(r));
+	const first = await pollStream({ id, since: 0, waitMs: 1 }, {});
+	check("the first beat delivers the byte it promised", first.seq === 1 && first.chunks.length === 1 && first.chunks[0].text === "A", first);
+	pullMore.enqueue(Buffer.from(`${"x".repeat(1024 * 1024)}tail`));
+	await new Promise((r) => setImmediate(r));
+	const afterCut = await pollStream({ id, since: 0, waitMs: 1 }, {});
+	check("a cursor behind the retained window is answered with a reset", afterCut.reset === true, { reset: afterCut.reset, baseSeq: afterCut.baseSeq, dropped: afterCut.dropped });
+	const fresh = await pollStream({ id, since: afterCut.seq, waitMs: 1 }, {});
+	check("an up-to-date cursor gets nothing new instead of the whole tail again", fresh.chunks.length === 0, fresh.chunks.length);
+
+	// A client that disappears must release both the waiter and the stream's TTL gate.
+	const res = new EventEmitter();
+	res.writableFinished = false;
+	const holding = pollStream({ id, since: (await pollStream({ id, since: afterCut.seq, waitMs: 0 }, {})).seq + 100, waitMs: 20_000 }, { res });
+	check("a poll with nothing new is held", streams.get(id).waiters.size === 1, streams.get(id).waiters.size);
+	res.emit("close");
+	const settled = await Promise.race([holding.then(() => "settled"), new Promise((r) => setTimeout(() => r("hung"), 200))]);
+	check("closing the response settles the held poll", settled === "settled", settled);
+	check("and no waiter is left behind", streams.get(id).waiters.size === 0, streams.get(id).waiters.size);
+
+	const aborted = { at: 0 };
+	const stream = streams.get(id);
+	const signal = stream?.ctrl?.signal;
+	signal?.addEventListener?.("abort", () => { aborted.at++; });
+	const stopped = (await call("api.streamStop", { id })).value;
+	// Stopping ends the upstream transfer; the finished snapshot stays until the
+	// sweep so a panel still polling once gets its final `done` beat.
+	check("streamStop aborts the upstream fetch", stopped.ok === true && signal?.aborted === true, { stopped, aborted: signal?.aborted });
+	check("and settles everyone still waiting on it", stream.waiters.size === 0 && stream.done === true, { waiters: stream.waiters.size, done: stream.done });
+	queue.forEach((c) => { try { c.error(new Error("test teardown")); } catch { /* already closed */ } });
 }
 
 console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ""}`);

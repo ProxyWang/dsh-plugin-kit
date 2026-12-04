@@ -1,3 +1,131 @@
+## Unreleased — 全量逻辑复核：修掉静默毁数据、恒失败与密钥外泄的路径
+
+对 36k 行源码做了逐模块复核（Host 路由/围栏/LSP/DB/git/搜索/协议层 + 客户端编辑器/API/面板），
+下面只列**行为变化**。每一条都有新增回归断言，且断言用的是生产同形输入。
+
+### 数据完整性（这几条会静默毁文件）
+
+- **改名/代码修复不再把大文件截短。** `fs.applyEdits` 读到的是被 `READ_CAP`(4 MiB) 截断的**前缀**，
+  而 `WRITE_CAP`(8 MiB) 更宽，于是写回成功、文件在 4 MiB 处断掉（实测一次 rename 丢 29 万字节）。
+  现在截断文件回 `413 too-large`；面板侧同一规则：`truncated` 文档禁止进入编辑、禁止替换、禁止保存
+  （此前只有 `startEdit` 有守卫，⌘F 替换路径绕过去了）。
+- **`fs.write` 缺 `content` 不再清空文件。** 之前 `String(body.content ?? "")` 把"漏传字段"变成一次
+  合法的 0 字节写入（HTTP 200）。现在回 `400 bad-request`；`skills.write`、`fs.formatDraft`、
+  `collection.save`（`text`）同样收紧。`baseMtime` 现在接受数字字符串形态，否则冲突检测会被静默关掉。
+- **`parseCsv` 不再丢掉真实的空串行。** 尾部换行本来就不会产生多余行，那个"启发式"削掉的是数据：
+  `SELECT '' AS c` 返回 0 行。同时补齐"最后一个字段是引号空串且无尾换行"的形态。
+- **protobuf 往返不再改值。** `bytes` 解码给 base64、编码却按 utf8 解释（`deadbeef` 变成
+  `3q2+7w==` 八个字符）；int64 经 `Number()` 中转（`9223372036854775807` 解成负数）；`sfixed64`
+  负值直接抛 `ERR_OUT_OF_RANGE`；字段号 ≥ 2^28 因 `<<` 是 32 位运算而写成垃圾 tag。现在按位宽走
+  BigInt、`bytes` 认得自己输出的 base64、定长字段越界给出明确错误。
+- **`mysql` CLI 档位不再写错列名，psql 档位不再必崩。** module 档的 `filterClause` 收到的是
+  `{name}` 行却按字符串引用，拼出 `CAST(\`[object Object]\` …)`，表格过滤 100% 失败（测试用字符串
+  调用，所以一直没红）；`runPsql` 引用了一个只 re-export、没有本地绑定的名字，起进程就
+  `ReferenceError`。同批：`explain()` 之前无视 module 档直接 `execFile("psql")`；PG 的
+  `schema` 忽略请求的 database（MySQL 分支修过的漏改）；`query` 的 runner 分支报 `truncated:false`
+  却确实丢了行；`db_query` 工具只匹配语句**首词**，`SELECT 1; DROP TABLE t` 能过——现在按语句分割
+  + 注释剥离判定，写型 CTE 也一并拒绝。
+
+### 恒失败 / 恒为空的功能
+
+- **API Runner 恢复可用。** `collection.run` 判的是 `res.ok`，而 `ok` 是 HTTP 信封才有的字段——于是
+  每个请求（哪怕 200）都记成 `send failed`，**而请求已经真发出去了**。现在按 `value.error` 判定。
+- **集合的链式变量生效。** `.bru` 解析器根本没有 extracts 块，未知块被丢弃，于是 `extracts` 恒空、
+  Runner 报告 `applied: []` 看起来正常却什么都不做。新增 `extracts { name: source: expr }` 双向序列化
+  （`!` 前缀表示停用），实测第二个请求真的带上 `Bearer {{token}}`。
+- **只读视图的快捷键恢复。** 和弦表存的是 `chord:`，`resolveKey` 读的是 `binding.combo`——于是
+  F12 / ⇧F12 / ⌥⌘I / F2 / ⌥Enter / ⌥← / ⌥→ 在只读视图里**一个都不响**，而命令面板照常显示这些提示。
+  现在 `resolveKey` 吃表里的字段，并且数据形态的 `when`（`doc` / `edit` / `none`）真正参与判定。
+- **替换"当前这一处"不再改第一处。** 正则 + `$1` 分组引用的快捷分支两路代码写成一样，且无 `g` 的
+  `String.replace` 永远命中第一个匹配；`words` 模式还漏了 `(?:…)` 包裹，与只读视图的查找给出两套答案。
+- **搜索在 Windows 上不再恒空。** `path:line:text` 用第一个冒号切分，盘符冒号让每条结果解析成
+  null（静默零结果）。rg 现在用 `--null` 分帧；`ls-files` 补 `-z`（否则中文文件名回显为八进制引号串
+  且打不开）；每文件 40 条的硬上限与 grep 超时都如实标 `truncated`。
+- **面板不再被自己的轮询打爆。** `createWatchLoop` 的默认 `schedule` 只收一个参数，退避与 30 秒
+  重试间隔全部归零；配合 Host 不缓存"该平台不支持 watch"的结果，构成 0 延迟的请求自旋。
+
+### 密钥与准入（红线 5 / 红线 4）
+
+- **密码与 token 真的只进 vault。** `persistWithSecrets` 之前在校验成功后仍把**未脱敏**快照写进
+  localStorage（失败时同样写明文回退）；现在唯一落盘出口写的是 ref 化快照，vault 不可用/未探明时
+  不写。粘贴串 `postgres://user:pw@host/db` 之前整段存进连接 profile 并随 `db.profile.list` 回传前端
+  ——客户端保存前脱敏，Host 侧再兜一层（含历史遗留记录的读取路径）。gRPC 面板此前不解析
+  `secret:<id>`，把标记字面量当鉴权发上线，且把**已解析**的地址写进历史。
+- **保存的连接不再丢掉 TLS 与跳板。** TLS 模式/证书/隧道/clientPath 存在 `profile.options` 里，
+  而连接构造读的是顶层字段——填了 `verify-full` 的 profile 重连实际是未加密直连。现在解析前先摊平。
+- **读围栏不再等于父目录整棵树。** 工作区直接位于 `$HOME` 下时，`~/Documents`、`~/Downloads` 全部
+  进了可读范围（隐藏段规则只挡点开头目录）；现在这种父目录不注册，嵌套工作区仍保留兄弟仓库跳转。
+- **ssh 隧道参数不再被当成选项**（`-oProxyCommand=` 注入），`collection.*` 改走围栏（此前 symlink
+  目录可越界读写 `.bru`），无 `connection` 服务时跨站表单 POST 不再被 loopback 头放行。
+- 两面板共用 history/saved 键却只有一侧按协议过滤：互相截断（cap 30 vs 60）、清历史清掉对方、
+  同名收藏被静默删除。现在读写清全走协议切片，cap 统一。
+
+### 崩溃与泄漏
+
+- **语言服务器写stdin 不再能带崩 Host**（无监听器的 `error` 事件是未捕获异常）；意外退出时
+  `semtok`/`cache`/`diagnostics`/能力登记全部作废——之前文档版本号从 1 重新起算，缓存会被判定为
+  "当前版本"而回吐上一个进程的答案；删除文件同样清缓存（此前 `didClose` 只清 docs）。
+- 同一根目录的并发首请求不再起两个 gopls（check-set 之间有 await）；`stop()` 与"正在启动"竞态不再
+  复活一个无人管辖的僵尸服务；重启不再跳过之前的候选。
+- API 事件流：客户端断开后轮询 waiter 既不摘除也不 settle（该流因此永不被 TTL 回收）；现在补上
+  并加了周期清扫——之前一条被弃用的流会一直占着上游连接直到有 8 条新流把它挤掉。任务面板同修。
+- `runCollection` 先整文件读进内存再判 256 KiB 上限（且按 UTF-16 单元计数）；改为先 `lstat`。
+  任务 kill 之前只杀直接子进程（npm 的孙进程留着占端口），现在按进程组两段式 TERM→KILL；
+  输出按块 `toString("utf8")` 把跨块的汉字切成 U+FFFD，现在每个流常驻一个 `StringDecoder`。
+- 请求体超过 `BODY_CAP` 时先 `req.destroy()` 再写错误信封，客户端拿到的是 EPIPE 而不是 413；
+  现在排水后由统一出口回 `413 too-large`。
+
+### 本轮新增（逐功能实测发现）
+
+- **右侧栏幽灵标签的总闸**：`sidebarRight.commandTarget()` 自己就会抛
+  `tab "tabN" has no committed occurrence` —— 它把当前 pane 的 `activeTabId` 拿去查
+  occurrence 表，而那一行只存在于持久化 layout 里。这是 rail 路由的**第一个**调用，
+  所以之前给 `focus`/`openTabFromTarget` 加的兜底全都拦不住。新增 `currentTarget()`：
+  遇到这种拒绝就用 `mounted` 快照给出一个不带 tabId 的 target，让宿主放一个新页面；
+  其它失败照旧上报。
+- **gopls 内联提示恒空**：gopls 声明了 `inlayHintProvider`，但七类 hint **默认全关**。
+  于是面板 ℹ 开关显示"支持"、每次请求却返回空列表。现在在 `initializationOptions`
+  里显式打开（含新版 gopls 的 `ui.` 前缀），实测 Go 文件返回真实参数名提示
+  （`table:` / `columns...:` / `query:`）。
+
+### 其他行为变化
+
+- Worktree 检出目录同名时自动加计数后缀（`feat/login` 与 `feat.login` 规范化后同名）；此前提示
+  "删掉它或换个分支名"，而那个目录是另一条分支的完好工作区。项目删除的自动回收此前拿着没有 `id`
+  的快照调 `registry.delete(undefined)`，检出删了、Workspace 记录永久残留。
+- Git：linked worktree 里 `.git` 是文件，sequeencer 标记探测恒为 false —— 分支会话中 cherry-pick
+  冲突后 Continue/Abort 按钮永不出现；冲突码改按集合判定（add/add 的 `AA` 此前被当成成功，实测
+  `--continue` 带冲突退出 128 但 stdout 非空 → 被判 ok）；多文件 diff 的 hunk 现在带自己文件的头
+  （此前把 B 的改动按 A 的路径喂给 `git apply -R`）；staged/commit 视图补上字面量 pathspec。
+- `timeoutMs` 一类的数字参数不再让 NaN 穿透：`"30s"` 之前经 `Math.min/max` 保持 NaN，
+  `setTimeout(NaN)` 被 Node 归一为 1 ms，于是每个请求都在 2 ms 内报"超时"。
+- 语义着色/inlay 提示的行缓存此前不在 `useMemo` 依赖里（拿到新数据也不重绘，要等别的状态变化
+  才"顺带"刷出来）；后台刷新别的 tab 会劫持当前文档并丢掉刚写好的改名草稿；改名跨多处时光标
+  偏移量丢失（落在 `bar|bb` 中间）；问题面板从"两段式显示标签"反推路径，两层以上目录点不开。
+- 代码片段的 fetch 生成物只要有 header 就是**语法错误**（`headers: {,`）——测试只断言子串所以在，
+  现在真正解析生成物；`{{constructor}}` 这类变量名此前从原型链插出原生函数源码；curl 导入修正
+  `--data-urlencode` 二次切分、同名 `-H` 覆盖、双引号内反斜杠语义、未知带值选项吞掉 URL、`--next`
+  合并两条请求；SSE 支持单 `\r` 分隔、`id:` 在无 data 帧时不再丢、流结束时补上未封口的最后一帧。
+- 密钥/参数之外的错误出口收敛（红线 2）：`db.profile` 冲突回 409 带 `meta.revision`、未知 id 回 404；
+  技能路由缺 `cwd` 回 400；zod 校验失败从 500 + 原始报错文本变成 400 带字段名。
+- 只读视图里字符串/注释也画"可跳转"下划线但点击无效；`⌥⇧F` 声明是 format-document 实际翻转
+  format-on-save 偏好；改名输入框里按 ⌥Z/⌘B/⌘G 会连输入一起丢；保存没有"在飞"门（连按两次 ⌘S
+  第二次被自己的 mtime 守卫判成外部修改）；表格 tab 上那一组"上一页/下一页"调的是 `runQuery`
+  （对 table tab 直接 return），是彻底死的按钮。
+- 编辑态 `words` 查找与只读视图的查找语义统一；snippet 的 `${name|a,b|}` 不再把选项文本吞掉，
+  空占位不再让 Tab 永久失效；draft-vs-disk 只差一个行尾换行时不再渲染出 `+0 −0` 的空 diff。
+- 语言服务器的每个 token run 现在都带自己的起始列（此前只有标识符带，字符串/注释里的当前匹配
+  高亮落在错误的词上、提示挤到行尾）；`fs.list` 目录项恰好等于上限时不再谎报截断。
+- 保存的连接列表新增一条纪律：`db.profile.remove` 的返回值必须检查（面板此前删完即本地移除，
+  磁盘上的记录与密码留到下次刷新才"复活"）。
+
+- Verified: `pnpm check`（manifest 30 + contract 11）、`node scripts/build-client.mjs`、
+  `node test-host.mjs`（696，含新增 58 条）、`node test-client.mjs`（1484，含新增 52 条）、
+  `node test-structure.mjs`（70）、`node test-search.mjs`（30）、`node test-browser.mjs`（35）。
+  真实 socket 端到端断言：413 信封可达、302 改 GET 且同名 header 双值上线、Runner 链式变量上 wire；真实 linked-worktree 仓库断言：归档冲突可检出、AA 冲突不再被当成成功、解决后 continue 正常收敛。
+  两处**测试契约本身**被修正而非绕过：module 档 `filterClause` 的测试改用生产的 `{name}` 行、
+  和弦解析不再由测试自己把 `chord` 改名成 `combo`——它们正是上述两个 bug 能藏住的唯一原因。
+
 ## Unreleased — a vanished workspace says so instead of dumping errno
 
 - The file tree now distinguishes **the workspace folder itself being gone** (a removed

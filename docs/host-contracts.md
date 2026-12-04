@@ -41,21 +41,31 @@
 
 errno 映射：`ENOENT/ENOTDIR→not-found`、`EEXIST/ENOTEMPTY→conflict`、`EACCES/EPERM→forbidden`、`EINVAL/EISDIR/ENAMETOOLONG→bad-request`。
 
+写入类路由的输入契约（缺字段**不得**被解释成"写空内容"）：
+
+- `fs.write` / `fs.formatDraft` / `skills.write` 要求 `content` 是字符串，`collection.save` 要求 `text` 是字符串，否则 `400 bad-request`。把缺失的 `content` 当成空串会用一次"成功"响应把文件清成 0 字节。
+- `baseMtime` 接受数字或数字字符串；两种形态都要参与冲突判定（读不懂就不加守卫）；冲突回 `409 conflict`。
+- `fs.applyEdits` 对**被读上限截断**的文件（> `READ_CAP`）回 `413 too-large` 而不是应用编辑：客户端拿到的是前缀，而 `WRITE_CAP > READ_CAP`，写回会把文件静默截短。同理，面板在截断文档上禁止进入编辑与替换。
+- `db.profile.save` 的乐观并发冲突回 `409 conflict` 并在 `meta.revision` 给出当前修订号（消息是给人读的句子，不再是裸 locale key）；`db.profile.remove` 对未知 id 回 `404 not-found`，面板不能假定"没有异常就是删掉了"。
+- 技能四个路由与 `collection.*` 一样要求 `cwd`，缺失回 `400 bad-request`——绝不退化成 Host 进程的工作目录。
+
 ## §4 调用方准入
 
 - 每个请求先问 Host 的 `connection.requestRejection(req)`；服务接受即放行（面板带着浏览器会话，走这条路）。
 - 服务拒绝时区分调用方形状：
   - **浏览器形状**（带 `Origin` / `Sec-Fetch-Site` / `Cookie` 任一）→ `403 forbidden`，完全交给 Host 策略；这是 DNS rebinding 与跨站 confused-deputy 的防线。
   - **本地 CLI 形状**（三者都没有）且 Host 是 loopback → 放行。这是文档化的 `curl` 工作流（技能 `dsh-code-explorer` 依赖它），本机进程本来就有同样的文件权限，不构成新增边界。
-- 该服务缺失时（旧宿主、测试 harness）退化为 loopback Host 头校验；无 Host 头（非浏览器调用）放行。不得因为服务缺失而完全放开。
+- 该服务缺失时（旧宿主、测试 harness）退化为：loopback Host 头 **且** 不带任何浏览器标记（`Origin` / `Sec-Fetch-Site` / `Cookie` 全无）才放行；无 Host 头（非浏览器调用）放行。跨站表单 POST 不能因为服务缺失就拿到围栏读写能力。不得因为服务缺失而完全放开。
 - 不要从启动参数或复制的信任列表推断准入策略。
 
 ## §5 路径围栏
 
 - 所有 Host 侧路径解析经 `lib/host/fence.js`：`realpath(cwd)` 为根做词法 containment；`..` 逃逸、逃出围栏的 symlink 一律拒绝；写入拒绝任何 symlink（即使解析后仍在围栏内）。
-- 读路径额外允许"兄弟仓库 + Go 工具链根"（`extraReadRoots`），但这些根不提供隐藏（点开头）路径，且**写入永不使用额外根**。
+- 读路径额外允许"兄弟仓库 + Go 工具链根"（`extraReadRoots`），但这些根不提供隐藏（点开头）路径，且**写入永不使用额外根**。父目录根只在它是真正的"若干兄弟仓库"时注册：工作区直接位于 `$HOME` 之下或父目录就是文件系统根时**不注册**（否则整个用户目录的非隐藏文件都进了读围栏），此时仍然保留 Go 工具链根。
 - `cwd` 必须是绝对路径的工作区根；路由把相对 `path` 解析到 `cwd` 下。
-- worktree 写入（`git.worktreeCreate`）是围栏的一条**窄例外**：检出统一落在仓库上级目录的隐藏池 `<仓库上级目录>/.worktrees/` 下，名为 `<仓库名>-<分支slug>`（`~/orca/vas` + `feat/login` → `~/orca/.worktrees/vas-feat-login`）。目标路径完全由 Host 生成（调用方只给分支名），必须是 `<上级>/.worktrees/` 的直接子项、以 `<仓库名>-` 开头，且已存在路径一律拒绝——绝不覆盖或复用；分支名不接受 `..` 或 flag 形态。池目录由 Host 以 `mkdir -p` 创建，若 `.worktrees` 已被占为 symlink 则回 `400` 拒绝（防止检出逃逸出上级目录）；池以 `.` 开头，`git.repos` 的多仓库扫描天然跳过，不会混进仓库选择器。上一代布局（兄弟目录 `<仓库名>-<slug>`）与更早的 `<仓库名>/.agents/worktrees/<slug>` 池仍然被识别为“本插件创建的检出”（`git.worktrees` 行带 `legacy: true`），但新建一律落在 `.worktrees` 池；分支已被别处检出时回 `409` 并给出检出路径，若该目录已被手工删除则先 `worktree prune` 再重试。
+- `collection.load` / `collection.save` 的目录同样过 `fence.js`（`resolveFencedTarget` / `resolveFencedNewPath` + 拒绝 symlink 条目），不再只做 `relative()` 词法判断：`.bru` 里常有 URL 与内联凭据，工作区内一个指向外部的目录链接不能把它们读出来，也不能把保存写穿到链接目标。两个路由都报告 `truncated`（条目数与单文件 256 KiB 两处上限），面板据此而不是静默丢数据。
+- 数据库隧道（`openTunnel`）把跳板主机与用户视为不可信输入：两者必须是主机名/地址形态且不以 `-` 开头，argv 以 `--` 终止选项解析——否则 `-oProxyCommand=…` 会被 ssh 当成选项执行。
+- worktree 写入（`git.worktreeCreate`）是围栏的一条**窄例外**：检出统一落在仓库上级目录的隐藏池 `<仓库上级目录>/.worktrees/` 下，名为 `<仓库名>-<分支slug>`（`~/orca/vas` + `feat/login` → `~/orca/.worktrees/vas-feat-login`）。目标路径完全由 Host 生成（调用方只给分支名），必须是 `<上级>/.worktrees/` 的直接子项、以 `<仓库名>-` 开头，且已存在路径一律不复用——落在同一池里时自动追加 `-2`、`-3` 计数后缀（`feat/login` 与 `feat.login` 规范化后同名，让用户去删另一条完好检出是不可接受的提示）。分支名不接受 `..` 或 flag 形态。池目录由 Host 以 `mkdir -p` 创建，若 `.worktrees` 已被占为 symlink 则回 `400` 拒绝（防止检出逃逸出上级目录）；池以 `.` 开头，`git.repos` 的多仓库扫描天然跳过，不会混进仓库选择器。上一代布局（兄弟目录 `<仓库名>-<slug>`）与更早的 `<仓库名>/.agents/worktrees/<slug>` 池仍然被识别为“本插件创建的检出”（`git.worktrees` 行带 `legacy: true`），但新建一律落在 `.worktrees` 池；分支已被别处检出时回 `409` 并给出检出路径，若该目录已被手工删除则先 `worktree prune` 再重试。
 - worktree 删除（`git.worktreeRemove`）只接受本插件创建的检出：`.worktrees/<仓库名>-…` 池条目，或旧版布局的兄弟目录 `<仓库名>-…`、`<仓库名>/.agents/worktrees/…` 条目。不符合命名/位置的回 `403`，工作区自身所在的检出回 `409`，未登记路径回 `404`，目录已不存在的登记会被 prune 并回成功；不带 `force` 时不丢弃未提交改动；检出清空后的 `.worktrees` 池目录本身一并删除（`rmdir` 只在目录空时成功）。两个自动回收时机复用同一函数（策略在 `reclaimArchivedCheckout` / `reclaimRemovedCheckout`，依赖注入、可单测，一律不带 `force`）：**会话归档**（`workspace/session-archived`，该工作区记录只剩归档会话时连记录一起删），以及**项目删除**（DSH 只删登记、不发删除事件，插件听 `domain/changed` 的 `workspace/workspaces` 删除帧；被删项目自己列出的会话不再占用检出，其他项目的活会话仍然占用）。记录/会话头里的路径可能还是布局搬家前的旧位置（兄弟目录或 `<仓库>/.agents/worktrees/…`）：回收按同一命名规则跟到 `.worktrees` 池里的对应条目，但仅当该条目**在 Git 里登记在册**、且没有别的工作区记录指向它时；未登记的路径（搬家留下的空壳）一律视为"不是检出"。旧版布局条目同样会被回收。
 
 ## §6 写入语义

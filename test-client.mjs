@@ -686,6 +686,76 @@ selectedLeftPanel = leftTools[0].id; leftSession = undefined; reportRouter();
 check("missing session produces clear navigation feedback", leftNavigationNotices.at(-1) === "shortcut.noSession", leftNavigationNotices);
 selectedLeftPanel = "schedules"; reportRouter();
 check("native automation panel selection remains untouched", selectedLeftPanel === "schedules", selectedLeftPanel);
+// A tab row the host no longer has: after a plugin reload the strip keeps painting
+// a tab whose content registration is gone, and focus/openTabFromTarget refuse it
+// ("tab \"tab5\" has no committed occurrence"). The click must still land on the
+// tool page — via openTab(kind), which re-places by kind and never touches the id.
+{
+	const staleNotices = [];
+	const staleCalls = [];
+	const gone = (id) => Error(`sidebarRight: tab "${id}" has no committed occurrence in session "session-5c14c025"`);
+	const { currentTarget } = await import("./src/client/launcher.js");
+	// commandTarget() itself throws on a ghost ACTIVE tab: it resolves the pane's
+	// activeTabId through the occurrence table. That is the FIRST call the rail
+	// router makes, so no later fallback can rescue the click — tolerate it here.
+	const ghostActive = {
+		commandTarget: () => { throw gone("tab10"); },
+		mounted: { getSnapshot: () => "session-89f481d3" },
+	};
+	check("a ghost active tab still yields a usable session target", JSON.stringify(currentTarget(ghostActive)) === '{"sessionId":"session-89f481d3"}', currentTarget(ghostActive));
+	check("no mounted session means no target, not a crash", currentTarget({ commandTarget: () => { throw gone("tab1"); }, mounted: { getSnapshot: () => "" } }) === undefined, null);
+	let otherThrown = "";
+	try {
+		currentTarget({ commandTarget: () => { throw Error("sidebarRight: permission denied"); }, mounted: { getSnapshot: () => "s" } });
+	} catch (error) { otherThrown = String(error.message); }
+	check("an unrelated commandTarget failure is rethrown", otherThrown.includes("permission denied"), otherThrown);
+	let activeId = "other";
+	let listed = [{ id: "tab6", kind: "code" }];
+	const staleSidebar = {
+		mounted: { getSnapshot: () => "session-A" },
+		commandTarget: () => ({ sessionId: "session-A", paneId: "right" }),
+		openTabFromTarget(kind, target) {
+			staleCalls.push({ viaTarget: kind, sessionId: target.sessionId });
+			throw gone("tab5"); // the host raises the floated row it is showing
+		},
+		openTab(kind) { staleCalls.push({ openTab: kind }); },
+		tabsIn: () => listed,
+		active: () => ({ id: activeId }),
+		isExpanded: () => true,
+		toggleExpanded() {},
+		focus: (id) => { throw gone(id); },
+		close: (id) => { throw gone(id); },
+	};
+	const staleLayout = { panelInfo: { getSnapshot: () => ({ activePanelId: "dsh-plugin-kit/workspace/code" }) }, selectPanel() {} };
+	const routeStale = makeLeftToolRouter({
+		layout: staleLayout,
+		sidebarRight: staleSidebar,
+		getTools: () => [{ id: "dsh-plugin-kit/workspace/code", kind: "code", label: () => "code" }],
+		report: (text) => staleNotices.push(text),
+		t: (k) => k,
+		kinds: ["code"],
+	});
+	// A listed background row: raising it is refused, so it is re-placed by kind.
+	routeStale();
+	check("a stale row is re-placed by kind, not by its dead id", staleCalls.some((call) => call.openTab === "code"), staleCalls);
+	check("and nothing is reported to the user", staleNotices.every((text) => text === ""), staleNotices);
+	// The visible row: the click means "collapse", and an already-gone row is nothing to close.
+	activeId = "tab6"; staleCalls.length = 0;
+	routeStale();
+	check("collapsing an already-gone row stays silent", staleNotices.every((text) => text === "") && staleCalls.length === 0, { staleNotices, staleCalls });
+	// No listed row at all — the path the chat edit card takes: the host's own
+	// target branch raises the floated row and is refused. Must still open the page.
+	activeId = "other"; listed = []; staleCalls.length = 0;
+	routeStale();
+	check("a refused openTabFromTarget falls back to the kind table", staleCalls.some((call) => call.viaTarget === "code") && staleCalls.some((call) => call.openTab === "code"), staleCalls);
+	check("and that fallback reports nothing either", staleNotices.every((text) => text === ""), staleNotices);
+	// A real host failure (not a missing row) must still surface.
+	staleSidebar.openTab = () => { throw Error("sidebarRight: permission denied"); };
+	staleSidebar.openTabFromTarget = () => { throw Error("sidebarRight: permission denied"); };
+	staleNotices.length = 0;
+	routeStale();
+	check("an unrelated failure is still reported", staleNotices.some((text) => text.includes("left.openFailed")), staleNotices);
+}
 selectedLeftPanel = null;
 leftDefinitions.push({ kind: "new-tool", guide: [{ id: "new", title: () => "New Tool" }] });
 for (const listener of leftRegistryListeners) listener();
@@ -988,6 +1058,21 @@ check("toCurl emits --insecure for the TLS override", toCurl({ method: "GET", ur
 const rtInsecure = parseCurl(toCurl({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", insecureTls: true }));
 check("parseCurl folds -k/--insecure back into the request", rtInsecure.insecureTls === true && rtInsecure.url === "https://a.b/x", rtInsecure);
 check("parseCurl leaves the TLS override unset without -k", parseCurl("curl -s 'https://a.b/x'").insecureTls === void 0, null);
+const cu = parseCurl('curl -X POST https://a.b/f --data-urlencode "q=a&b" --data-urlencode "s=x+y" --data-urlencode "e=a=b"');
+check("parseCurl --data-urlencode keeps & and + inside the value", JSON.stringify(cu.form) === JSON.stringify([{ name: "q", value: "a&b" }, { name: "s", value: "x+y" }, { name: "e", value: "a=b" }]), cu.form);
+check("parseCurl --data-urlencode without = joins the raw body like -d", parseCurl('curl -X POST https://a.b/f --data-urlencode "raw text"').body === "raw text", parseCurl('curl -X POST https://a.b/f --data-urlencode "raw text"'));
+const ud = parseCurl('curl https://a.b/x -H "X-A: 1" -H "X-A: 2" -H "Content-Type: a/b" -H "Content-Type: c/d"');
+check("parseCurl keeps repeated -H lines and only folds single-value names", JSON.stringify(ud.headers) === JSON.stringify([{ name: "X-A", value: "1" }, { name: "X-A", value: "2" }, { name: "Content-Type", value: "c/d" }]), ud.headers);
+check('parseCurl keeps a backslash in double quotes unless bash escapes it', parseCurl('curl -X POST https://a.b/x -d "C:\\Users\\x"').body === "C:\\Users\\x", parseCurl('curl -X POST https://a.b/x -d "C:\\Users\\x"').body);
+check('parseCurl still unwraps escaped quotes inside double quotes', parseCurl('curl -X POST https://a.b/x -d "{\\"p\\":1}"').body === '{"p":1}', parseCurl('curl -X POST https://a.b/x -d "{\\"p\\":1}"').body);
+check("parseCurl takes the URL over an --unix-socket argument", parseCurl("curl --unix-socket /var/run/docker.sock http://x/y").url === "http://x/y", parseCurl("curl --unix-socket /var/run/docker.sock http://x/y"));
+check("parseCurl does not eat the URL after a boolean flag", parseCurl("curl --compressed-ssh http://x/y").url === "http://x/y", parseCurl("curl --compressed-ssh http://x/y"));
+const un = parseCurl("curl --some-new-flag /var/run/docker.sock http://x/y");
+check("parseCurl prefers a URL-shaped positional over a leftover flag value", un.url === "http://x/y" && un.error === void 0, un);
+const nourl = parseCurl("curl --some-new-flag /var/run/docker.sock");
+check("parseCurl reports a non-URL positional instead of using it", nourl.url === "" && typeof nourl.error === "string" && nourl.error.includes("/var/run/docker.sock"), nourl);
+const nx = parseCurl('curl https://a.b/one -H "X-A: 1" --next https://a.b/two -d z=1');
+check("parseCurl stops at --next and notes the dropped request", nx.url === "https://a.b/one" && nx.body === "" && !nx.headers.some((hd) => hd.name === "X-B") && typeof nx.note === "string" && nx.note.includes("--next"), nx);
 check("substituteVars replaces known names", substituteVars("{{base}}/x/{{ id }}", { base: "https://h", id: 7 }) === "https://h/x/7", substituteVars("{{base}}/x/{{ id }}", { base: "https://h", id: 7 }));
 check("substituteVars keeps unknown literal", substituteVars("{{nope}}/x", { base: "b" }) === "{{nope}}/x", null);
 check("substituteVars passthrough without braces", substituteVars("plain", {}) === "plain" && substituteVars(null, {}) === null, null);
@@ -1065,6 +1150,10 @@ const resolvedForm = resolveRequest({ method: "POST", url: "https://a.b/f", head
 check("resolveRequest form-encodes active pairs and sets the content type", resolvedForm.body === "a=1+2" && resolvedForm.headers.some((hd) => hd.value === "application/x-www-form-urlencoded"), resolvedForm);
 const resolvedMp = resolveRequest({ method: "POST", url: "https://a.b/m", headers: [{ name: "Content-Type", value: "text/plain" }], bodyType: "multipart", formPairs: [{ name: "f", value: "v" }] }, {});
 check("resolveRequest multipart keeps fields separate from the body", resolvedMp.multipart?.[0]?.name === "f" && resolvedMp.body === undefined, resolvedMp);
+const resolvedKeptCt = resolveRequest({ method: "POST", url: "https://a.b/x", headers: [{ name: "content-type", value: "application/vnd.x+json" }], bodyType: "raw", rawSub: "json", body: "{}" }, {});
+check("resolveRequest keeps a hand-written Content-Type instead of overriding it", resolvedKeptCt.headers.filter((hd) => hd.name.toLowerCase() === "content-type").length === 1 && resolvedKeptCt.headers[0].value === "application/vnd.x+json", resolvedKeptCt.headers);
+const resolvedFormCt = resolveRequest({ method: "POST", url: "https://a.b/f", headers: [{ name: "Content-Type", value: "text/csv" }], bodyType: "form", formPairs: [{ name: "a", value: "1" }] }, {});
+check("resolveRequest appends the implied content type only when none is set", resolvedFormCt.headers.length === 1 && resolvedFormCt.headers[0].value === "text/csv" && resolvedFormCt.body === "a=1", resolvedFormCt.headers);
 const resolvedNone = resolveRequest({ method: "GET", url: "https://a.b/n", headers: [], bodyType: "none", timeoutMs: 0 }, {});
 check("resolveRequest omits body/multipart/timeout for a plain GET", resolvedNone.body === undefined && resolvedNone.multipart === undefined && resolvedNone.timeoutMs === undefined && resolvedNone.headers.length === 0, resolvedNone);
 check("resolveRequest carries the TLS override only when it is on", resolveRequest({ method: "GET", url: "https://a.b/x", headers: [], bodyType: "none", insecureTls: true }, {}).insecureTls === true
@@ -1086,6 +1175,41 @@ check("fetch snippet builds FormData for multipart and skips manual content type
 	const s = toFetchSnippet({ method: "POST", url: "https://a.b/m", headers: [], multipart: [{ name: "f", value: "v v" }] });
 	return s.includes("new FormData()") && s.includes('form.append("f", "v v")') && s.includes("body: form") && !s.includes("headers");
 })(), null);
+// The opts list is joined with ",\n", so an element that spans several lines (the
+// headers literal) used to serialize as `headers: {,` — only parsing the output
+// catches that, and the shapes below are the ones that used to break.
+const fetchAsyncParse = (code) => {
+	try {
+		new Function(`(async () => {\n${code}\n})`);
+		return true;
+	} catch {
+		return false;
+	}
+};
+const fetchShapes = [
+	{ method: "POST", url: "https://a.b/x", headers: [{ name: "Content-Type", value: "application/json" }, { name: "X-A", value: "1" }], body: "b", timeoutMs: 30000 },
+	{ method: "POST", url: "https://a.b/x", headers: [{ name: "X-A", value: "1" }, { name: "x-a", value: "2" }], body: "b" },
+	{ method: "POST", url: "https://a.b/m", headers: [{ name: "Content-Type", value: "text/plain" }], multipart: [{ name: "f", value: "v v" }] },
+	{ method: "GET", url: "https://a.b/g", headers: [{ name: "A", value: "1" }], body: '{"x":1}' },
+	{ method: "HEAD", url: "https://a.b/h", headers: [], multipart: [{ name: "f", value: "v" }] },
+	{ method: "GET", url: "https://a.b/n", headers: [] },
+];
+const brokenFetch = fetchShapes.map((r) => toFetchSnippet(r)).find((code) => !fetchAsyncParse(code));
+check("every fetch snippet parses as JavaScript", brokenFetch === undefined, brokenFetch);
+check("fetch snippet keeps repeated header names as a pair list", (() => {
+	const s = toFetchSnippet({ method: "POST", url: "https://a.b/x", headers: [{ name: "X-A", value: "1" }, { name: "x-a", value: "2" }], body: "b" });
+	return s.includes('headers: [["X-A","1"],["x-a","2"]]') && fetchAsyncParse(s);
+})(), toFetchSnippet({ method: "POST", url: "https://a.b/x", headers: [{ name: "X-A", value: "1" }, { name: "x-a", value: "2" }], body: "b" }));
+check("fetch snippet drops a hand-written Content-Type under multipart", (() => {
+	const post = toFetchSnippet({ method: "POST", url: "https://a.b/m", headers: [{ name: "Content-Type", value: "text/plain" }, { name: "X-A", value: "1" }], multipart: [{ name: "f", value: "v" }] });
+	const get = toFetchSnippet({ method: "GET", url: "https://a.b/m", headers: [{ name: "content-type", value: "text/plain" }], multipart: [{ name: "f", value: "v" }] });
+	return !post.includes("Content-Type") && !get.includes("text/plain") && post.includes('headers: {\n    "X-A": "1",\n  }') && fetchAsyncParse(post) && fetchAsyncParse(get);
+})(), [toFetchSnippet({ method: "POST", url: "https://a.b/m", headers: [{ name: "Content-Type", value: "text/plain" }, { name: "X-A", value: "1" }], multipart: [{ name: "f", value: "v" }] }), toFetchSnippet({ method: "GET", url: "https://a.b/m", headers: [{ name: "content-type", value: "text/plain" }], multipart: [{ name: "f", value: "v" }] })]);
+check("fetch snippet omits the body a GET/HEAD cannot send and says why", (() => {
+	const s = toFetchSnippet({ method: "GET", url: "https://a.b/g", headers: [{ name: "A", value: "1" }], body: '{"x":1}' });
+	const h = toFetchSnippet({ method: "HEAD", url: "https://a.b/h", headers: [], multipart: [{ name: "f", value: "v" }] });
+	return !/^\s+body:/m.test(s) && !/^\s+body:/m.test(h) && !h.includes("FormData") && s.includes("// GET sends no body") && h.includes("// HEAD sends no body") && fetchAsyncParse(s) && fetchAsyncParse(h);
+})(), [toFetchSnippet({ method: "GET", url: "https://a.b/g", headers: [{ name: "A", value: "1" }], body: '{"x":1}' }), toFetchSnippet({ method: "HEAD", url: "https://a.b/h", headers: [], multipart: [{ name: "f", value: "v" }] })]);
 const pySnippet = toPythonSnippet({ method: "POST", url: "https://a.b/x", headers: [{ name: "X-T", value: "v" }], body: "b", timeoutMs: 30000 });
 check("python snippet wires headers, data and timeout", pySnippet.includes("import requests") && pySnippet.includes('url = "https://a.b/x"') && pySnippet.includes('requests.request("POST", url, headers=headers, data=data, timeout=30)'), pySnippet);
 check("python snippet uses files= tuples for multipart", toPythonSnippet({ method: "POST", url: "https://a.b/m", headers: [], multipart: [{ name: "f", value: "v" }] }).includes('("f", (None, "v"))'), null);
@@ -2826,6 +2950,23 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	const f3 = foldStream(f2, { chunks: [{ text: "data: late\n\n" }], seq: 99, baseSeq: 40, done: true, dropped: true, reset: true });
 	check("foldStream reset replaces the window on evicted cursors", f3.events.length === 1 && f3.events[0].data === "late" && f3.done && f3.dropped, f3);
 	check("sseEventLabel truncates long payloads", sseEventLabel({ data: "x".repeat(200) }).length === 120, null);
+	check("parseSse treats a bare \\r as a line and frame separator", (() => {
+		const a = parseSse(emptySseState(), "data: a\r\rdata: b\r\r");
+		return a.events.length === 2 && a.events[0].data === "a" && a.events[1].data === "b" && a.state.buf === "";
+	})(), parseSse(emptySseState(), "data: a\r\rdata: b\r\r"));
+	check("parseSse splits \\r-separated lines inside one frame", (() => {
+		const a = parseSse(emptySseState(), "event: ping\rdata: x\rdata: y\r\r");
+		return a.events[0]?.event === "ping" && a.events[0].data === "x\ny";
+	})(), parseSse(emptySseState(), "event: ping\rdata: x\rdata: y\r\r"));
+	check("id survives a frame that carries no data", (() => {
+		const a = parseSse(emptySseState(), "id: 7\n\n");
+		const b = parseSse(a.state, ": keep-alive\n\n");
+		const c = parseSse(b.state, "data: x\n\n");
+		return c.events.length === 1 && c.events[0].id === "7";
+	})(), parseSse(parseSse(parseSse(emptySseState(), "id: 7\n\n").state, ": keep-alive\n\n").state, "data: x\n\n").events);
+	const g1 = foldStream(init, { chunks: [{ text: "data: last\n" }], seq: 30, baseSeq: 0, done: false, dropped: false, reset: false });
+	const g2 = foldStream(g1, { chunks: [], seq: 31, baseSeq: 0, done: true, dropped: false, reset: false });
+	check("foldStream flushes the unterminated last frame when the stream ends", g1.events.length === 0 && g2.events.length === 1 && g2.events[0].data === "last" && g2.done, g2);
 	// ApiView streaming branch: a streaming send swaps the response to the Events tab and pumps.
 	const stGlobals = { fetch: globalThis.fetch, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, window: globalThis.window, document: globalThis.document };
 	let stStage = 0;
@@ -3185,7 +3326,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 
 // --- API store: per-workspace scoping + secret refs ------------------------------------
 {
-	const { apiKey, workspaceScope, legacyApiKey, migrateLegacyApiStores, collectSecretRefs, resolveSecrets, isSecretRef, secretRef, secretId } = await import("./src/client/apistore.js");
+	const { apiKey, workspaceScope, legacyApiKey, migrateLegacyApiStores, collectSecretRefs, secretKeysOf, resolveSecrets, isSecretRef, secretRef, secretId } = await import("./src/client/apistore.js");
 	check("workspaceScope encodes a path safely", workspaceScope("/Users/me/proj") === encodeURIComponent("/Users/me/proj"), workspaceScope("/Users/me/proj"));
 	check("workspaceScope empty → global", workspaceScope("") === "global" && workspaceScope(undefined) === "global", null);
 	check("apiKey produces scoped keys", apiKey("draft", "/w") === `dsh.ce.api.draft.v2.${encodeURIComponent("/w")}`, apiKey("draft", "/w"));
@@ -3213,6 +3354,50 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	check("resolveSecrets substitutes known refs", resolved.auth.token === "real-token" && resolved.auth.pass === "keep" && resolved.envs[0].vars[0].value === "real-pass", resolved);
 	check("resolveSecrets unknown ref → empty string", resolveSecrets({ auth: { token: "secret:gone" } }, {}).auth.token === "", null);
 	check("resolveSecrets does not mutate input", (() => { const o = { auth: { token: "secret:x" } }; resolveSecrets(o, { x: "y" }); return o.auth.token; })() === "secret:x", null);
+	check("secretKeysOf pairs every marker with its stable key", JSON.stringify(secretKeysOf({ auth: { token: "secret:t1", pass: "plain" }, envs: [{ id: "e1", vars: [{ name: "DB", value: "secret:e2" }, { name: "P", value: "plain" }] }] })) === '[["auth.token","t1"],["env:e1:DB","e2"]]', secretKeysOf({ auth: { token: "secret:t1" } }));
+}
+
+// --- A vaulted snapshot never reaches localStorage as plaintext --------------------
+{
+	const { apiKey } = await import("./src/client/apistore.js");
+	const store = new Map();
+	const backups = { localStorage: globalThis.localStorage, fetch: globalThis.fetch, document: globalThis.document };
+	globalThis.localStorage = { getItem: (key) => (store.has(key) ? store.get(key) : null), setItem: (key, value) => { store.set(key, String(value)); }, removeItem: (key) => store.delete(key) };
+	globalThis.document = { addEventListener() {}, removeEventListener() {} };
+	const vaultWrites = [];
+	globalThis.fetch = async (url, options) => {
+		const body = JSON.parse(options?.body ?? "{}");
+		if (String(url).endsWith("/vault") && body.action === "set") {
+			vaultWrites.push(body.entries);
+			return { json: async () => ({ ok: true, value: { ids: Object.fromEntries((body.entries ?? []).map((entry, i) => [entry.key, `v${i}`])) } }) };
+		}
+		return { json: async () => ({ ok: true, value: String(url).endsWith("/vault") ? { values: {} } : {} }) };
+	};
+	try {
+		const renderVault = createHookRenderer(ApiView, { t: (k) => k, sessionId: "s1", useSessions: (select) => select({ byId: { s1: { cwd: "/w" } } }) }, { effects: true });
+		let tree = renderVault();
+		renderVault.flushEffects();
+		const paint = () => { tree = renderVault(); renderVault.flushEffects(); };
+		const node = (test) => collect(tree).find(test);
+		const tick = async () => { for (let i = 0; i < 5; i++) { await new Promise((resolve) => setImmediate(resolve)); paint(); } };
+		await tick();
+		node((n) => n.props.className?.startsWith("cea-config-tab") && n.children[0] === "api.auth").props.onClick(); paint();
+		node((n) => n.type === "select" && n.props["aria-label"] === "api.auth").props.onChange({ target: { value: "bearer" } }); paint();
+		node((n) => n.props["aria-label"] === "api.authToken").props.onChange({ target: { value: "ghp_plain_token" } }); paint();
+		await tick();
+		const draft = JSON.parse(store.get(apiKey("draft", "/w")) ?? "null");
+		check("the stored draft holds the vault ref, never the plaintext token", draft?.auth?.token === "secret:v0" && !JSON.stringify(draft).includes("ghp_plain_token"), draft?.auth);
+		check("a re-persist reuses the vault id instead of minting a second secret", vaultWrites.length > 0 && vaultWrites.at(-1)[0].key === "auth.token" && vaultWrites.at(-1)[0].id === "v0", vaultWrites);
+		// History and favorites are written from pane state: a row resolved for
+		// display must not be the thing that lands in storage on the next send.
+		node((n) => n.props.className === "ce-input cea-url").props.onChange({ target: { value: "http://secret.test" } }); paint();
+		node((n) => n.props.className === "ce-sk-btn cea-send").props.onClick();
+		for (let i = 0; i < 8; i++) { await new Promise((resolve) => setImmediate(resolve)); paint(); }
+		check("no store ever holds the plaintext token", ![...store.values()].some((value) => value.includes("ghp_plain_token")), [...store.keys()].filter((key) => store.get(key).includes("ghp_plain_token")));
+		renderVault.unmount();
+	} finally {
+		Object.assign(globalThis, backups);
+	}
 }
 
 // --- localStorage orphan cleanup -------------------------------------------------------
@@ -3232,21 +3417,27 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	fakeStorage._data["dsh.plugin-kit.v1.session-DEAD"] = '{"path":"dead.go"}';
 	fakeStorage._data["dsh.plugin-kit.browser.tabs.v2.session-A.tab1"] = '{"tabs":[]}';
 	fakeStorage._data["dsh.plugin-kit.browser.tabs.v2.session-DEAD.tab2"] = '{"tabs":[]}';
+	fakeStorage._data["dsh.plugin-kit.browser.page.v1.session-DEAD.legacy-browser"] = '{"url":"https://x"}';
 	fakeStorage._data["unrelated.key"] = "keep me";
 	fakeStorage._data["dsh.other-plugin.session-DEAD"] = "not ours";
 	resetOrphanCleanup(fakeStorage);
 	const removed = pruneOrphanKeys(["session-A", "session-B"], fakeStorage);
 	check("orphan cleanup removes dead session nav key", !Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-DEAD"), null);
 	check("orphan cleanup removes dead session browser tab key", !Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.browser.tabs.v2.session-DEAD.tab2"), null);
+	check("orphan cleanup removes the legacy browser page checkpoint", !Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.browser.page.v1.session-DEAD.legacy-browser"), Object.keys(fakeStorage._data));
 	check("orphan cleanup keeps live session keys", Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-A") && Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.browser.tabs.v2.session-A.tab1"), null);
 	check("orphan cleanup leaves unrelated keys untouched", fakeStorage._data["unrelated.key"] === "keep me" && fakeStorage._data["dsh.other-plugin.session-DEAD"] === "not ours", null);
-	check("orphan cleanup reports correct removal count", removed === 2, removed);
-	check("orphan cleanup sets the flag so it never runs again", fakeStorage.getItem("dsh.plugin-kit.orphans.cleaned") !== null, null);
+	check("orphan cleanup reports correct removal count", removed === 3, removed);
+	check("orphan cleanup stamps the scan", fakeStorage.getItem("dsh.plugin-kit.orphans.cleaned") !== null, null);
 	const removedAgain = pruneOrphanKeys(["session-A"], fakeStorage);
-	check("second call is a no-op (flag set)", removedAgain === 0 && Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-B"), removedAgain);
+	check("a second call inside the scan period is a no-op", removedAgain === 0 && Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-B"), removedAgain);
+	fakeStorage.setItem("dsh.plugin-kit.orphans.cleaned", String(Date.now() - 25 * 60 * 60 * 1000));
+	const rescanned = pruneOrphanKeys(["session-A"], fakeStorage);
+	check("an expired stamp lets the next activation prune again", rescanned === 1 && !Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-B"), rescanned);
 	resetOrphanCleanup(fakeStorage);
+	fakeStorage._data["dsh.plugin-kit.v1.session-C"] = '{"path":"c.go"}';
 	const removedEmpty = pruneOrphanKeys([], fakeStorage);
-	check("empty live set prunes all remaining plugin keys", removedEmpty === 3 && !Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-A") && !Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-B"), removedEmpty);
+	check("an empty live set deletes nothing and leaves the stamp unset", removedEmpty === 0 && Object.hasOwn(fakeStorage._data, "dsh.plugin-kit.v1.session-C") && fakeStorage.getItem("dsh.plugin-kit.orphans.cleaned") === null, removedEmpty);
 }
 
 // --- edit-mode helpers: gutter, Tab indent, find/replace ---------------------------------
@@ -4637,6 +4828,54 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	}
 }
 
+// --- The gRPC pane speaks the vault's value, and stores the template -----------------
+{
+	const { apiKey } = await import("./src/client/apistore.js");
+	const { RpcView } = await import("./src/client/rpc.js");
+	const store = new Map();
+	const backups = { localStorage: globalThis.localStorage, fetch: globalThis.fetch, document: globalThis.document };
+	globalThis.localStorage = { getItem: (key) => (store.has(key) ? store.get(key) : null), setItem: (key, value) => { store.set(key, String(value)); }, removeItem: (key) => store.delete(key) };
+	globalThis.document = { addEventListener() {}, removeEventListener() {} };
+	const calls = [];
+	globalThis.fetch = async (url, options) => {
+		const route = String(url).split("/").pop();
+		const body = JSON.parse(options?.body ?? "{}");
+		calls.push({ route, body });
+		if (route === "vault") return { json: async () => ({ ok: true, value: { values: { "9f3a1c": "Bearer real-token" } } }) };
+		if (route === "rpc.proto") return { json: async () => ({ ok: true, value: { methods: [{ path: "/hello.Greeter/Say", name: "Say", service: "hello.Greeter", request: "A", response: "B", sample: {} }], files: [] } }) };
+		if (route === "rpc.call") return { json: async () => ({ ok: true, value: { status: 0, statusName: "OK", ms: 3, messages: [], trailers: {} } }) };
+		return { json: async () => ({ ok: true, value: {} }) };
+	};
+	try {
+		// Legacy flat array whose credential is a vault marker, not a value.
+		store.set(apiKey("env", "/w"), JSON.stringify([{ name: "auth", value: "secret:9f3a1c", enabled: true }, { name: "addr", value: "10.0.0.1:50051", enabled: true }]));
+		store.set(apiKey("history", "/w"), "[]");
+		const draw = createHookRenderer(RpcView, { t: (key) => key, sessionId: "s1", useSessions: (select) => select({ byId: { s1: { cwd: "/w" } } }) }, { effects: true });
+		let tree = draw();
+		draw.flushEffects();
+		const paint = () => { tree = draw(); draw.flushEffects(); };
+		const node = (test) => collect(tree).find(test);
+		for (let i = 0; i < 5; i++) { await new Promise((resolve) => setImmediate(resolve)); paint(); }
+		node((n) => String(n.props?.className ?? "").includes("cerpc-host")).props.onChange({ target: { value: "{{addr}}" } }); paint();
+		node((n) => n.props?.placeholder === "proto/hello.proto").props.onChange({ target: { value: "proto/hello.proto" } }); paint();
+		node((n) => n.type === "button" && n.children?.[0] === "rpc.load").props.onClick();
+		for (let i = 0; i < 5; i++) { await new Promise((resolve) => setImmediate(resolve)); paint(); }
+		// One metadata row that reads `{{auth}}` from the active environment.
+		node((n) => n.type === "button" && n.children?.[0] === "＋").props.onClick(); paint();
+		node((n) => n.props.className === "ce-input cerpc-meta-name").props.onChange({ target: { value: "authorization" } }); paint();
+		node((n) => n.props.className === "ce-input cerpc-meta-value").props.onChange({ target: { value: "{{auth}}" } }); paint();
+		node((n) => n.type === "button" && String(n.children?.[0]).includes("rpc.invoke")).props.onClick();
+		for (let i = 0; i < 6; i++) { await new Promise((resolve) => setImmediate(resolve)); paint(); }
+		const call = calls.find((entry) => entry.route === "rpc.call");
+		check("the gRPC pane resolves secret refs instead of sending the marker", call?.body.metadata.authorization === "Bearer real-token" && call?.body.url === "grpc://10.0.0.1:50051", { meta: call?.body.metadata, url: call?.body.url });
+		const row = JSON.parse(store.get(apiKey("history", "/w")))[0];
+		check("its history row keeps the template, so no resolved secret is stored", row.request.address === "grpc://{{addr}}" && row.request.metadata[0].value === "{{auth}}" && !JSON.stringify(row).includes("real-token"), row.request);
+		draw.unmount();
+	} finally {
+		Object.assign(globalThis, backups);
+	}
+}
+
 // --- Legacy gRPC pages fold into the workbench -------------------------------------
 {
 	const { migrateLegacyRpcTabs, WORKBENCH_KIND } = await import("./src/client/migrate.js");
@@ -4723,6 +4962,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 
 	check("variables are substituted by name", interpolateVariables("grpc://{{host}}:{{ port }}/x", { host: "h", port: "50051" }) === "grpc://h:50051/x", interpolateVariables("grpc://{{host}}:{{ port }}/x", { host: "h", port: "50051" }));
 	check("an unknown variable is left visible instead of becoming empty", interpolateVariables("{{a}}/{{b}}", { a: "1" }) === "1/{{b}}", interpolateVariables("{{a}}/{{b}}", { a: "1" }));
+	check("inherited keys never interpolate", interpolateVariables("{{constructor}}/{{toString}}/{{__proto__}}", { a: "1" }) === "{{constructor}}/{{toString}}/{{__proto__}}" && interpolateVariables("{{hasOwnProperty}}", {}) === "{{hasOwnProperty}}", interpolateVariables("{{constructor}}", { a: "1" }));
 	check("interpolation touches nested values", JSON.stringify(interpolateDeep({ name: "{{who}}", list: ["{{who}}", 3] }, { who: "bob" })) === '{"name":"bob","list":["bob",3]}' && interpolateDeep(5, {}) === 5, null);
 	check("only the active environment's enabled variables apply", (() => {
 		const store = { activeId: "e2", envs: [
@@ -4733,6 +4973,47 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		return vars.host === "right" && vars.off === undefined && Object.keys(vars).length === 1;
 	})(), null);
 	check("no active environment yields no variables", Object.keys(activeVariables({ envs: [], activeId: null })).length === 0 && Object.keys(activeVariables(null)).length === 0, null);
+
+	// The shared-key writers, tested through a fake area: a cap or a clear belongs
+	// to one protocol and must never reach across to the other pane's rows.
+	const { readScopedRows, writeScopedRows, clearScopedRows } = await import("./src/client/apistore.js");
+	const sharedStore = new Map();
+	const sharedFake = { getItem: (key) => (sharedStore.has(key) ? sharedStore.get(key) : null), setItem: (key, value) => { sharedStore.set(key, String(value)); } };
+	writeScopedRows("k", [{ id: "g1", ts: 5, protocol: "grpc" }], "grpc", sharedFake);
+	writeScopedRows("k", Array.from({ length: HISTORY_CAP }, (_, i) => ({ id: `h${i}`, ts: 100 - i })), "http", sharedFake);
+	check("writing one protocol's capped slice keeps the other's rows", readScopedRows("k", "grpc", sharedFake).length === 1 && readScopedRows("k", "http", sharedFake).length === HISTORY_CAP, sharedStore.get("k")?.length);
+	check("clearing one protocol empties only its slice", clearScopedRows("k", "http", sharedFake).length === 1 && readScopedRows("k", "http", sharedFake).length === 0 && readScopedRows("k", "grpc", sharedFake).length === 1, sharedStore.get("k"));
+
+	// Both panes write one key, so an HTTP write must not run the shared list
+	// through the HTTP cap: a gRPC row sitting below it used to fall off the end.
+	const { apiKey } = await import("./src/client/apistore.js");
+	const shared = Array.from({ length: HISTORY_CAP + 5 }, (_, i) => ({ id: `h${i}`, ts: 1000 - i, method: "GET", url: `http://a${i}` }));
+	shared.push({ id: "g-last", ts: 1, protocol: "grpc", request: { method: "/svc.M", address: "grpc://b" } });
+	const sliceStore = new Map();
+	const sliceBackups = { localStorage: globalThis.localStorage, fetch: globalThis.fetch, document: globalThis.document };
+	globalThis.localStorage = { getItem: (key) => (sliceStore.has(key) ? sliceStore.get(key) : null), setItem: (key, value) => { sliceStore.set(key, String(value)); }, removeItem: (key) => sliceStore.delete(key) };
+	globalThis.document = { addEventListener() {}, removeEventListener() {} };
+	globalThis.fetch = async (url) => ({ json: async () => ({ ok: true, value: String(url).endsWith("/api.send") ? { status: 200, headers: [], text: "ok", ms: 1, size: 2 } : {} }) });
+	try {
+		sliceStore.set(apiKey("history", "/w"), JSON.stringify(shared));
+		const renderSlice = createHookRenderer(ApiView, { t: (k) => k, sessionId: "s1", useSessions: (select) => select({ byId: { s1: { cwd: "/w" } } }) }, { effects: true });
+		let sliceTree = renderSlice();
+		renderSlice.flushEffects();
+		const slicePaint = () => { sliceTree = renderSlice(); renderSlice.flushEffects(); };
+		const sliceNode = (test) => collect(sliceTree).find(test);
+		for (let i = 0; i < 5; i++) { await new Promise((resolve) => setImmediate(resolve)); slicePaint(); }
+		sliceNode((n) => n.props.className === "ce-input cea-url").props.onChange({ target: { value: "http://send.test" } }); slicePaint();
+		sliceNode((n) => n.props.className === "ce-sk-btn cea-send").props.onClick();
+		for (let i = 0; i < 8; i++) { await new Promise((resolve) => setImmediate(resolve)); slicePaint(); }
+		const storedRows = JSON.parse(sliceStore.get(apiKey("history", "/w")));
+		check("an HTTP send keeps the gRPC rows of the shared history", storedRows.some((row) => row.id === "g-last") && storedRows.some((row) => row.id.startsWith("h")), storedRows.length);
+		sliceNode((n) => n.props["data-ce-popup-trigger"] === "api-history").props.onClick(); slicePaint();
+		const listed = collect(sliceTree).filter((n) => n.props.className === "cea-hmain").map((n) => collect(n).find((c) => c.props.className === "cea-hurl")?.children[0]);
+		check("the HTTP pane lists its own capped slice, not the shared list", listed.length === HISTORY_CAP && !listed.some((url) => String(url).startsWith("grpc://")), listed.length);
+		renderSlice.unmount();
+	} finally {
+		Object.assign(globalThis, sliceBackups);
+	}
 }
 
 // --- The workbench shows one merged history and hands a row to its pane ---------------
@@ -5203,7 +5484,9 @@ check(
 	check("legacy API keys keep the pre-scoping names", keys.apiLegacy("draft") === "dsh.ce.api.draft.v1");
 	check("global preference keys are stable", keys.protocol() === "dsh.plugin-kit.workbench.protocol" && keys.width() === "dsh-kit.rightbar-width");
 	check("every key family declares a scope", Object.keys(KEY_SCOPES).every((kind) => ["session", "workspace", "global"].includes(KEY_SCOPES[kind])), KEY_SCOPES);
-	check("session prefixes match the session key builders", SESSION_KEY_PREFIXES.every((prefix) => keys.nav("x").startsWith(prefix) || keys.browserSub("x", "y").startsWith(prefix)), SESSION_KEY_PREFIXES);
+	const sessionKeys = [keys.nav("x"), keys.browserSub("x", "y"), keys.browserLegacyPage("x", "y")];
+	check("session prefixes match the session key builders", SESSION_KEY_PREFIXES.every((prefix) => sessionKeys.some((key) => key.startsWith(prefix))), SESSION_KEY_PREFIXES);
+	check("every session key family is on the prune list", sessionKeys.every((key) => SESSION_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))), sessionKeys);
 
 	const fake = new Map();
 	const store = {
@@ -5787,11 +6070,11 @@ check(
 		for (const line of ["func main() {", "let x: i32 = 中 + 🦀;", "  // c\n", "x := map[string]int{}", "s := \"a b\""]) {
 			const list = tokenizeLine(line, "go", 0);
 			if (list.map((run) => String(run.s ?? "")).join("") !== line) return false;
-			// Only identifier runs carry startCol; the rest are located by length, which
-			// is exactly what the overlay's offset math needs.
+			// Every run carries its own start column now; the overlay and the find
+			// highlight locate a position inside a string or comment with it.
 			let at = 1;
 			for (const run of list) {
-				if (run.word !== undefined && run.startCol !== at) return false;
+				if (run.startCol !== at) return false;
 				at += String(run.s ?? "").length;
 			}
 		}
@@ -5999,7 +6282,9 @@ check(
 	check("chordLabel renders the palette hint", chordLabel("peek-references") === "⇧F12" && chordLabel("toggle-wrap") === "⌥Z" && chordLabel("nav-back") === "⌥←", [chordLabel("peek-references"), chordLabel("nav-back")]);
 	check("an unknown command has no hint instead of a wrong one", chordLabel("no-such-command") === "", chordLabel("no-such-command"));
 
-	const resolve = (event) => resolveKey(EDITOR_CHORDS.map((e) => ({ id: e.id, combo: e.chord })), event);
+	// Fed straight from the table: mapping `chord` to another field here is what
+	// let every shortcut resolve to null while the suite stayed green.
+	const resolve = (event) => resolveKey(EDITOR_CHORDS, event, { doc: true, edit: true });
 	check("F12 means go to definition", resolve({ key: "F12" }) === "go-definition", resolve({ key: "F12" }));
 	check("⇧F12 means peek references, not definition", resolve({ key: "F12", shiftKey: true }) === "peek-references", resolve({ key: "F12", shiftKey: true }));
 	check("⌥⌘I means implementation", resolve({ key: "i", altKey: true, metaKey: true }) === "go-implementation", resolve({ key: "i", altKey: true, metaKey: true }));
@@ -6014,7 +6299,7 @@ check(
 	check("no two chords collide within a surface", ["view", "root", "edit"].every((surface) => new Set(chordsFor(surface).map((e) => formatCombo(e.chord))).size === chordsFor(surface).length), null);
 	check("every chord belongs to a known surface", EDITOR_CHORDS.every((e) => ["view", "root", "edit"].includes(e.surface)), EDITOR_CHORDS.filter((e) => !["view", "root", "edit"].includes(e.surface)));
 	check("each chord labels a real locale key", EDITOR_CHORDS.every((e) => /^[a-z][a-zA-Z.]+$/.test(e.label)), null);
-	check("the command-centre chord lives on the root surface", resolveKey(chordsFor("root").map((e) => ({ id: e.id, combo: e.chord })), { key: "p", metaKey: true, shiftKey: true }) === "command-palette", null);
+	check("the command-centre chord lives on the root surface", resolveKey(chordsFor("root"), { key: "p", metaKey: true, shiftKey: true }, { doc: true, edit: true }) === "command-palette", null);
 }
 
 // --- preview tabs: one replaceable slot, like every editor the user trusts ---------------
@@ -6368,6 +6653,84 @@ check(
 		globalThis.fetch = fetchReal;
 		globalThis.setTimeout = timeoutReal;
 	}
+}
+
+// --- regressions: the chord table, replace targeting, snippet stops, run columns ---
+{
+	const { chordsFor, resolveKey, parseCombo } = await import("./src/client/keymap.js");
+	const key = (init) => ({ code: "", key: "", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...init });
+	// The table stores `chord`, while resolveKey used to read `combo` only: every
+	// read-only-view shortcut resolved to null, and the palette still printed them.
+	const view = chordsFor("view");
+	check("a view chord resolves with the field the table actually uses", resolveKey(view, key({ key: "F12" }), { doc: true }) === "go-definition", resolveKey(view, key({ key: "F12" }), { doc: true }));
+	check("shift distinguishes peek-references from definition", resolveKey(view, key({ key: "F12", shiftKey: true }), { doc: true }) === "peek-references", null);
+	check("a data-table `when` gate is honoured", resolveKey(view, key({ key: "F12" }), { doc: false }) === null && resolveKey(view, key({ key: "ArrowLeft", altKey: true }), {}) === "nav-back", null);
+	check("every table row parses to a real combo", view.every((row) => parseCombo(row.chord) !== null) && view.length > 0, view.map((row) => row.chord));
+
+	const { findInText, replaceInText } = await import("./src/client/editmode.js");
+	const body = "user alice\nuser bob\nuser carol\n";
+	const opts = { regex: true, caseSensitive: true };
+	// The group-reference branch ran a non-global String.replace, so it always hit
+	// the FIRST match no matter which one the user was looking at.
+	const third = replaceInText(body, "user (\\w+)", "user dave", opts, 2, false);
+	check("replace-one edits the selected match, not the first", third.text === "user alice\nuser bob\nuser dave\n" && third.count === 1, third.text);
+	const grouped = replaceInText(body, "user (\\w+)", "$1!", opts, 1, false);
+	check("a group reference resolves against that match", grouped.text === "user alice\nbob!\nuser carol\n", grouped.text);
+	// `\ba|b\b` anchors only the outer alternatives, so `words` matched substrings —
+	// and the read-only view's own find wrapped the group, giving two answers.
+	const words = findInText("xfoobar bar baz foob", "foo|bar", { regex: true, words: true, caseSensitive: true });
+	check("whole-word mode anchors an alternation as a unit", words.length === 1 && words[0].start === 8, words);
+
+	const { draftDiskDiff } = await import("./src/client/draftdiff.js");
+	check("a draft differing only in its final newline is not a change", draftDiskDiff("a\nb\n", "a\nb", "f.go").identical === true, draftDiskDiff("a\nb\n", "a\nb", "f.go"));
+	check("a real one-line edit still reports +1/-1", (() => { const d = draftDiskDiff("a\nb\nc\n", "a\nB\nc\n", "f.go"); return d.add === 1 && d.del === 1 && d.identical === false; })(), null);
+
+	const { expandSnippet, nextStop } = await import("./src/client/snippet.js");
+	// A choice on a named variable went through place(), which returns before
+	// writing anything when its index is not a number — the text vanished.
+	check("a variable choice still inserts its first option", expandSnippet("use ${name|a,b|} now", {}).text === "use a now", expandSnippet("use ${name|a,b|} now", {}).text);
+	// An empty stop AT the caret matched itself forever: Tab selected 0..0,
+	// preventDefault'd, and never advanced again.
+	const stops = [{ index: 1, from: 0, to: 0 }, { index: 2, from: 3, to: 5 }];
+	check("Tab past an empty stop reaches the next one", nextStop(stops, 0).index === 2, nextStop(stops, 0));
+	check("a placeholder still to replace is selected", nextStop([{ index: 1, from: 0, to: 4 }], 0).to === 4, null);
+
+	const { tokenizeLine } = await import("./src/client/highlight.js");
+	// Only identifier runs carried a column, so the find highlight and hints were
+	// positioned from column 1 inside strings, comments and punctuation.
+	for (const line of ["x = \"foo bar\" // foo", "  // leading comment", "s := \"中文\" + 1"]) {
+		const runs = tokenizeLine(line, "go", 0);
+		let at = 1;
+		const positioned = runs.every((run) => {
+			const ok = run.startCol === at;
+			at += String(run.s ?? "").length;
+			return ok;
+		});
+		check(`every token run knows its own column: ${JSON.stringify(line)}`, positioned && runs.length > 1, runs.map((run) => [run.cls, run.s, run.startCol]));
+	}
+
+	const { createWatchLoop } = await import("./src/client/watch.js");
+	// The default scheduler accepted one argument, so `schedule(tick, backoff)`
+	// polled at 0 ms forever: a host that answered "unsupported" (or an error)
+	// turned the live-refresh loop into a request storm.
+	const delays = [];
+	let handles = 0;
+	const loop = createWatchLoop({
+		poll: async () => ({ ok: false, error: "boom" }),
+		schedule: (fn, ms) => { delays.push(ms); return ++handles; },
+		unschedule: () => {},
+	});
+	await new Promise((r) => setImmediate(r));
+	await new Promise((r) => setImmediate(r));
+	loop.stop();
+	check("a failing poll is retried with a real delay, not zero", delays.length > 0 && delays.every((ms) => Number.isFinite(ms) && ms > 0), delays);
+
+	const { tableSql } = await import("./src/client/db/format.js");
+	// The preview emitted `AS TEXT`, which MySQL has no cast target for, and left
+	// LIKE wildcards unescaped, so the copied SQL was not runnable.
+	const preview = tableSql("t", { columns: [{ name: "path" }], driver: "mysql", filter: "a_b%", limit: 100, offset: 0 });
+	check("the MySQL preview casts to a type MySQL has", preview.includes("AS CHAR") && !preview.includes("AS TEXT"), preview);
+	check("the preview escapes wildcards and names its escape byte", preview.includes("a\\\\_b\\\\%") && preview.includes("ESCAPE"), preview);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
