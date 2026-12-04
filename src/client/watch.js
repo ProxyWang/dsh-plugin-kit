@@ -30,7 +30,7 @@ export function docAction(paths, docPath, dirty) {
  * Drives the poll cycle. `poll(body)` must resolve to the api() envelope.
  * The loop starts immediately and is idempotent until stop() is called.
  */
-export function createWatchLoop({ poll, onChanges, onReset, onUnsupported, schedule = (fn) => setTimeout(fn, 0), unschedule = clearTimeout, maxBackoffMs = 60_000, supportedRetryMs = 30_000 }) {
+export function createWatchLoop({ poll, onChanges, onReset, onUnsupported, schedule = (fn, ms) => setTimeout(fn, Number.isFinite(ms) ? ms : 0), unschedule = clearTimeout, maxBackoffMs = 60_000, supportedRetryMs = 30_000 }) {
 	let stopped = false;
 	let since = -1; // -1 asks the host for the baseline cursor
 	let timer = null;
