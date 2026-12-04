@@ -15737,6 +15737,10 @@ function raiseTab(sidebarRight, tabId, kind) {
   }
 }
 function openToolTab(sidebarRight, kind, target) {
+  if (!target || target.paneId === void 0) {
+    sidebarRight.openTab(kind);
+    return;
+  }
   try {
     sidebarRight.openTabFromTarget(kind, target);
   } catch (error) {

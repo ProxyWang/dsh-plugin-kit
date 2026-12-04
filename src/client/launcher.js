@@ -109,11 +109,21 @@ export function raiseTab(sidebarRight, tabId, kind) {
 }
 
 /**
- * Open a tool page for the current target, falling back to the kind table when the
- * host's own target path lands on a row it no longer has (`openTabFromTarget` raises
- * a matching floated tab, and that raise is exactly what can be refused).
+ * Open a tool page for the current target.
+ *
+ * `openTabFromTarget` starts with `isTargetCurrent(target)`, which compares paneId,
+ * host, tabId and the navigation revision — and a target without a tabId is only
+ * "current" when that pane is EMPTY. So a hand-built fallback target silently does
+ * nothing once any other tab sits in the pane. Two cases therefore bypass it and
+ * place by kind instead (`openTab` resolves the live session itself):
+ *   - the target carries no paneId, i.e. it came from the ghost-tab fallback;
+ *   - the host refuses the target's own row as a missing occurrence.
  */
 export function openToolTab(sidebarRight, kind, target) {
+	if (!target || target.paneId === undefined) {
+		sidebarRight.openTab(kind);
+		return;
+	}
 	try {
 		sidebarRight.openTabFromTarget(kind, target);
 	} catch (error) {

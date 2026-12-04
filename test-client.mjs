@@ -709,6 +709,28 @@ check("native automation panel selection remains untouched", selectedLeftPanel =
 		currentTarget({ commandTarget: () => { throw Error("sidebarRight: permission denied"); }, mounted: { getSnapshot: () => "s" } });
 	} catch (error) { otherThrown = String(error.message); }
 	check("an unrelated commandTarget failure is rethrown", otherThrown.includes("permission denied"), otherThrown);
+	// The regression this fallback introduced: a target with no paneId is only
+	// "current" for an EMPTY pane, so openTabFromTarget silently did nothing after
+	// any tab had been closed into that pane — first open worked, reopening did not.
+	{
+		const { openToolTab: placeTool } = await import("./src/client/launcher.js");
+		const placed = [];
+		let targetCalls = 0;
+		const hostLike = {
+			openTabFromTarget(kind, target) {
+				targetCalls++;
+				// Mirrors isTargetCurrent: no tabId means the pane must be empty.
+				if (target.paneId === undefined) return;
+				placed.push({ viaTarget: kind });
+			},
+			openTab(kind) { placed.push({ openTab: kind }); },
+		};
+		placeTool(hostLike, "code", { sessionId: "s" });
+		check("a paneless target places by kind instead of silently doing nothing", placed.length === 1 && placed[0].openTab === "code" && targetCalls === 0, { placed, targetCalls });
+		placed.length = 0; targetCalls = 0;
+		placeTool(hostLike, "code", { sessionId: "s", paneId: "right", host: "dock" });
+		check("a full target still uses the host's own path", targetCalls === 1 && placed[0]?.viaTarget === "code", { placed, targetCalls });
+	}
 	let activeId = "other";
 	let listed = [{ id: "tab6", kind: "code" }];
 	const staleSidebar = {
