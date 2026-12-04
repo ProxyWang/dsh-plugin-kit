@@ -15764,7 +15764,9 @@ function makeBrowserOpener(sidebarRight, now = Date.now) {
     const sessionId = sidebarRight.mounted?.getSnapshot?.();
     if (sessionId !== void 0 && typeof sidebarRight.focus === "function") {
       const tabs = typeof sidebarRight.tabsIn === "function" ? sidebarRight.tabsIn(sessionId) : sidebarRight.openTabs?.getSnapshot?.()?.filter((tab) => tab.sessionId === sessionId) ?? [];
-      const existing = tabs.find((tab) => tab.kind === "browser");
+      const browsers = tabs.filter((tab) => tab.kind === "browser");
+      const activeId = sidebarRight.active?.()?.id;
+      const existing = browsers.find((tab) => (tab.id ?? tab.tabId) === activeId) ?? browsers.at(-1);
       if (existing) {
         if (sidebarRight.isExpanded?.() === false) sidebarRight.toggleExpanded();
         raiseTab(sidebarRight, existing.id ?? existing.tabId, "browser");

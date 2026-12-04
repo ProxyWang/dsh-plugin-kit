@@ -975,6 +975,29 @@ const inventoryFocus = [];
 const inventoryOpen = makeBrowserOpener({ mounted: { getSnapshot: () => "A" }, openTabs: { getSnapshot: () => [{ sessionId: "B", kind: "browser", tabId: "foreign" }, { sessionId: "A", kind: "browser", tabId: "floated" }] }, focus: (id) => inventoryFocus.push(id), openTab: () => { throw new Error("must focus existing browser"); } });
 inventoryOpen();
 check("browser reuse falls back to public open-tab inventory", inventoryFocus[0] === "floated", inventoryFocus);
+// Several browser pages coexist (the kind is multiple: true). The launcher and the
+// rail must pick the SAME one: the active instance, else the most recent. `find`
+// took the first tab, so the two entry points could land on different pages.
+{
+	const picked = [];
+	const many = [
+		{ id: "b-first", kind: "browser" },
+		{ id: "b-middle", kind: "browser" },
+		{ id: "b-last", kind: "browser" },
+	];
+	const mk = (activeId) => makeBrowserOpener({
+		mounted: { getSnapshot: () => "A" },
+		tabsIn: () => many,
+		active: () => ({ id: activeId }),
+		isExpanded: () => true,
+		focus: (id) => picked.push(id),
+		openTab: () => { throw new Error("must reuse an existing browser page"); },
+	});
+	mk("b-middle")();
+	check("the launcher raises the ACTIVE browser instance", picked.at(-1) === "b-middle", picked);
+	mk("guide-A")();
+	check("with no active browser it raises the most recent, like the rail", picked.at(-1) === "b-last", picked);
+}
 let browserAttempts = 0;
 const retryBrowser = makeBrowserOpener({ openTab: () => { if (++browserAttempts === 1) throw new Error("not ready"); } }, () => 0);
 try { retryBrowser(); } catch {}

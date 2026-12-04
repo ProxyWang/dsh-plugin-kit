@@ -165,7 +165,12 @@ export function makeBrowserOpener(sidebarRight, now = Date.now) {
 			const tabs = typeof sidebarRight.tabsIn === "function"
 				? sidebarRight.tabsIn(sessionId)
 				: sidebarRight.openTabs?.getSnapshot?.()?.filter((tab) => tab.sessionId === sessionId) ?? [];
-			const existing = tabs.find((tab) => tab.kind === "browser");
+			// Same choice the rail router makes: the ACTIVE instance when it is one of
+			// ours, otherwise the most recently opened. `find` took the first tab, so
+			// the launcher and the rail could land on different browser pages.
+			const browsers = tabs.filter((tab) => tab.kind === "browser");
+			const activeId = sidebarRight.active?.()?.id;
+			const existing = browsers.find((tab) => (tab.id ?? tab.tabId) === activeId) ?? browsers.at(-1);
 			if (existing) {
 				if (sidebarRight.isExpanded?.() === false) sidebarRight.toggleExpanded();
 				raiseTab(sidebarRight, existing.id ?? existing.tabId, "browser");

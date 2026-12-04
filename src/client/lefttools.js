@@ -123,12 +123,17 @@ export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, 
 			const existing = matching.find((tab) => (tab.id ?? tab.tabId) === (active?.id ?? active?.tabId)) ?? matching.at(-1);
 			if (existing) {
 				const tabId = existing.id ?? existing.tabId;
-				// VS Code activity-bar semantics, but only for OUR tabs: the page you
-				// are looking at collapses when its rail icon is clicked again (the
-				// host's close rule then reveals the next tab, or closes the column
-				// when nothing is left); a hidden or background tab is simply revealed.
-				// Host kinds (terminal) keep pure reach behaviour — toggling another
-				// plugin's page is not ours to decide.
+				// VS Code activity-bar semantics, but only for the SINGLE-INSTANCE pages
+				// this plugin owns (code / api / skills / db): clicking the rail icon of
+				// the page you are looking at collapses it, and the host's close rule then
+				// reveals the next tab or closes the column. A hidden or background tab is
+				// simply revealed.
+				// Two kinds deliberately keep pure reach behaviour:
+				//   - terminal belongs to another bundle; closing its page is not ours to
+				//     decide, and the rail must not veto a close it does not own;
+				//   - browser is ours but `multiple: true`, so several pages coexist and
+				//     "the matching tab" is ambiguous — collapsing one would shut a page
+				//     the user may still be reading. It raises the active instance instead.
 				const ours = mirroredKinds.has(tool.kind);
 				const surface = ours ? { expanded: sidebarRight.isExpanded(), activeTabId: sidebarRight.active?.()?.id } : null;
 				if (ours && planToolClick(tool.kind, existing, surface) === "close") {
