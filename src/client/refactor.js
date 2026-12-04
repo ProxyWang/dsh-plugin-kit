@@ -59,15 +59,19 @@ export function applyToLocal(text, textEdits, caret) {
 	const source = text ?? "";
 	const edits = textEdits ?? [];
 	const done = applyTextEdits(source, edits);
-	const starts = lineStarts(source);
 	const at = Math.max(0, Math.min(caret ?? 0, source.length));
+	// `done.done` is rightmost-first, so walking it backwards visits the applied
+	// edits in buffer order and their deltas accumulate. Counting only the applied
+	// ones matters: a skipped edit wrote nothing and must not shift the caret.
 	let next = at;
-	for (const edit of edits) {
-		const from = positionToOffset(starts, source, edit.line ?? 1, edit.col ?? 1);
-		const to = positionToOffset(starts, source, edit.endLine ?? edit.line ?? 1, edit.endCol ?? edit.col ?? 1);
-		const length = (edit.text ?? "").length;
-		if (to <= at) next += length - (to - from); // fully before the caret
-		else if (from <= at && at < to) next = at - (at - from) + length; // inside: land after the new text
+	for (const item of done.done.slice().reverse()) {
+		if (item.t <= at) { next += item.n.length - (item.t - item.s); continue; }
+		if (item.s <= at && at < item.t) {
+			// The caret was inside the renamed span: land after the new text, and
+			// nothing further left of it can add to the shift (edits are sorted).
+			next = item.s + (next - at) + item.n.length;
+			break;
+		}
 	}
 	return { text: done.text, caret: Math.max(0, Math.min(next, done.text.length)), applied: done.applied, skipped: done.skipped };
 }

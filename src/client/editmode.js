@@ -73,6 +73,20 @@ export function handleTabIndent(text, start, end, shift) {
 }
 
 /**
+ * The find pattern, built one way for both finding and replacing.
+ *
+ * `words` wraps in `(?:…)`: `\ba|b\b` anchors only the outer alternatives, so an
+ * alternation under a word boundary silently matched substrings (the read-only
+ * view already wrapped this way — the edit path must agree with it or the two
+ * find widgets report different match lists for the same query).
+ */
+function findPattern(query, opts = {}) {
+	const escaped = opts.regex ? String(query) : String(query).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const wrapped = opts.words ? `\\b(?:${escaped})\\b` : escaped;
+	return { source: wrapped, flags: opts.caseSensitive ? "" : "i" };
+}
+
+/**
  * Find all occurrences of a query in text, returning [{start, end}] ranges.
  * Supports regex, case-sensitive and whole-word modes (same flags as the
  * read-only find widget).
@@ -84,12 +98,10 @@ export function handleTabIndent(text, start, end, shift) {
  */
 export function findInText(text, query, opts = {}) {
 	if (!query) return [];
-	const flags = (opts.caseSensitive ? "" : "i") + (opts.regex ? "" : "");
+	const { source, flags } = findPattern(query, opts);
 	let pattern;
 	try {
-		const escaped = opts.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		const wrapped = opts.words ? `\\b${escaped}\\b` : escaped;
-		pattern = new RegExp(wrapped, flags + "g");
+		pattern = new RegExp(source, flags + "g");
 	} catch { return []; }
 	const ranges = [];
 	let m;
@@ -115,35 +127,26 @@ export function findInText(text, query, opts = {}) {
 export function replaceInText(text, query, replacement, opts = {}, idx = 0, all = false) {
 	const ranges = findInText(text, query, opts);
 	if (ranges.length === 0) return { text, count: 0 };
-	// For regex replacements with group references, use the native replace.
-	if (opts.regex && replacement.includes("$") && /\$\d/.test(replacement)) {
-		try {
-			const flags = (opts.caseSensitive ? "" : "i") + (all ? "g" : "");
-			const pattern = new RegExp(query, flags);
-			const result = all ? text.replace(pattern, replacement) : text.replace(pattern, replacement);
-			const count = all ? (text.match(pattern) ?? []).length : (result !== text ? 1 : 0);
-			return { text: result, count };
-		} catch { /* fall through to manual replacement */ }
+	const targets = all ? ranges : idx >= 0 && idx < ranges.length ? [ranges[idx]] : [];
+	if (targets.length === 0) return { text, count: 0 };
+	// The engine runs per MATCHED RANGE, so $1/$& resolve against the occurrence
+	// the user is looking at. A whole-string replace without `g` would hit the
+	// first match regardless of `idx`, and with `g` it would replace every match.
+	const { source, flags } = findPattern(query, opts);
+	let pattern = null;
+	try { pattern = new RegExp(source, flags); } catch { pattern = null; }
+	let result = "";
+	let pos = 0;
+	let count = 0;
+	for (const r of targets) {
+		result += text.slice(pos, r.start);
+		const matched = text.slice(r.start, r.end);
+		result += opts.regex && pattern !== null ? matched.replace(pattern, replacement) : expandReplacement(replacement, matched, opts.regex);
+		pos = r.end;
+		count++;
 	}
-	if (all) {
-		let result = "";
-		let pos = 0;
-		let count = 0;
-		for (const r of ranges) {
-			result += text.slice(pos, r.start);
-			result += expandReplacement(replacement, text.slice(r.start, r.end), opts.regex);
-			pos = r.end;
-			count++;
-		}
-		result += text.slice(pos);
-		return { text: result, count };
-	}
-	if (idx < 0 || idx >= ranges.length) return { text, count: 0 };
-	const r = ranges[idx];
-	const before = text.slice(0, r.start);
-	const after = text.slice(r.end);
-	const expanded = expandReplacement(replacement, text.slice(r.start, r.end), opts.regex);
-	return { text: before + expanded + after, count: 1 };
+	result += text.slice(pos);
+	return { text: result, count };
 }
 
 /** Expand $1/$& group references in a replacement string. */

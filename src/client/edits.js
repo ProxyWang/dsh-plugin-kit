@@ -28,7 +28,7 @@ const WORD_RE = /[\p{L}\p{N}_$]/u;
  *   skipped rather than guessed at (conforming servers never overlap).
  */
 export function applyTextEdits(text, edits) {
-	if (!Array.isArray(edits) || edits.length === 0) return { text, applied: 0, skipped: 0 };
+	if (!Array.isArray(edits) || edits.length === 0) return { text, applied: 0, skipped: 0, done: [] };
 	const starts = lineStarts(text);
 	const at = (line, col) => positionToOffset(starts, text, line, col);
 	const items = edits
@@ -39,6 +39,7 @@ export function applyTextEdits(text, edits) {
 	let floor = Infinity;
 	let applied = 0;
 	let skipped = 0;
+	const done = [];
 	for (const item of items) {
 		if (item.t > floor) {
 			skipped += 1;
@@ -47,8 +48,11 @@ export function applyTextEdits(text, edits) {
 		out = out.slice(0, item.s) + item.n + out.slice(item.t);
 		floor = item.s;
 		applied += 1;
+		done.push(item);
 	}
-	return { text: out, applied, skipped };
+	// `done` is in buffer order (rightmost first): a caller moving a caret through
+	// the edits needs exactly this list to replay the shifts that really landed.
+	return { text: out, applied, skipped, done };
 }
 
 /**
@@ -98,7 +102,10 @@ export function applyCompletion(item, text, offset, values = {}, mode = "insert"
 	let applied = 0;
 	let skipped = 0;
 	for (const edit of sorted) {
-		if (edit.t > floor) {
+		// Two ways to be unusable: it overlaps a side edit already applied, or it
+		// intersects the insertion range itself — writing there would be undone by
+		// the insertion (or would shift the offset map under it).
+		if (edit.t > floor || (edit.t > main.start && edit.s < main.end)) {
 			skipped += 1;
 			continue;
 		}

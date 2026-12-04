@@ -89,6 +89,20 @@ function warmLanguage(cwd, path, onState) {
 	}).catch(() => { warmedFiles.delete(key); });
 }
 
+/**
+ * Whether a loaded document may be edited and saved.
+ *
+ * A `truncated` buffer is only the file's PREFIX: the host caps a read at
+ * READ_CAP (4 MiB), its write cap is larger (8 MiB), and the mtime we loaded
+ * still matches, so saving it would silently chop the file down to the prefix.
+ * Editing must be refused, not warned about — the same rule `fs.applyEdits`
+ * applies host-side.
+ */
+function editableDoc(d) {
+	return Boolean(d) && !d.truncated && !d.image
+		&& String(d.raw ?? "").length <= 2 * 1024 * 1024 && (d.lines?.length ?? 0) <= 50000;
+}
+
 export function CodeBody(props) {
 	const { useTabInfo, sessionId, useSessions, t, right } = props;
 	const tabInfo = useTabInfo ? useTabInfo() : null;
@@ -226,6 +240,7 @@ export function CodeBody(props) {
 	const docRef = useRef(null);
 	const cursorRef = useRef(null);
 	const modeRef = useRef("code"); // code | diff
+	const savingRef = useRef(false); // one fs.write in flight per editor
 	const openSeqRef = useRef(0);
 	const noticeTimer = useRef(null);
 	const peekRef = useRef(null);
@@ -779,6 +794,13 @@ export function CodeBody(props) {
 			const lines = text.split("\n");
 			if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
 			const entry = { path, lines, states: buildLineStates(lines, langFor(path)), truncated: res.value.truncated, raw: text, mtimeMs: res.value.mtimeMs };
+			hoverNonce.current++;
+			if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; }
+			// A background refresh of ANOTHER tab must not move the visible editor.
+			// Switching tabs re-reads from disk (switchTab → openFile), so the only
+			// effect here would be hijacking the document on screen and leaving edit
+			// mode — which discards a rename draft the caller just wrote into it.
+			if (opts?.background && docRef.current?.path !== path) return entry;
 			peekNonce.current++;
 			setPeek(null);
 			setEditing(false);
@@ -788,6 +810,7 @@ export function CodeBody(props) {
 			setFileHist(null);
 			setGotoOpen(false);
 			setSymPalette(null);
+			setConflictDiff(null);
 			setPreviewOn(PREVIEW_RE.test(path));
 			const keepScroll = opts?.background ? codeRef.current?.scrollTop ?? 0 : 0;
 			setDoc(entry);
@@ -1973,6 +1996,12 @@ export function CodeBody(props) {
 	const doReplace = useCallback((all) => {
 		const d = docRef.current;
 		if (!d || !findQuery || findRe === false) return;
+		// Replace writes into the edit buffer, so it inherits every guard `startEdit`
+		// has: a truncated (prefix-only) buffer saved back would truncate the file.
+		if (!editableDoc(d)) {
+			say(t("editor.tooBig"), "error");
+			return;
+		}
 		const res = applyReplace(d.lines, findMatches, replaceText, {
 			all,
 			index: findIdx,
@@ -1987,11 +2016,14 @@ export function CodeBody(props) {
 		if (String(d.raw ?? "").endsWith("\n")) text += "\n";
 		setEditText(text);
 		setEditing(true);
+		// Same rule as startEdit: a file the user changed is no longer a preview
+		// slot, or the next preview opened would replace this tab out from under them.
+		setPreviewPath((current) => commitPreview(current, d.path));
 		say(t(all ? "replace.replacedAll" : "replace.replacedOne", { n: res.count }));
 	}, [findQuery, findRe, findMatches, findIdx, replaceText, preserveCase, say, t]);
 	const startEdit = useCallback(() => {
-		if (!doc || doc.truncated || doc.image) return;
-		if (doc.raw.length > 2 * 1024 * 1024 || doc.lines.length > 50000) {
+		if (!doc || doc.image) return;
+		if (!editableDoc(doc)) {
 			say(t("editor.tooBig"), "error");
 			return;
 		}
@@ -2002,6 +2034,17 @@ export function CodeBody(props) {
 	}, [doc, say, t]);
 	const saveEdit = useCallback((opts) => {
 		if (!doc || !editing) return;
+		// A second ⌘S while the first is in flight writes the same draft twice with
+		// the same baseMtime: the second one hits the host conflict guard and the
+		// user is told their own save was an external edit.
+		if (savingRef.current) return;
+		savingRef.current = true;
+		// Belt and braces: never write a prefix back over a whole file.
+		if (!editableDoc(doc)) {
+			say(t("editor.tooBig"), "error");
+			setEditing(false);
+			return;
+		}
 		const useFormat = formatOnSave && LSP_RE.test(doc.path);
 		// baseMtime gives optimistic concurrency: the host refuses the write
 		// when the file changed on disk since we loaded it. An explicit
@@ -2009,7 +2052,11 @@ export function CodeBody(props) {
 		// guard — the user has seen both sides and chose the draft.
 		const payload = { cwd, path: doc.path, content: editText };
 		if (typeof doc.mtimeMs === "number" && opts?.overwrite !== true) payload.baseMtime = doc.mtimeMs;
-		api(useFormat ? "fs.formatDraft" : "fs.write", payload).then((res) => {
+		const finish = (fn) => (...args) => { savingRef.current = false; fn(...args); };
+		api(useFormat ? "fs.formatDraft" : "fs.write", payload).then(finish((res) => {
+			// A save that answers after the user switched tabs must not rewrite the
+			// document now on screen, nor kick them out of its edit session.
+			if (docRef.current?.path !== doc.path) { savingRef.current = false; return; }
 			if (!res.ok) {
 				if (/modified on disk/i.test(res.error ?? "")) {
 					// Keep-editing is no longer a dead end: surface the conflict
@@ -2032,20 +2079,24 @@ export function CodeBody(props) {
 			else if (res.value.formatted) say(t("editor.savedFormatted"));
 			else if (useFormat) say(t("editor.formatSkipped"), "error");
 			else say(t("editor.saved"));
-		});
+		}));
 	}, [doc, editing, editText, cwd, say, t, formatOnSave]);
 	/** Fetch the disk side and open the draft-vs-disk diff (conflict banner). */
 	const openConflictDiff = useCallback(async () => {
 		const d = docRef.current;
 		if (!d || !cwd) return;
-		setConflictDiff({ path: d.path, text: "", add: 0, del: 0, busy: true, error: "" });
-		const res = await api("fs.read", { cwd, path: d.path });
+		const path = d.path;
+		setConflictDiff({ path, text: "", add: 0, del: 0, busy: true, error: "" });
+		const res = await api("fs.read", { cwd, path });
+		// Switching documents while this read is in flight used to paint the old
+		// file's diff above the new one.
+		if (docRef.current?.path !== path) return;
 		if (!res.ok || res.value.kind !== "text") {
 			setConflictDiff({ path: d.path, text: "", add: 0, del: 0, busy: false, error: res.ok ? t("binary") : String(res.error ?? "") });
 			return;
 		}
-		const built = draftDiskDiff(res.value.content, editText, d.path);
-		setConflictDiff({ path: d.path, ...built, busy: false, error: "" });
+		const built = draftDiskDiff(res.value.content, editText, path);
+		setConflictDiff({ path, ...built, busy: false, error: "" });
 	}, [cwd, editText, t]);
 	const cancelEdit = useCallback(() => { setEditing(false); setOverwriteArm(false); }, []);
 	// Switch an open working/branch diff to the whole-file source view with
@@ -2112,6 +2163,13 @@ export function CodeBody(props) {
 
 	const onRootKeyDown = useCallback(
 		(event) => {
+			// A field owns what is typed into it. Without this, ⌥Z / ⌘B / ⌘G pressed in
+			// the rename box ran a panel command, and dismissing the panel discarded
+			// the half-typed name. Escape and ⌘S stay live everywhere: closing a panel
+			// and saving from the editor are the whole point of those keys.
+			const inField = event.target?.tagName === "INPUT" || event.target?.isContentEditable === true;
+			const isSave = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === "KeyS";
+			if (inField && !isSave && event.key !== "Escape") return;
 			if ((event.metaKey || event.ctrlKey) && !event.altKey && event.code === "KeyF" && !event.shiftKey) {
 				if (modeRef.current === "code" && docRef.current && !editing) {
 					event.preventDefault();
@@ -2339,7 +2397,7 @@ export function CodeBody(props) {
 			// Everything else is resolved from EDITOR_CHORDS, the same table the palette
 			// prints its hints from: a key can no longer be advertised without being
 			// handled, or handled without being shown.
-			const id = resolveKey(chordsFor("view"), event);
+			const id = resolveKey(chordsFor("view"), event, { doc: Boolean(docRef.current), edit: false });
 			if (id === null) return;
 			const run = viewKeysRef.current[id];
 			if (run === undefined) return;
@@ -2419,7 +2477,9 @@ export function CodeBody(props) {
 		hoverTimer.current = setTimeout(() => {
 			hoverTimer.current = null;
 			api("lsp.request", { cwd, path, kind: "hover", line, col }).then((res) => {
-				if (hoverNonce.current !== nonce) return;
+				// The nonce covers mouse movement; the path covers a tab switch or a
+				// jump that happened while the request was in flight.
+				if (hoverNonce.current !== nonce || docRef.current?.path !== path) return;
 				const text = res.ok ? String(res.value.hover ?? "") : "";
 				if (text.trim()) setHover({ x: col, y: line, text });
 			}).catch(() => {});
@@ -2450,9 +2510,13 @@ export function CodeBody(props) {
 	}, [tab, refreshGit, loadFile]);
 
 	useEffect(() => () => {
-		if (noticeTimer.current) clearTimeout(noticeTimer.current);
-		if (autoMarksTimer.current) clearTimeout(autoMarksTimer.current);
-		if (hoverTimer.current) clearTimeout(hoverTimer.current);
+		for (const timer of [noticeTimer, autoMarksTimer, hoverTimer, paletteTimer, compTimer, semTimer, hintTimer, searchTimer]) {
+			if (timer.current) clearTimeout(timer.current);
+			timer.current = null;
+		}
+		// A drag that never saw its mouseup (the tab closed mid-drag) would leave two
+		// window listeners writing rail width through a dead component.
+		endRailDrag.current?.();
 	}, []);
 
 	// Keep the active tab visible in the (horizontally scrollable) strip.
@@ -2496,7 +2560,7 @@ export function CodeBody(props) {
 	// builder and skips them entirely.
 	const visible = useMemo(
 		() => (wrapOn ? null : computeVisible({ doc, scroll, viewport, diagByLine, flash, current: currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null })),
-		[wrapOn, doc, scroll, viewport, diagByLine, flash, currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit],
+		[wrapOn, doc, scroll, viewport, diagByLine, flash, currentFind, diffMarks, delAnchors, delGroups, t, blameOn, blame, openCommit, hintsOn, hintRows, semOn, semRows],
 	);
 
 	const gutter = useMemo(
@@ -2506,7 +2570,7 @@ export function CodeBody(props) {
 
 	const wrapDoc = useMemo(
 		() => (wrapOn ? computeWrapRows({ doc, flash, current: currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, onDelPreview: setDelPreview, hints: hintsOn ? hintRows : null, semantic: semOn ? semRows?.lines : null }) : null),
-		[wrapOn, doc, flash, currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t],
+		[wrapOn, doc, flash, currentFind, diffMarks, delAnchors, delGroups, cursor, findLines, t, hintsOn, hintRows, semOn, semRows],
 	);
 
 	const statusTitle = (status.state === "error" ? `${t("status.error")}: ${status.message}` : status.state === "starting" ? t("status.starting") : status.state === "ready" ? t("status.ready") : t("status.off")) + (status.progress ? ` · ${status.progress}` : "");
@@ -2545,7 +2609,7 @@ export function CodeBody(props) {
 		{ id: "replace", icon: "⇄", label: t("command.replace"), chord: "replace-in-file", hint: "", keywords: "replace substitute regex refactor rename 替换", run: () => { if (modeRef.current === "code" && docRef.current && !editing && !docRef.current.image) { setFindOpen(true); setReplaceOpen(true); } else say(t("command.replaceUnavailable"), "error"); } },
 		{ id: "runtest", icon: "▶", label: t("task.runTest"), chord: "", hint: "", keywords: "run test go test cargo test 运行测试 测试", run: () => void runTestHere() },
 		{ id: "problems", icon: "⚠", label: t("command.problems"), chord: "problems", hint: "", keywords: "problems diagnostics errors warnings linter build 诊断 报错", run: toggleProblems },
-		{ id: "completion", icon: "◈", label: t("comp.command"), chord: "trigger-completion", hint: "", keywords: "complete completion intellisense suggest 补全 自动", run: () => { if (!editing) { setEditing(true); setEditText(doc?.raw ?? ""); } requestAnimationFrame(() => void openCompletions(2)); } },
+		{ id: "completion", icon: "◈", label: t("comp.command"), chord: "trigger-completion", hint: "", keywords: "complete completion intellisense suggest 补全 自动", run: () => { if (!editing) { if (!editableDoc(doc)) return; startEdit(); } requestAnimationFrame(() => void openCompletions(2)); } },
 		{ id: "rename", icon: "✎", label: t("rename.command"), chord: "rename-symbol", hint: "", keywords: "rename symbol refactor 重命名 改名", run: startRename },
 		{ id: "quickfix", icon: "⚡", label: t("fix.command"), chord: "quick-fix", hint: "", keywords: "quick fix code action lightbulb source organize imports 修复 快速操作", run: () => void openQuickFixes() },
 		{ id: "reopen-tab", icon: "↺", label: t("command.reopenTab"), chord: "reopen-tab", hint: "", keywords: "reopen closed tab undo close editor 恢复 关闭", run: reopenClosedTab },
@@ -2563,7 +2627,7 @@ export function CodeBody(props) {
 			try { writeRaw(keys.liveRefresh(), next ? "on" : "off"); } catch { /* storage may be denied */ }
 			say(t(next ? "watch.on" : "watch.off"));
 		} },
-		{ id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, chord: "format-document", hint: "", keywords: "format on save prettier gofmt eslint tidy 格式化", run: () => {
+		{ id: "format", icon: "⌘.", label: `${t("command.formatOnSave")} — ${t(formatOnSave ? "watch.state.on" : "watch.state.off")}`, chord: "toggle-format-on-save", hint: "", keywords: "format on save prettier gofmt eslint tidy 格式化", run: () => {
 			const next = !formatOnSave;
 			setFormatOnSave(next);
 			try { writeRaw(keys.formatOnSave(), next ? "on" : "off"); } catch { /* storage may be denied */ }
@@ -2573,6 +2637,7 @@ export function CodeBody(props) {
 		} }].map((row) => (row.chord ? { ...row, hint: chordLabel(row.chord) } : row)),
 		[t, refreshGit, openSearch, openPalette, toggleWrap, toggleHints, toggleSemantic, runTestHere, openInSplit, floatThisTab, say, loadFile, dismissPanels, editing, toggleProblems, reopenClosedTab, closeTabs, tabs, liveOn, cwd, formatOnSave, openCompare, openTasks, findReferences, doJump]);
 
+	const endRailDrag = useRef(null);
 	const startRailDrag = useCallback((event) => {
 		event.preventDefault();
 		const startX = event.clientX;
@@ -2581,7 +2646,9 @@ export function CodeBody(props) {
 		const up = () => {
 			window.removeEventListener("mousemove", move);
 			window.removeEventListener("mouseup", up);
+			endRailDrag.current = null;
 		};
+		endRailDrag.current = up;
 		window.addEventListener("mousemove", move);
 		window.addEventListener("mouseup", up);
 	}, [railW]);
@@ -3218,7 +3285,7 @@ export function CodeBody(props) {
 						t,
 						diagnostics,
 						workspaceFiles: workspaceDiag,
-						onPick: (item) => { setProblemsOpen(false); if (item._file && cwd) { const parts = item._file.split("/"); const path = parts.length >= 2 ? parts.slice(-2).join("/") : item._file; void openFile(path, item.line, item.col, true, { line: item.line, col: item.col, word: "" }); } else revealPosition(item.line, item.col, ""); },
+						onPick: (item) => { setProblemsOpen(false); if (item._path || item._file) { void openFile(item._path ?? item._file, item.line, item.col, true, { line: item.line, col: item.col, word: "" }); } else revealPosition(item.line, item.col, ""); },
 						onClose: () => setProblemsOpen(false),
 					})
 					: null,
