@@ -362,10 +362,9 @@ function activePairs(pairs) {
 	return (pairs ?? []).filter((p) => p?.enabled !== false && String(p?.name ?? "").trim() !== "");
 }
 
-function upsertHeader(list, name, value) {
-	const found = list.find((hd) => hd.name.toLowerCase() === name.toLowerCase());
-	if (found) found.value = value;
-	else list.push({ name, value });
+/** Append only when absent: an implied Content-Type must not overwrite a hand-written one, as in toCurl. */
+function addHeaderIfMissing(list, name, value) {
+	if (!list.some((hd) => hd.name.toLowerCase() === name.toLowerCase())) list.push({ name, value });
 }
 
 /**
@@ -391,11 +390,11 @@ export function resolveRequest(state, envMap) {
 	const bodyType = state?.bodyType || "none";
 	if (bodyType === "raw") {
 		body = substituteVars(String(state?.body ?? ""), env);
-		upsertHeader(headers, "Content-Type", SUB_CT[state?.rawSub] ?? "text/plain");
+		addHeaderIfMissing(headers, "Content-Type", SUB_CT[state?.rawSub] ?? "text/plain");
 	} else if (bodyType === "form") {
 		body = new URLSearchParams(activePairs(state?.formPairs)
 			.map((p) => [String(p.name).trim(), substituteVars(String(p.value ?? ""), env)])).toString();
-		upsertHeader(headers, "Content-Type", "application/x-www-form-urlencoded");
+		addHeaderIfMissing(headers, "Content-Type", "application/x-www-form-urlencoded");
 	} else if (bodyType === "multipart") {
 		multipart = activePairs(state?.formPairs)
 			.map((p) => ({ name: String(p.name).trim(), value: substituteVars(String(p.value ?? ""), env) }));

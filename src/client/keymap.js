@@ -158,17 +158,19 @@ export function matchesCombo(combo, event) {
  * modifiers) wins, so one pass over an unordered table cannot let `F12` steal
  * `⇧F12` on a machine where the events arrive in the other order.
  *
- * @param bindings - `[{id, combo, when?}]`, `when` an optional guard.
+ * @param bindings - `[{id, chord, when?}]` (`combo` is accepted as a synonym)
  * @param event - the keyboard event.
+ * @param states - which `when` tokens hold right now, `{doc, edit}`.
  * @returns the action id, or null.
  */
-export function resolveKey(bindings, event) {
+export function resolveKey(bindings, event, states = {}) {
 	const list = Array.isArray(bindings) ? bindings : [];
 	let best = null;
 	let bestWeight = -1;
 	for (const binding of list) {
-		if (typeof binding?.when === "function" && binding.when(event) !== true) continue;
-		const parsed = parseCombo(binding?.combo);
+		const when = binding?.when;
+		if (typeof when === "function" ? when(event) !== true : !whenAllows(when, states)) continue;
+		const parsed = parseCombo(binding?.combo ?? binding?.chord);
 		if (!matchesCombo(parsed, event)) continue;
 		const weight = (parsed.mod ? 1 : 0) + (parsed.ctrl ? 1 : 0) + (parsed.alt ? 1 : 0) + (parsed.shift ? 1 : 0);
 		if (weight > bestWeight) {
@@ -177,6 +179,13 @@ export function resolveKey(bindings, event) {
 		}
 	}
 	return best;
+}
+
+/** Whether a data-table `when` token is satisfied by the caller's current state. */
+function whenAllows(token, states) {
+	if (token === "doc") return states.doc === true;
+	if (token === "edit") return states.edit === true;
+	return true; // "none", absent, or an unknown token: nothing to gate
 }
 
 /**
@@ -210,7 +219,7 @@ export const EDITOR_CHORDS = [
 	{ id: "toggle-rail", chord: "⌘B", label: "command.toggleRail", surface: "root", when: "none" },
 	{ id: "toggle-wrap", chord: "⌥Z", label: "command.wrap", surface: "root", when: "doc" },
 	{ id: "toggle-hints", chord: "⌥⌘H", label: "hints.title", surface: "root", when: "doc" },
-	{ id: "format-document", chord: "⌥⇧F", label: "command.format", surface: "root", when: "doc" },
+	{ id: "toggle-format-on-save", chord: "⌥⇧F", label: "command.formatOnSave", surface: "root", when: "doc" },
 	{ id: "save", chord: "⌘S", label: "editor.save", surface: "root", when: "edit" },
 	// edit surface: the textarea owns these while a draft is open
 	{ id: "trigger-completion", chord: "⌃Space", label: "comp.command", surface: "edit", when: "edit" },

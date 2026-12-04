@@ -4,7 +4,7 @@
 import { h, useEffect, useState } from "./react.js";
 import { NS, TAB_KIND, API_TAB_KIND, SKILLS_TAB_KIND, DB_TAB_KIND } from "./constants.js";
 import { IconCode } from "./icons.js";
-import { collectBoxes, makeBrowserOpener } from "./launcher.js";
+import { collectBoxes, currentTarget, isGoneTabRow, makeBrowserOpener, openToolTab, raiseTab } from "./launcher.js";
 import { planToolClick } from "./sidebarintent.js";
 
 export const LEFT_TOOL_PREFIX = "dsh-plugin-kit/workspace/";
@@ -112,7 +112,7 @@ export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, 
 		try {
 			// Host panelInfo updates its on-screen Session synchronously here.
 			layout.selectPanel(null);
-			const target = sidebarRight.commandTarget(null);
+			const target = currentTarget(sidebarRight);
 			if (target === undefined) { report(t("shortcut.noSession")); return; }
 			report("");
 			const inventory = () => typeof sidebarRight.tabsIn === "function"
@@ -135,17 +135,19 @@ export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, 
 					try {
 						sidebarRight.close(tabId);
 					} catch (error) {
-						report(t("left.closeFailed") + ": " + String(error?.message ?? error));
+						// Already gone from the host's table: there is nothing left to close,
+						// and saying so would only re-ask the user for a click that worked.
+						if (!isGoneTabRow(error)) report(t("left.closeFailed") + ": " + String(error?.message ?? error));
 					}
 					return;
 				}
 				if (sidebarRight.isExpanded() === false) sidebarRight.toggleExpanded();
-				sidebarRight.focus(tabId);
+				raiseTab(sidebarRight, tabId, tool.kind);
 				if (tool.kind === "browser") openBrowser = makeBrowserOpener(sidebarRight);
 				return;
 			}
 			if (tool.kind === "browser") openBrowser();
-			else sidebarRight.openTabFromTarget(tool.kind, target);
+			else openToolTab(sidebarRight, tool.kind, target);
 		} catch (error) {
 			report(`${t("left.openFailed")}: ${error?.message ?? error}`);
 		} finally { routing = false; }

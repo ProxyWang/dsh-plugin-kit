@@ -75,8 +75,11 @@ export function buildTokenCells(text, lang, state, lineNo, flash, current, hints
 		const marked = flash && flash.col != null && run.startCol === flash.col && flash.word && run.s === flash.word;
 		const segments = curStart !== null ? splitRunAt(run, curStart, curEnd) : [{ s: run.s, in: false, offset: 0 }];
 		for (const seg of segments) {
-			const cls = `ce-t ${run.cls}${jumpable ? " ce-jump" : ""}${marked ? " ce-mark" : ""}${seg.in ? " ce-mark-cur" : ""}`;
+			// The affordance has to sit on the runs that actually carry the click
+			// payload: a dotted underline over a string or comment promised a jump
+			// that the handler (which needs `data-ce-l`) could not deliver.
 			const hookable = isJumpableClass(run.cls);
+			const cls = `ce-t ${run.cls}${hookable && jumpable ? " ce-jump" : ""}${marked ? " ce-mark" : ""}${seg.in ? " ce-mark-cur" : ""}`;
 			cells.push(h(
 				"span",
 				{

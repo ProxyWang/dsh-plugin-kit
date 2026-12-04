@@ -107,7 +107,7 @@ const TOKEN_RE = /\/\*.*?(?:\*\/|$)|\/\/.*$|"(?:[^"\\\n]|\\.)*(?:"|$)|'(?:\\.|[^
 const TOKEN_RE_HASH = /#.*$|"(?:[^"\\\n]|\\.)*(?:"|$)|'(?:\\.|[^'\\\n])*'?|`[^`\n]*`?|0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*/g;
 
 export function tokenizeLine(text, lang, entryState) {
-	if (lang === "text") return [{ cls: "", s: text }];
+	if (lang === "text") return [{ cls: "", s: text, startCol: 1 }];
 	const hash = HASH_LANGS.has(lang);
 	const re = hash ? TOKEN_RE_HASH : TOKEN_RE;
 	const runs = [];
@@ -115,7 +115,7 @@ export function tokenizeLine(text, lang, entryState) {
 	let consumed = 0;
 	if (entryState === 1) {
 		const end = rest.indexOf("*/");
-		if (end < 0) return [{ cls: "ce-com", s: rest }];
+		if (end < 0) return [{ cls: "ce-com", s: rest, startCol: 1 }];
 		runs.push({ cls: "ce-com", s: rest.slice(0, end + 2) });
 		consumed = end + 2;
 		rest = rest.slice(end + 2);
@@ -138,7 +138,7 @@ export function tokenizeLine(text, lang, entryState) {
 		while ((m = ident.exec(chunk))) {
 			if (m.index > last) runs.push({ cls: "", s: chunk.slice(last, m.index) });
 			const word = m[0];
-			runs.push({ cls: kwClass(word), s: word, word, startCol: consumed + base + m.index + 1 });
+			runs.push({ cls: kwClass(word), s: word, word });
 			last = m.index + word.length;
 		}
 		if (last < chunk.length) runs.push({ cls: "", s: chunk.slice(last) });
@@ -154,11 +154,29 @@ export function tokenizeLine(text, lang, entryState) {
 			runs.push({ cls, s: token });
 		} else if (/^\d/.test(token)) runs.push({ cls: "ce-num", s: token });
 		else if (/^[A-Za-z_]/.test(token)) {
-			runs.push({ cls: kwClass(token), s: token, word: token, startCol: consumed + match.index + 1 });
+			runs.push({ cls: kwClass(token), s: token, word: token });
 		} else runs.push({ cls: "", s: token });
 	}
 	pushPlain(rest.slice(index), index);
 	re.lastIndex = 0;
+	return withColumns(runs);
+}
+
+/**
+ * Stamp every run with its 1-based start column.
+ *
+ * Only identifier runs used to carry one, so the renderer treated a string, a
+ * comment or a punctuation run as starting at column 1: the current find match
+ * was highlighted on the wrong word inside a literal, and semantic hints piled up
+ * at the end of the line. Runs concatenate back to the line, so accumulating
+ * their lengths is exact.
+ */
+function withColumns(runs) {
+	let column = 1;
+	for (const run of runs) {
+		run.startCol = column;
+		column += String(run.s ?? "").length;
+	}
 	return runs;
 }
 

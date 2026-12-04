@@ -77,7 +77,7 @@ export function SkillsView({ cwd, t, say, visible, sessionId }) {
 		setReading(true);
 		api("skills.read", { cwd, path: skill.path }).then((res) => {
 			// A slow response for the previous selection must never replace the current skill.
-			if (seq !== readSeq.current) return;
+			if (seq !== readSeq.current) { setBusy(false); return; }
 			setReading(false);
 			if (!res.ok) { setReadError(res.error); return; }
 			setContent(res.value.content); setSavedContent(res.value.content);
@@ -89,7 +89,7 @@ export function SkillsView({ cwd, t, say, visible, sessionId }) {
 		const seq = readSeq.current;
 		setBusy(true);
 		api("skills.write", { cwd, path: sel.path, content }).then((res) => {
-			if (seq !== readSeq.current) return;
+			if (seq !== readSeq.current) { setBusy(false); return; }
 			setBusy(false);
 			if (!res.ok) { say(`${t("error")}: ${res.error}`, "error"); return; }
 			setSavedContent(content); setEditMode(false);
@@ -101,7 +101,7 @@ export function SkillsView({ cwd, t, say, visible, sessionId }) {
 		const seq = readSeq.current;
 		setBusy(true);
 		api("skills.delete", { cwd, path: sel.path }).then((res) => {
-			if (seq !== readSeq.current) return;
+			if (seq !== readSeq.current) { setBusy(false); return; }
 			setBusy(false);
 			if (!res.ok) { say(`${t("error")}: ${res.error}`, "error"); return; }
 			++readSeq.current;
@@ -115,7 +115,7 @@ export function SkillsView({ cwd, t, say, visible, sessionId }) {
 		const seq = readSeq.current;
 		setBusy(true);
 		api("skills.create", { cwd, name: newName.trim(), scope }).then((res) => {
-			if (seq !== readSeq.current) return;
+			if (seq !== readSeq.current) { setBusy(false); return; }
 			setBusy(false);
 			if (!res.ok) { say(`${t("error")}: ${res.error}`, "error"); return; }
 			setNewName(""); setCreateOpen(false); setQuery(""); setFilter("all"); load();

@@ -111,6 +111,12 @@ export function WorkspaceSymbolRow({ symbol, index, cwd, selected, onSelect, onP
 	);
 }
 
+/** Recents break a score tie; an id never used sorts last (indexOf -1 would sort it first). */
+function recentRank(recents, id) {
+	const i = (recents ?? []).indexOf(id);
+	return i < 0 ? Number.POSITIVE_INFINITY : i;
+}
+
 /**
  * The command center: one filter box over everything the workspace can jump to.
  *
@@ -154,7 +160,7 @@ export function CommandPalette({ t, commands, recents = [], onUse, onClose, file
 			return list
 				.map((item) => ({ item, score: matchScore(q, [item.label, item.keywords, item.hint]) }))
 				.filter((row) => row.score !== null)
-				.sort((a, b) => b.score - a.score || (recents ?? []).indexOf(a.item.id) - (recents ?? []).indexOf(b.item.id))
+				.sort((a, b) => b.score - a.score || recentRank(recents, a.item.id) - recentRank(recents, b.item.id))
 				.map((row) => row.item);
 		}
 		if (mode === "symbols") {
@@ -785,7 +791,9 @@ export function ProblemsPanel({ t, diagnostics, onPick, onClose, workspaceFiles 
 		if (Array.isArray(workspaceFiles)) {
 			for (const file of workspaceFiles) {
 				const rel = file.path?.split("/").slice(-2).join("/") ?? file.path ?? "";
-				for (const item of file.items ?? []) items.push({ ...item, _file: rel });
+				// `_path` is what a click opens; `_file` is only what the row prints.
+				// Deriving one from the other broke any file below two directory levels.
+				for (const item of file.items ?? []) items.push({ ...item, _file: rel, _path: file.path ?? rel });
 			}
 		} else {
 			for (const item of diagnostics ?? []) items.push({ ...item, _file: "" });

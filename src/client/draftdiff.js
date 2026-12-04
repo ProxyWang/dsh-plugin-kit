@@ -22,7 +22,12 @@
 export function draftDiskDiff(oldText, newText, path = "") {
 	const a = splitLines(oldText);
 	const b = splitLines(newText);
-	if (oldText === newText) return { text: "", add: 0, del: 0, identical: true };
+	// Identity is judged on the lines the diff will actually compare. The editor
+	// adds or drops a final newline freely, and `oldText === newText` called that a
+	// difference: the banner then rendered a header-only patch reading "+0 −0", so
+	// the user could not see that nothing had changed.
+	const same = a.length === b.length && a.every((line, index) => line === b[index]);
+	if (same) return { text: "", add: 0, del: 0, identical: true, eolOnly: String(oldText ?? "") !== String(newText ?? "") };
 	const ops = a.length * b.length > 4_000_000 ? coarseOps(a, b) : lcsOps(a, b);
 	let add = 0;
 	let del = 0;

@@ -80,6 +80,68 @@ function bindingLabel(cat) {
 	return "";
 }
 
+/**
+ * Whether the host no longer holds this tab, even though the listing still shows it.
+ *
+ * `tabsIn` reads the dock layout; `focus` requires a *committed occurrence* per
+ * Session. After a plugin reload (or a kind re-registered late) the layout keeps
+ * painting a row the occurrence table dropped, and the host answers
+ * `sidebarRight: tab "tab5" has no committed occurrence in session "…"`.
+ */
+export function isGoneTabRow(error) {
+	return /no committed occurrence|unknown tab|no such tab/i.test(String(error?.message ?? error));
+}
+
+/**
+ * Raise a listed tab, and re-place it by kind when the host cannot raise it.
+ *
+ * `openTab(kind)` goes through the kind table and never touches the stale tab id,
+ * so a row the host refuses is reopened rather than turning the click into an
+ * internal lifecycle message.
+ */
+export function raiseTab(sidebarRight, tabId, kind) {
+	try {
+		sidebarRight.focus(tabId);
+	} catch (error) {
+		if (!isGoneTabRow(error)) throw error;
+		sidebarRight.openTab(kind);
+	}
+}
+
+/**
+ * Open a tool page for the current target, falling back to the kind table when the
+ * host's own target path lands on a row it no longer has (`openTabFromTarget` raises
+ * a matching floated tab, and that raise is exactly what can be refused).
+ */
+export function openToolTab(sidebarRight, kind, target) {
+	try {
+		sidebarRight.openTabFromTarget(kind, target);
+	} catch (error) {
+		if (!isGoneTabRow(error)) throw error;
+		sidebarRight.openTab(kind);
+	}
+}
+
+/**
+ * The current right-column target, tolerating a ghost active tab.
+ *
+ * `commandTarget()` resolves the pane's `activeTabId` through the occurrence table
+ * and THROWS when that row exists only in the persisted layout — exactly the state
+ * a plugin reload leaves behind. It is the FIRST call the rail router makes, so no
+ * later fallback can rescue the click. The Session itself is fine: answer with a
+ * target that carries no tab id, and the host places a fresh page. Any other
+ * failure is rethrown for the caller to report.
+ */
+export function currentTarget(sidebarRight) {
+	try {
+		return sidebarRight.commandTarget(null);
+	} catch (error) {
+		if (!isGoneTabRow(error)) throw error;
+		const sessionId = sidebarRight.mounted?.getSnapshot?.();
+		return typeof sessionId === "string" && sessionId !== "" ? { sessionId } : undefined;
+	}
+}
+
 /** Reuse a browser already held by the on-screen session, including floated panes.
  * Keep navigation untouched when focusing an existing page. The short guard
  * covers repeated clicks before the inventory publishes a newly opened tab.
@@ -96,7 +158,7 @@ export function makeBrowserOpener(sidebarRight, now = Date.now) {
 			const existing = tabs.find((tab) => tab.kind === "browser");
 			if (existing) {
 				if (sidebarRight.isExpanded?.() === false) sidebarRight.toggleExpanded();
-				sidebarRight.focus(existing.id ?? existing.tabId);
+				raiseTab(sidebarRight, existing.id ?? existing.tabId, "browser");
 				return;
 			}
 		}

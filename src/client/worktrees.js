@@ -270,21 +270,28 @@ function createFrame(t, ariaLabel) {
 	card.append(head, body, errorLine, status, foot);
 	overlay.append(card);
 	let closed = false;
+	let closeAllowed = true;
 	const closeDialog = () => {
 		if (closed) return;
 		closed = true;
 		document.removeEventListener("keydown", onKey, true);
 		overlay.remove();
 	};
+	const requestClose = () => {
+		// The dialog raises this gate while a create/remove is running: an Escape
+		// that closed the frame left the completion writing its result and its error
+		// line into detached nodes, so a failure looked like nothing had happened.
+		if (closeAllowed) closeDialog();
+	};
 	const onKey = (event) => {
 		if (event.key === "Escape") {
 			event.stopPropagation();
-			closeDialog();
+			requestClose();
 		}
 	};
 	document.addEventListener("keydown", onKey, true);
-	overlay.addEventListener("mousedown", (event) => { if (event.target === overlay) closeDialog(); });
-	close.addEventListener("click", closeDialog);
+	overlay.addEventListener("mousedown", (event) => { if (event.target === overlay) requestClose(); });
+	close.addEventListener("click", requestClose);
 	document.body.append(overlay);
 	return {
 		body,
@@ -292,6 +299,8 @@ function createFrame(t, ariaLabel) {
 		card,
 		close,
 		closeDialog,
+		/** False while an operation runs, so the frame cannot be dismissed away. */
+		setCloseAllowed: (ok) => { closeAllowed = ok !== false; },
 		isClosed: () => closed,
 		setError: (text) => {
 			errorLine.textContent = text ?? "";
@@ -524,6 +533,8 @@ export async function openBranchDialog(ctx, t, target) {
 
 	const setBusy = (busy) => {
 		state.busy = busy;
+		// Escape, the backdrop and × follow the same gate as the cancel button.
+		frame.setCloseAllowed(!busy);
 		create.disabled = busy;
 		cancel.disabled = busy;
 		modeExisting.disabled = busy;

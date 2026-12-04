@@ -1,12 +1,13 @@
 /* ---------------- git changes panel (commit box + staged/unstaged + branch + commits + stash) ---------------- */
 
-import { Fragment, h, useCallback, useEffect, useState } from "./react.js";
+import { Fragment, h, useCallback, useEffect, useRef, useState } from "./react.js";
 import { api } from "./api.js";
 import { fileDragProps } from "./filedrag.js";
 import { copyChangePath, CopyChangePathButton } from "./copypath.js";
 import { IconRefresh } from "./icons.js";
 import { ChangeTree } from "./changetree.js";
 import { useDismissLayer } from "./dismiss.js";
+import { createDirectoryRequests } from "./treemodel.js";
 
 /** Porcelain xy: the index (first) column decides whether the entry is staged. */
 export function isStagedXy(xy) {
@@ -35,10 +36,20 @@ export function ChangesPanel({ cwd, t, git, repos, repoSel, onSelectRepo, commit
 	const stashConfirmRef = useDismissLayer({ open: stashConfirm !== null, onDismiss: () => setStashConfirm(null) });
 	const repoArgs = repoSel ? { cwd, repo: repoSel } : { cwd };
 	const isRepo = Boolean(git && git.repo);
+	// tree.js's guard, for the same reason: a listing belongs to one workspace
+	// generation. Stash refs are positional, so an answer from the previous
+	// workspace landing last would both show the wrong list and make Apply/Drop
+	// act on another repository's stash.
+	const stashRequestsRef = useRef(null);
+	if (stashRequestsRef.current === null) stashRequestsRef.current = createDirectoryRequests();
 	const refreshStashes = useCallback(() => {
+		stashRequestsRef.current.reset();
+		setStashes([]);
 		if (!cwd || !isRepo) return;
+		const isCurrent = stashRequestsRef.current.begin(repoSel ?? "");
 		api("git.stash.list", repoSel ? { cwd, repo: repoSel } : { cwd })
 			.then((res) => {
+				if (!isCurrent()) return;
 				if (res.ok && Array.isArray(res.value?.stashes)) setStashes(res.value.stashes);
 			})
 			.catch(() => {});

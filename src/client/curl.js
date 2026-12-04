@@ -22,12 +22,18 @@ const SHORT_VALUE_FLAGS = "dHXuAebFTomxcwK";
 const VALUE_FLAGS = new Set([
 	"-o", "--output", "--max-time", "-m", "--retry", "--connect-timeout", "-w", "--write-out",
 	"--resolve", "--cacert", "--cert", "--key", "--proxy", "-x", "-c", "--cookie-jar", "-T",
-	"--upload-file", "--retry-delay", "--retry-max-time", "--limit-rate", "--compressed-ssh",
-	"-K", "--config", "--proto", "--max-redirs", "--ciphers", "--max-filesize",
+	"--upload-file", "--retry-delay", "--retry-max-time", "--limit-rate",
+	"-K", "--config", "--proto", "--max-redirs", "--ciphers", "--max-filesize", "--unix-socket",
 ]);
+
+/** Header names where a later `-H` replaces the earlier one; the rest keep both lines. */
+const SINGLE_VALUE_NAMES = new Set(["content-type", "content-length", "host", "authorization"]);
 
 /** $'...' escape table (bash ANSI-C quoting); \xHH is handled separately. */
 const ANSI_C_ESCAPES = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v", e: "\x1b", "\\": "\\", "'": "'", '"': '"' };
+
+/** Inside double quotes bash escapes only these after a backslash and keeps any other backslash. */
+const DQ_ESCAPES = new Set(["$", "`", "\"", "\\"]);
 
 /**
  * Shell-style tokenizer for one curl command line. Handles single quotes
@@ -78,9 +84,10 @@ export function tokenizeCurl(input) {
 					if (i + 1 < joined.length) cur += joined[++i];
 					continue;
 				}
-				// double quotes: backslash escapes the next char
+				// double quotes: only bash's escape set loses its backslash
 				if (i + 1 < joined.length) {
-					cur += joined[++i];
+					const esc = joined[++i];
+					cur += DQ_ESCAPES.has(esc) ? esc : ch + esc;
 					continue;
 				}
 				continue;
@@ -160,6 +167,13 @@ function decodeFormBody(joined) {
 	return pairs;
 }
 
+/** How much a positional token looks like a request target: scheme > host > bare word > file path. */
+function urlRank(token) {
+	if (/:\/\//i.test(token)) return 3;
+	if (!token.startsWith("/") && /\.[A-Za-z]/.test(token)) return 2;
+	return token.startsWith("/") ? 0 : 1;
+}
+
 /**
  * Parse a (possibly multi-line, backslash-continued) curl command into
  * {method, url, headers:[{name,value}], body, multipart?, form?, auth?}.
@@ -168,7 +182,9 @@ function decodeFormBody(joined) {
  * fields), --url-query, -u/--user and Authorization headers (folded into
  * `auth`), -A/-e/-b (UA/Referer/Cookie), -I/--head, -G/--get (data becomes
  * query), -k/--insecure (skip certificate check), --url, and ignores common
- * noise flags.
+ * noise flags. Anything after `--next` belongs to another request: it is
+ * dropped and reported in `note`; a command with no URL-shaped token reports
+ * `error` instead of sending an argument as the target.
  */
 export function parseCurl(input) {
 	const tokens = expandShortFlags(tokenizeCurl(input));
@@ -181,12 +197,17 @@ export function parseCurl(input) {
 	let userPass = null; // from -u; only used when no explicit Authorization header
 	let hasJson = false;
 	let insecureTls = false; // -k / --insecure
+	let note = "";
+	let error = "";
 	const headers = [];
 	const form = [];
 	const dataChunks = [];
+	const positionals = [];
 	const urlQueries = [];
 	const setHeader = (name, value) => {
-		const existing = headers.find((hd) => hd.name.toLowerCase() === name.toLowerCase());
+		// curl sends repeated -H lines, so they are kept unless the name has
+		// single-value semantics where the later line is the one that counts.
+		const existing = SINGLE_VALUE_NAMES.has(name.toLowerCase()) ? headers.find((hd) => hd.name.toLowerCase() === name.toLowerCase()) : null;
 		if (existing) existing.value = value;
 		else headers.push({ name, value });
 	};
@@ -213,9 +234,13 @@ export function parseCurl(input) {
 			continue;
 		}
 		if (t === "--data-urlencode") {
-			// curl encodes only the content part at send time; the argument is
-			// plain text, so it joins the data chunks verbatim.
-			dataChunks.push(next());
+			const dv = next();
+			const eq = dv.indexOf("=");
+			// curl encodes only what follows the first "=". Encoding it here keeps an
+			// embedded "&" from splitting the field and a "+" from turning into a
+			// space once the joined body is re-read as a query string. A form without
+			// "=" (`name`, `@file`) names no field, so it joins the -d chunks as-is.
+			dataChunks.push(eq > 0 ? `${dv.slice(0, eq)}=${encodeURIComponent(dv.slice(eq + 1))}` : dv);
 			hasBody = true;
 			continue;
 		}
@@ -267,11 +292,34 @@ export function parseCurl(input) {
 			url = next();
 			continue;
 		}
+		if (t === "--next") {
+			// curl fetches each --next segment as its own request; one import
+			// fills one editor, so the rest is dropped rather than merged.
+			note = `--next: ignored the ${tokens.length - i - 1} argument(s) of the next request`;
+			break;
+		}
 		if (t.startsWith("-")) {
 			if (VALUE_FLAGS.has(t)) next();
 			continue;
 		}
-		if (url === "") url = t;
+		positionals.push(t);
+	}
+	// A leftover argument of an unrecognised value-taking flag can sit where the
+	// URL is expected (`--unix-socket /var/run/docker.sock http://x/y`), so the
+	// most URL-shaped positional wins; a bare path is reported, not sent.
+	if (url === "") {
+		let rank = -1;
+		for (const p of positionals) {
+			const r = urlRank(p);
+			if (r > rank) {
+				rank = r;
+				url = p;
+			}
+		}
+		if (rank === 0) {
+			error = `no URL in the curl command: "${url}" looks like a file or socket path`;
+			url = "";
+		}
 	}
 	body = dataChunks.join("&");
 
@@ -335,6 +383,8 @@ export function parseCurl(input) {
 	if (formPairs) result.form = formPairs;
 	if (auth) result.auth = auth;
 	if (insecureTls) result.insecureTls = true;
+	if (error) result.error = error;
+	if (note) result.note = note;
 	return result;
 }
 

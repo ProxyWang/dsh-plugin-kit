@@ -165,6 +165,10 @@ function expandSnippet(source, values = {}) {
 			// A choice inserts its first option, like every editor does.
 			const head = body.slice(0, pipe);
 			const choice = body.slice(pipe + 1, -1).split(",")[0] ?? "";
+			// `${name|a,b|}` is a variable with alternatives, not a tab stop: routing
+			// it through place() dropped the option text entirely, because place()
+			// bails out when its index is not a number — before writing anything.
+			if (!/^\d+$/.test(head)) { push(valueOf(head, values, choice) || choice); return; }
 			place(head, choice, choice);
 			return;
 		}
@@ -239,7 +243,11 @@ function caretAfterInsertion(stops, textLength) {
  */
 function nextStop(stops, caret) {
 	const byPosition = (stops ?? []).slice().sort((a, b) => a.from - b.from || a.index - b.index);
-	const ahead = byPosition.find((stop) => stop.index > 0 && stop.from >= caret);
+	// Strictly ahead, or AT the caret with placeholder text still to replace. An
+	// empty stop at the caret is one the caret already reached: matching it again
+	// made Tab select 0..0, preventDefault, and never leave — the key stayed dead
+	// until the user typed something.
+	const ahead = byPosition.find((stop) => stop.index > 0 && (stop.from > caret || (stop.from === caret && stop.to > stop.from)));
 	if (ahead !== undefined) return ahead;
 	return byPosition.find((stop) => stop.index === 0) ?? null;
 }

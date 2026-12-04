@@ -34,24 +34,45 @@ export function toCurlSnippet(resolved) {
 	return toCurl(resolvedToCurlRequest(resolved));
 }
 
+/**
+ * fetch's `headers` init as a single opts element (one entry per line would
+ * break the `",\n"` join). A repeated name takes the pair-list form, because an
+ * object literal silently keeps only the last value.
+ */
+function headersInit(headers) {
+	if (headers.length === 0) return "";
+	const rows = headers.map((hd) => [String(hd?.name ?? ""), String(hd?.value ?? "")]);
+	if (new Set(rows.map(([name]) => name.toLowerCase())).size !== rows.length) return `  headers: ${JSON.stringify(rows)}`;
+	return `  headers: {\n${rows.map(([name, value]) => `    ${JSON.stringify(name)}: ${JSON.stringify(value)},`).join("\n")}\n  }`;
+}
+
 /** JavaScript (fetch) snippet; mirrors the host's wire request including the timeout signal. */
 export function toFetchSnippet(resolved) {
 	const req = resolved ?? {};
+	const method = String(req.method ?? "GET");
+	// fetch rejects a GET/HEAD body with a TypeError and api.send discards the
+	// payload before it reaches the wire, so the snippet must not show one.
+	const sendsBody = method !== "GET" && method !== "HEAD";
+	const hasMultipart = Array.isArray(req.multipart);
+	const hasBody = hasMultipart || (typeof req.body === "string" && req.body !== "");
+	const multipart = sendsBody && hasMultipart ? req.multipart : null;
 	const lines = [];
-	if (Array.isArray(req.multipart)) {
+	if (!sendsBody && hasBody) {
+		lines.push(`// ${method} sends no body: the host drops it and fetch would reject it.`, "");
+	}
+	if (multipart) {
 		lines.push("const form = new FormData();");
-		for (const f of req.multipart) lines.push(`form.append(${JSON.stringify(String(f?.name ?? ""))}, ${JSON.stringify(String(f?.value ?? ""))});`);
+		for (const f of multipart) lines.push(`form.append(${JSON.stringify(String(f?.name ?? ""))}, ${JSON.stringify(String(f?.value ?? ""))});`);
 		lines.push("");
 	}
-	const opts = [`  method: ${JSON.stringify(String(req.method ?? "GET"))}`];
-	const headers = req.headers ?? [];
-	if (headers.length > 0) {
-		opts.push("  headers: {");
-		for (const hd of headers) opts.push(`    ${JSON.stringify(String(hd?.name ?? ""))}: ${JSON.stringify(String(hd?.value ?? ""))},`);
-		opts.push("  }");
-	}
-	if (Array.isArray(req.multipart)) opts.push("  body: form");
-	else if (typeof req.body === "string") opts.push(`  body: ${JSON.stringify(req.body)}`);
+	const opts = [`  method: ${JSON.stringify(method)}`];
+	// api.send drops a hand-written Content-Type whenever multipart fields are
+	// there: fetch has to generate the boundary that matches the body.
+	const headers = (req.headers ?? []).filter((hd) => !hasMultipart || String(hd?.name ?? "").trim().toLowerCase() !== "content-type");
+	const headerInit = headersInit(headers);
+	if (headerInit !== "") opts.push(headerInit);
+	if (multipart) opts.push("  body: form");
+	else if (sendsBody && typeof req.body === "string") opts.push(`  body: ${JSON.stringify(req.body)}`);
 	if (Number.isFinite(req.timeoutMs) && req.timeoutMs > 0) opts.push(`  signal: AbortSignal.timeout(${req.timeoutMs})`);
 	lines.push(`const response = await fetch(${JSON.stringify(String(req.url ?? ""))}, {`);
 	lines.push(opts.join(",\n"));
