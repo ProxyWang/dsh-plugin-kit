@@ -109,27 +109,40 @@ export function raiseTab(sidebarRight, tabId, kind) {
 }
 
 /**
- * Open a tool page for the current target.
+ * Open a tool page in the current session, keeping the host's placement rules.
  *
- * `openTabFromTarget` starts with `isTargetCurrent(target)`, which compares paneId,
- * host, tabId and the navigation revision — and a target without a tabId is only
- * "current" when that pane is EMPTY. So a hand-built fallback target silently does
- * nothing once any other tab sits in the pane. Two cases therefore bypass it and
- * place by kind instead (`openTab` resolves the live session itself):
- *   - the target carries no paneId, i.e. it came from the ghost-tab fallback;
- *   - the host refuses the target's own row as a missing occurrence.
+ * `openTabFromTarget` preserves three things `openTab(kind)` cannot express: raising
+ * an already-floated page, targeting a specific dock pane, and replacing a guide tab.
+ * But it is guarded by `isTargetCurrent`, which returns FALSE — and then the call
+ * silently does NOTHING — once the target's pane, tab, aborted signal or navigation
+ * revision no longer match. A rail click hits that after a close/reopen or a plugin
+ * reload: no error to catch, no page opened.
+ *
+ * So the host path is tried first and its effect is OBSERVED (a tab of this kind is
+ * present afterwards). When it produced nothing, place by kind — `openTab` resolves
+ * the live session itself and has no freshness guard.
  */
 export function openToolTab(sidebarRight, kind, target) {
-	if (!target || target.paneId === undefined) {
-		sidebarRight.openTab(kind);
-		return;
+	// Success means the page is now the ACTIVE tab, not merely present: a tab of this
+	// kind can already sit in another pane while the guarded call did nothing at all.
+	const activeKind = () => {
+		const activeId = sidebarRight.active?.()?.id;
+		if (activeId === undefined) return "";
+		const sessionId = sidebarRight.mounted?.getSnapshot?.();
+		const rows = typeof sidebarRight.tabsIn === "function" && typeof sessionId === "string"
+			? sidebarRight.tabsIn(sessionId)
+			: (sidebarRight.openTabs?.getSnapshot?.() ?? []).filter((tab) => tab.sessionId === sessionId);
+		return (rows ?? []).find((tab) => (tab.id ?? tab.tabId) === activeId)?.kind ?? "";
+	};
+	if (target && target.paneId !== undefined) {
+		try {
+			sidebarRight.openTabFromTarget(kind, target);
+		} catch (error) {
+			if (!isGoneTabRow(error)) throw error;
+		}
+		if (activeKind() === kind) return;
 	}
-	try {
-		sidebarRight.openTabFromTarget(kind, target);
-	} catch (error) {
-		if (!isGoneTabRow(error)) throw error;
-		sidebarRight.openTab(kind);
-	}
+	sidebarRight.openTab(kind);
 }
 
 /**

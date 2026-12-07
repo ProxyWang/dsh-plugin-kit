@@ -15737,16 +15737,22 @@ function raiseTab(sidebarRight, tabId, kind) {
   }
 }
 function openToolTab(sidebarRight, kind, target) {
-  if (!target || target.paneId === void 0) {
-    sidebarRight.openTab(kind);
-    return;
+  const activeKind = () => {
+    const activeId = sidebarRight.active?.()?.id;
+    if (activeId === void 0) return "";
+    const sessionId = sidebarRight.mounted?.getSnapshot?.();
+    const rows = typeof sidebarRight.tabsIn === "function" && typeof sessionId === "string" ? sidebarRight.tabsIn(sessionId) : (sidebarRight.openTabs?.getSnapshot?.() ?? []).filter((tab) => tab.sessionId === sessionId);
+    return (rows ?? []).find((tab) => (tab.id ?? tab.tabId) === activeId)?.kind ?? "";
+  };
+  if (target && target.paneId !== void 0) {
+    try {
+      sidebarRight.openTabFromTarget(kind, target);
+    } catch (error) {
+      if (!isGoneTabRow(error)) throw error;
+    }
+    if (activeKind() === kind) return;
   }
-  try {
-    sidebarRight.openTabFromTarget(kind, target);
-  } catch (error) {
-    if (!isGoneTabRow(error)) throw error;
-    sidebarRight.openTab(kind);
-  }
+  sidebarRight.openTab(kind);
 }
 function currentTarget(sidebarRight) {
   try {

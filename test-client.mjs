@@ -730,6 +730,36 @@ check("native automation panel selection remains untouched", selectedLeftPanel =
 		placed.length = 0; targetCalls = 0;
 		placeTool(hostLike, "code", { sessionId: "s", paneId: "right", host: "dock" });
 		check("a full target still uses the host's own path", targetCalls === 1 && placed[0]?.viaTarget === "code", { placed, targetCalls });
+		// The real failure: isTargetCurrent returns FALSE (stale revision / aborted
+		// signal), so openTabFromTarget returns silently. A tab of that kind may already
+		// exist elsewhere, so "did a tab appear" is not enough — the page must be RAISED.
+		{
+			const acts = [];
+			let raised = false;
+			const staleHost = {
+				mounted: { getSnapshot: () => "s" },
+				tabsIn: () => [{ id: "code-old", kind: "code" }],
+				openTabFromTarget() { acts.push("silent-noop"); },   // guard failed, nothing happens
+				openTab(kind) { acts.push("openTab:" + kind); raised = true; },
+			};
+			placeTool(staleHost, "code", { sessionId: "s", paneId: "right", host: "dock", tabId: "code-old" });
+			check("a silently-ignored target still ends up placing the page", raised, acts);
+		}
+		// And the happy path must NOT double-place: when the host really raised the page,
+		// the active tab is of that kind and no second openTab may follow.
+		{
+			const acts = [];
+			let active = "guide-A";
+			const goodHost = {
+				mounted: { getSnapshot: () => "s" },
+				active: () => ({ id: active }),
+				tabsIn: () => [{ id: "guide-A", kind: "guide" }, { id: "code-1", kind: "code" }],
+				openTabFromTarget(kind) { acts.push("viaTarget:" + kind); active = "code-1"; },
+				openTab(kind) { acts.push("openTab:" + kind); },
+			};
+			placeTool(goodHost, "code", { sessionId: "s", paneId: "right", host: "dock", tabId: "code-1" });
+			check("a successful host placement is not followed by a second open", acts.length === 1 && acts[0] === "viaTarget:code", acts);
+		}
 	}
 	let activeId = "other";
 	let listed = [{ id: "tab6", kind: "code" }];
