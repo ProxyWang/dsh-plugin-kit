@@ -75,6 +75,19 @@
 - 请求体超过 `BODY_CAP` 时先 `req.destroy()` 再写错误信封，客户端拿到的是 EPIPE 而不是 413；
   现在排水后由统一出口回 `413 too-large`。
 
+### 右侧栏回归「每个会话各管各的」
+
+- **移除跨会话的工具页镜像。** 之前插件会记住「你开着哪些工具」，切会话时替你在新会话
+  里自动打开。这与 DSH 的设计初衷不符：右侧栏布局、undo 历史、资源 pin 都按会话独立。
+  现在切会话只恢复该会话自己的布局，插件不代开任何页。`sidebarmirror.js` 删除，
+  `sidebarintent.js` 只保留单次点击的判定（`planToolClick`），退役的偏好键
+  `dsh-plugin-kit/sidebar-intent.v1` 由 orphan 清理一次性移除。
+- **legacy RPC 迁移不再往未挂载会话写页。** 它此前遍历所有会话，用 `close(tab.id)`
+  （宿主只认当前会话）+ `openTabIn(tab.sessionId)`（绕过 adopt 检查）。写进未 adopt
+  会话的 layout 行永远拿不到 occurrence，正是让宿主 `TabSlot` 抛
+  `tab "tabN" has no committed occurrence` 并使整个 `rightbar.session` 崩溃的幽灵行。
+  现在只处理挂载会话、改用 `openTab`、并加重入锁。
+
 ### 本轮新增（逐功能实测发现）
 
 - **右侧栏幽灵标签的总闸**：`sidebarRight.commandTarget()` 自己就会抛

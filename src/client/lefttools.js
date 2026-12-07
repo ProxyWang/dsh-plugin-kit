@@ -87,7 +87,9 @@ export function collectLeftTools(registry, t) {
 
 /** Route only this plugin's panel ids. Runs synchronously in a host store turn. */
 export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, kinds = [] }) {
-	const mirroredKinds = new Set(kinds);
+	// The single-instance pages this plugin owns: only these toggle-close on a second
+	// click. Host kinds (terminal) and multi-instance browser keep reach-only behaviour.
+	const ownKinds = new Set(kinds);
 	let openBrowser = makeBrowserOpener(sidebarRight);
 	let routing = false;
 	return () => {
@@ -134,7 +136,7 @@ export function makeLeftToolRouter({ layout, sidebarRight, getTools, report, t, 
 				//   - browser is ours but `multiple: true`, so several pages coexist and
 				//     "the matching tab" is ambiguous — collapsing one would shut a page
 				//     the user may still be reading. It raises the active instance instead.
-				const ours = mirroredKinds.has(tool.kind);
+				const ours = ownKinds.has(tool.kind);
 				const surface = ours ? { expanded: sidebarRight.isExpanded(), activeTabId: sidebarRight.active?.()?.id } : null;
 				if (ours && planToolClick(tool.kind, existing, surface) === "close") {
 					try {

@@ -1,83 +1,13 @@
-/* ---------------- global right-sidebar tab intent ----------------
+/* ---------------- one rail click, decided against THIS session ----------------
  *
- * The host scopes the sidebar layout per Session (its undo history and resource
- * pins are session-scoped, and we will not fork the harness for a plugin). This
- * module is the plugin-side half of "the sidebar follows you, not the chat": the
- * desired set of tool pages is remembered globally, and re-applied to each
- * session's layout on first sight.
+ * The right column is per-session, and that is the harness's design: each session
+ * keeps its own tabs, undo history and resource pins. This plugin does not carry a
+ * cross-session "which tools were open" preference any more — switching session
+ * restores whatever that session had, and nothing is opened on the user's behalf.
  *
- * Only OUR kinds are mirrored, and the caller passes the authoritative list —
- * this module knows no kind names, so a fifth tool cannot silently drop off the
- * mirror by forgetting to edit a constant here. The user's explicit close of one
- * of our tabs removes it from the intent everywhere, so mirroring never traps an
- * unwanted tab open.
+ * What remains here is the one decision a rail click needs, made purely from the
+ * current session's own surface.
  */
-
-/** Versioned so a future shape change is ignored rather than misread. */
-const STORAGE_KEY = "dsh-plugin-kit/sidebar-intent.v1";
-
-/** Intersect arbitrary input with the known kinds, preserving `valid` order. */
-function filterKinds(kinds, valid) {
-	const set = new Set(Array.isArray(kinds) ? kinds : []);
-	return (Array.isArray(valid) ? valid : []).filter((kind) => set.has(kind));
-}
-
-/**
- * Read the global intent.
- * @param storage - injectable for tests (defaults to localStorage).
- * @param valid - the plugin's kinds, in launch order.
- * @returns `{ kinds, lastKind }` in `valid` order.
- */
-export function readIntent(storage = globalThis.localStorage, valid = []) {
-	let blob = null;
-	try {
-		blob = JSON.parse(storage?.getItem?.(STORAGE_KEY) ?? "null");
-	} catch {
-		return { kinds: [], lastKind: "" };
-	}
-	const kinds = filterKinds(blob?.kinds, valid);
-	const last = kinds.includes(blob?.lastKind) ? blob.lastKind : "";
-	return { kinds, lastKind: last };
-}
-
-/**
- * Persist the intent; a storage failure is cosmetic and never breaks a click.
- */
-export function writeIntent(kinds, lastKind, storage = globalThis.localStorage, valid = []) {
-	try {
-		const clean = filterKinds(kinds, valid);
-		storage?.setItem?.(STORAGE_KEY, JSON.stringify({ v: 1, kinds: clean, lastKind: clean.includes(lastKind) ? lastKind : "" }));
-	} catch { /* private mode / quota: mirroring degrades to per-session */ }
-}
-
-/**
- * Plan what a session switch must restore, and what an inventory change means.
- *
- * @param intentKinds - desired kinds.
- * @param tabs - the session's tab records (`tabsIn`).
- * @param valid - the mirrored kinds; tabs of other kinds (host pages, other
- *   plugins) are never opened nor closed by the mirror.
- * @returns `{ present, missing, close }` — kinds the session has (valid order),
- *   ones the intent wants but the session lacks, ones the session carries that
- *   are no longer wanted.
- */
-export function planReplay(intentKinds, tabs, valid) {
-	const wanted = new Set(Array.isArray(intentKinds) ? intentKinds : []);
-	const open = new Set((Array.isArray(tabs) ? tabs : []).map((tab) => tab?.kind));
-	return {
-		present: filterKinds(valid, valid).filter((kind) => open.has(kind)),
-		missing: filterKinds(valid, valid).filter((kind) => wanted.has(kind) && open.has(kind) === false),
-		close: filterKinds(valid, valid).filter((kind) => open.has(kind) && wanted.has(kind) === false),
-	};
-}
-
-/**
- * The close of a mirrored kind is a preference: drop it from the global intent
- * so no later session reopens it.
- */
-export function intentAfterClose(kinds, kind) {
-	return (Array.isArray(kinds) ? kinds : []).filter((entry) => entry !== kind);
-}
 
 /**
  * Decide a toolbar click's action for one kind (the VS Code activity-bar rule).

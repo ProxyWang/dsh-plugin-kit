@@ -48,8 +48,16 @@ export function pruneOrphanKeys(liveSessionIds, storage = globalThis.localStorag
 		const prefix = SESSION_KEY_PREFIXES.find((candidate) => key.startsWith(candidate));
 		if (prefix && !owned(key.slice(prefix.length))) toRemove.push(key);
 	}
+	// Retired global preference: the right column is per-session, so the cross-session
+	// "which tools were open" memory is gone. Nothing reads this key any more; drop it
+	// rather than leave it in every profile forever.
+	toRemove.push("dsh-plugin-kit/sidebar-intent.v1");
 	for (const key of toRemove) {
-		try { storage.removeItem(key); removed++; } catch { /* quota or permission */ }
+		try {
+			if (storage.getItem(key) === null) continue;
+			storage.removeItem(key);
+			removed++;
+		} catch { /* quota or permission */ }
 	}
 	try { storage.setItem(CLEANED_FLAG, String(Date.now())); } catch { /* best effort */ }
 	return removed;
