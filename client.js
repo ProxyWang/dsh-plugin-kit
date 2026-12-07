@@ -2043,7 +2043,16 @@ function isUserClose(stack) {
 }
 function registerToolCloseGuard(sidebarRight, kind, message, doc = document) {
   return sidebarRight.registerCloseHandler(kind, (sessionId) => {
-    if (!isUserClose(new Error().stack)) return;
+    const stack = new Error().stack;
+    const userClose = isUserClose(stack);
+    try {
+      if (globalThis.localStorage?.getItem("dsh.plugin-kit.debug.close") === "1") {
+        console.warn(`[close-guard] kind=${kind} session=${sessionId} userClose=${userClose}
+${stack}`);
+      }
+    } catch {
+    }
+    if (!userClose) return;
     const event = new CustomEvent(BEFORE_TOOL_CLOSE, { cancelable: true, detail: { sessionId, kind } });
     if (!doc.dispatchEvent(event)) throw new Error(message());
   });
