@@ -130,17 +130,31 @@ export default {
 		// preference starts on gRPC, the old page closes, the workbench opens.
 		safe("legacy rpc tabs", () => ctx.effect(() => {
 			const migrated = new Set();
+			let running = false;
 			const run = () => {
-				let tabs = [];
-				try { tabs = ctx.sidebarRight.openTabs.getSnapshot(); } catch { return; }
-				migrateLegacyRpcTabs({
-					tabs,
-					migrated,
-					canOpen: () => Boolean(ctx.sidebarRightTabs.get(API_TAB_ID)),
-					preferGrpc: () => { writeProtocol("grpc"); },
-					close: (tab) => { ctx.sidebarRight.close(tab.id); },
-					open: (sessionId) => { ctx.sidebarRight.openTabIn(sessionId, API_TAB_KIND, {}); },
-				});
+				// The migration itself changes openTabs, which re-enters this subscriber.
+				// `migrated` stops a repeat of the same row, but the pass must not nest:
+				// a close/open pair would otherwise be observed half-applied.
+				if (running) return;
+				running = true;
+				try {
+					let tabs = [];
+					try { tabs = ctx.sidebarRight.openTabs.getSnapshot(); } catch { return; }
+					migrateLegacyRpcTabs({
+						tabs,
+						// Only the mounted session: close() resolves its own session, and a
+						// layout row written into an unadopted session has no occurrence —
+						// that row later crashes the host's TabSlot for the whole column.
+						sessionId: ctx.sidebarRight.mounted?.getSnapshot?.(),
+						migrated,
+						canOpen: () => Boolean(ctx.sidebarRightTabs.get(API_TAB_ID)),
+						preferGrpc: () => { writeProtocol("grpc"); },
+						close: (tab) => { ctx.sidebarRight.close(tab.id); },
+						// openTab resolves the mounted session itself; openTabIn would write
+						// into any session id without checking that a surface adopted it.
+						open: () => { ctx.sidebarRight.openTab(API_TAB_KIND, {}); },
+					});
+				} finally { running = false; }
 			};
 			const off = ctx.sidebarRight.openTabs.subscribe(run);
 			run();

@@ -15679,6 +15679,7 @@ function WorkbenchView({ t, http, grpc, initialProtocol, sessionId, useSessions 
 // src/client/migrate.js
 function migrateLegacyRpcTabs({
   tabs,
+  sessionId,
   migrated,
   canOpen,
   preferGrpc,
@@ -15689,6 +15690,7 @@ function migrateLegacyRpcTabs({
   let count = 0;
   for (const tab of rows) {
     if (tab?.kind !== "code-rpc") continue;
+    if (typeof sessionId !== "string" || sessionId === "" || tab.sessionId !== sessionId) continue;
     const key = `${tab.sessionId}:${tab.id}`;
     if (migrated?.has?.(key)) continue;
     if (typeof canOpen === "function" && canOpen() === false) continue;
@@ -21166,27 +21168,40 @@ var index_default = {
     }, DbTitle)));
     safe("legacy rpc tabs", () => ctx.effect(() => {
       const migrated = /* @__PURE__ */ new Set();
+      let running = false;
       const run = () => {
-        let tabs = [];
+        if (running) return;
+        running = true;
         try {
-          tabs = ctx.sidebarRight.openTabs.getSnapshot();
-        } catch {
-          return;
-        }
-        migrateLegacyRpcTabs({
-          tabs,
-          migrated,
-          canOpen: () => Boolean(ctx.sidebarRightTabs.get(API_TAB_ID)),
-          preferGrpc: () => {
-            writeProtocol("grpc");
-          },
-          close: (tab) => {
-            ctx.sidebarRight.close(tab.id);
-          },
-          open: (sessionId) => {
-            ctx.sidebarRight.openTabIn(sessionId, API_TAB_KIND, {});
+          let tabs = [];
+          try {
+            tabs = ctx.sidebarRight.openTabs.getSnapshot();
+          } catch {
+            return;
           }
-        });
+          migrateLegacyRpcTabs({
+            tabs,
+            // Only the mounted session: close() resolves its own session, and a
+            // layout row written into an unadopted session has no occurrence —
+            // that row later crashes the host's TabSlot for the whole column.
+            sessionId: ctx.sidebarRight.mounted?.getSnapshot?.(),
+            migrated,
+            canOpen: () => Boolean(ctx.sidebarRightTabs.get(API_TAB_ID)),
+            preferGrpc: () => {
+              writeProtocol("grpc");
+            },
+            close: (tab) => {
+              ctx.sidebarRight.close(tab.id);
+            },
+            // openTab resolves the mounted session itself; openTabIn would write
+            // into any session id without checking that a surface adopted it.
+            open: () => {
+              ctx.sidebarRight.openTab(API_TAB_KIND, {});
+            }
+          });
+        } finally {
+          running = false;
+        }
       };
       const off = ctx.sidebarRight.openTabs.subscribe(run);
       run();

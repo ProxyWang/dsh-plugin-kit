@@ -4989,7 +4989,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	const run = (tabs, extra = {}) => {
 		calls.length = 0;
 		const migrated = extra.migrated ?? new Set();
-		const count = migrateLegacyRpcTabs({ tabs, migrated, canOpen: () => true, ...spy(), ...extra });
+		const count = migrateLegacyRpcTabs({ tabs, sessionId: "s1", migrated, canOpen: () => true, ...spy(), ...extra });
 		return { count, calls: calls.slice(), migrated };
 	};
 
@@ -5009,10 +5009,29 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		const second = run([{ id: "r1", kind: "code-rpc", sessionId: "s1" }], { migrated });
 		return first.count === 1 && second.count === 0 && migrated.size === 1;
 	})(), null);
-	check("the same id in two sessions migrates twice", (() => {
+	// Only the MOUNTED session may be touched: close() resolves its own session, and a
+	// row written into an unadopted session has no committed occurrence — that row is
+	// what later crashes the host's TabSlot and takes the whole right column down.
+	check("a background session's legacy page is left alone", (() => {
 		const migrated = new Set();
-		const { count } = run([{ id: "r1", kind: "code-rpc", sessionId: "s1" }, { id: "r1", kind: "code-rpc", sessionId: "s2" }], { migrated });
-		return count === 2 && migrated.size === 2;
+		const { count, calls: seen } = run([{ id: "r1", kind: "code-rpc", sessionId: "s2" }], { migrated });
+		return count === 0 && seen.length === 0 && migrated.size === 0;
+	})(), null);
+	check("only the mounted row moves when both are listed", (() => {
+		const migrated = new Set();
+		const { count, calls: seen } = run([{ id: "r1", kind: "code-rpc", sessionId: "s2" }, { id: "r2", kind: "code-rpc", sessionId: "s1" }], { migrated });
+		return count === 1 && seen.join() === "grpc,close:s1/r2,open:s1";
+	})(), null);
+	check("the same id migrates once per session as each is mounted", (() => {
+		const migrated = new Set();
+		const first = run([{ id: "r1", kind: "code-rpc", sessionId: "s1" }], { migrated });
+		const second = run([{ id: "r1", kind: "code-rpc", sessionId: "s2" }], { migrated, sessionId: "s2" });
+		return first.count === 1 && second.count === 1 && migrated.size === 2;
+	})(), null);
+	check("no mounted session means nothing is touched", (() => {
+		const migrated = new Set();
+		const { count, calls: seen } = run([{ id: "r1", kind: "code-rpc", sessionId: "s1" }], { migrated, sessionId: undefined });
+		return count === 0 && seen.length === 0;
 	})(), null);
 	check("nothing happens before the workbench is registered", (() => {
 		const migrated = new Set();
@@ -5023,6 +5042,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		const migrated = new Set();
 		const count = migrateLegacyRpcTabs({
 			tabs: [{ id: "r1", kind: "code-rpc", sessionId: "s1" }],
+			sessionId: "s1",
 			migrated,
 			canOpen: () => true,
 			preferGrpc: () => {},

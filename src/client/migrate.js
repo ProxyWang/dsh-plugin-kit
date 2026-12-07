@@ -18,11 +18,20 @@ export const WORKBENCH_KIND = "code-api";
 /**
  * Fold any legacy gRPC page into the workbench.
  *
- * @param options - the open tabs and the effects to run (all injectable).
+ * Only the MOUNTED session may be touched. `sidebarRight.close(tabId)` resolves the
+ * session itself (`closeIn(require().sessionId, tabId)`), so handing it a tab from
+ * another session closes the wrong row or nothing; and `openTabIn(otherSession, …)`
+ * writes a layout row into a session that has no adopted surface, which leaves a tab
+ * with no committed occurrence — the row that later crashes the host's TabSlot and
+ * takes the whole right column down. Background sessions are migrated when they are
+ * opened, not from here.
+ *
+ * @param options - the open tabs, the mounted session id, and the effects to run.
  * @returns how many tabs were migrated in this pass.
  */
 export function migrateLegacyRpcTabs({
 	tabs,
+	sessionId,
 	migrated,
 	canOpen,
 	preferGrpc,
@@ -33,6 +42,8 @@ export function migrateLegacyRpcTabs({
 	let count = 0;
 	for (const tab of rows) {
 		if (tab?.kind !== "code-rpc") continue;
+		// No mounted session, or a row belonging to another one: leave it alone.
+		if (typeof sessionId !== "string" || sessionId === "" || tab.sessionId !== sessionId) continue;
 		const key = `${tab.sessionId}:${tab.id}`;
 		if (migrated?.has?.(key)) continue;
 		if (typeof canOpen === "function" && canOpen() === false) continue;
