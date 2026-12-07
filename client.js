@@ -2036,8 +2036,14 @@ function useToolCloseGuard({ sessionId, kind, dirty, onBlocked }) {
     return () => document.removeEventListener(BEFORE_TOOL_CLOSE, beforeClose);
   }, [sessionId, kind, dirty]);
 }
+function isUserClose(stack) {
+  const text = String(stack ?? "");
+  if (text === "") return false;
+  return /\b(closeIn|closeTarget)\b/.test(text);
+}
 function registerToolCloseGuard(sidebarRight, kind, message, doc = document) {
   return sidebarRight.registerCloseHandler(kind, (sessionId) => {
+    if (!isUserClose(new Error().stack)) return;
     const event = new CustomEvent(BEFORE_TOOL_CLOSE, { cancelable: true, detail: { sessionId, kind } });
     if (!doc.dispatchEvent(event)) throw new Error(message());
   });

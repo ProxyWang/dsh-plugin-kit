@@ -2256,11 +2256,35 @@ try {
  const drawGuard = createHookRenderer(() => { useToolCloseGuard(guardProps); return null; }, {}, { effects: true });
  drawGuard(); drawGuard.flushEffects();
  const stopGuard = registerToolCloseGuard(guardedSidebar, "code", () => "save first", guardDocument);
- let refused = false; try { cleanupHandlers.get("code")("A"); } catch (error) { refused = error.message === "save first"; }
+ // The host runs ONE handler for two intents and passes no flag, so the guard reads
+ // the stack: closeIn = the user closing, place = the host making room for a new page.
+ // A throw during `place` cancels the host's commit(), which is why a delivered
+ // document would not open while an editor draft was dirty.
+ const removeAfterCleanup = (sid, tab, commit) => { cleanupHandlers.get(tab.kind)?.(sid, tab); commit(); };
+ const closeIn = (sid, tabId) => removeAfterCleanup(sid, { id: tabId, kind: "code" }, () => {});
+ const place = (sid, replaced) => removeAfterCleanup(sid, replaced, () => { placedPages++; });
+ let placedPages = 0;
+ let refused = false; try { closeIn("A", "tab1"); } catch (error) { refused = error.message === "save first"; }
  check("native sidebar close handler vetoes unsaved code tab", refused && closeBlockedCount === 1, closeBlockedCount);
- cleanupHandlers.get("code")("B");
+ closeIn("B", "tab1");
  check("unsaved close guard is scoped to its session", closeBlockedCount === 1, closeBlockedCount);
- guardProps.dirty = false; drawGuard(); drawGuard.flushEffects(); cleanupHandlers.get("code")("A");
+ // The host replacing the tab must NOT be vetoed: the preview has to land.
+ let placeThrew = false;
+ try { place("A", { id: "tab1", kind: "code" }); } catch { placeThrew = true; }
+ check("the host placing a new page is never blocked by a draft", !placeThrew && placedPages === 1, { placeThrew, placedPages });
+ check("and that placement raises no draft prompt", closeBlockedCount === 1, closeBlockedCount);
+ // Fail-safe direction: on a host build whose frames cannot be recognised the guard
+ // must stand DOWN. A missing draft prompt is recoverable; a preview that never opens
+ // is not, and that is the bug this guard caused in the first place.
+ {
+  const bare = new Map();
+  const stopBare = registerToolCloseGuard({ registerCloseHandler(k, h) { bare.set(k, h); return () => bare.delete(k); } }, "code", () => "save first", guardDocument);
+  let threw = false;
+  try { bare.get("code")("A"); } catch { threw = true; }   // direct call: no closeIn frame
+  check("an unrecognisable caller does not block the host", !threw, threw);
+  stopBare();
+ }
+ guardProps.dirty = false; drawGuard(); drawGuard.flushEffects(); closeIn("A", "tab1");
  check("saving removes sidebar close veto", closeBlockedCount === 1, closeBlockedCount);
  drawGuard.unmount(); stopGuard();
  check("close guard handlers clean up on plugin unload", cleanupHandlers.size === 0, cleanupHandlers.size);
