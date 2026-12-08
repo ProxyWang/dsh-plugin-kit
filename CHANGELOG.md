@@ -1,4 +1,4 @@
-## Unreleased — 全量逻辑复核：修掉静默毁数据、恒失败与密钥外泄的路径
+## 2.6.0 (2026-12-08) — 全量逻辑复核：修掉静默毁数据、恒失败与密钥外泄的路径
 
 对 36k 行源码做了逐模块复核（Host 路由/围栏/LSP/DB/git/搜索/协议层 + 客户端编辑器/API/面板），
 下面只列**行为变化**。每一条都有新增回归断言，且断言用的是生产同形输入。
@@ -132,14 +132,15 @@
 - 保存的连接列表新增一条纪律：`db.profile.remove` 的返回值必须检查（面板此前删完即本地移除，
   磁盘上的记录与密码留到下次刷新才"复活"）。
 
-- Verified: `pnpm check`（manifest 30 + contract 11）、`node scripts/build-client.mjs`、
-  `node test-host.mjs`（696，含新增 58 条）、`node test-client.mjs`（1484，含新增 52 条）、
-  `node test-structure.mjs`（70）、`node test-search.mjs`（30）、`node test-browser.mjs`（35）。
+- Verified: `pnpm check`（manifest 30 + contract 11）、`pnpm smoke`（pack → 一次性 profile 安装 → 组合）、
+  `node scripts/build-client.mjs`、
+  `node test-host.mjs`（705，含新增 58 条）、`node test-client.mjs`（1477，含新增 56 条、移除镜像的 30 条）、
+  `node test-structure.mjs`（69）、`node test-search.mjs`（30）、`node test-browser.mjs`（35）。
   真实 socket 端到端断言：413 信封可达、302 改 GET 且同名 header 双值上线、Runner 链式变量上 wire；真实 linked-worktree 仓库断言：归档冲突可检出、AA 冲突不再被当成成功、解决后 continue 正常收敛。
   两处**测试契约本身**被修正而非绕过：module 档 `filterClause` 的测试改用生产的 `{name}` 行、
   和弦解析不再由测试自己把 `chord` 改名成 `combo`——它们正是上述两个 bug 能藏住的唯一原因。
 
-## Unreleased — a vanished workspace says so instead of dumping errno
+### a vanished workspace says so instead of dumping errno
 
 - The file tree now distinguishes **the workspace folder itself being gone** (a removed
   worktree, a cleaned checkout) from an ordinary listing failure: the root `fs.list` answering
