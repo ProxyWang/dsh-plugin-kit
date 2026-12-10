@@ -18,7 +18,7 @@ import { registerToolCloseGuard } from "./closeguard.js";
 import { installBrowser } from "./browserregister.js";
 import { installRightbarWidth } from "./rightbarwidth.js";
 import { pruneOrphanKeys } from "./orphans.js";
-import { SessionBranch, SessionBranchCard, sessionCwd } from "./branchchip.js";
+import { ComposerWorkspace, SessionBranch, SessionBranchCard, sessionCwd } from "./branchchip.js";
 import { installBranchConversations } from "./worktrees.js";
 
 export default {
@@ -188,6 +188,15 @@ export default {
 			(props) => {
 				const cwd = sessionCwd(props?.useSessions, props?.sessionId);
 				return cwd === "" ? null : h(SessionBranchCard, { t: bound, cwd });
+			},
+		)));
+		// The composer dock answers "which workspace am I typing in, on what branch"
+		// right where the eyes are. order -1 keeps it left of the shipped pills.
+		safe("composer workspace", () => ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register(
+			{ name: "conversation.composer.dock", id: "dsh-plugin-kit/composer-workspace", order: -1, locale: NS },
+			(props) => {
+				const cwd = sessionCwd(props?.useSessions, props?.sessionId);
+				return cwd === "" ? null : h(ComposerWorkspace, { t: bound, cwd });
 			},
 		)));
 		// Branch conversations: the workspace menu entry that creates a worktree and

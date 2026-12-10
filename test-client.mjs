@@ -3896,6 +3896,30 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		cardTree = cardDraw();
 		check("the hover card shows the full branch name", JSON.stringify(cardTree).includes("feat/profile-match-very-long-branch-name") && JSON.stringify(cardTree).includes("branch.current"), JSON.stringify(cardTree).slice(0, 140));
 		cardDraw.unmount();
+		// The composer dock repeats the pair where the eyes are while typing.
+		const { ComposerWorkspace, basenameOf } = await import("./src/client/branchchip.js");
+		check("the workspace name is the last path segment", basenameOf("/Users/me/orca/vip-agent/") === "vip-agent" && basenameOf("C:\\work\\go-gateway") === "go-gateway", basenameOf("/a/b/"));
+		calls.length = 0;
+		const dockDraw = drawTree(ComposerWorkspace, { t: (key) => key, cwd: "/Users/me/orca/vip-agent" });
+		dockDraw.flushEffects();
+		await new Promise((resolve) => setImmediate(resolve));
+		let dockTree = dockDraw();
+		const dock = flatten(dockTree).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace"));
+		check("the dock row shows the workspace name", Boolean(dock) && JSON.stringify(dock).includes("vip-agent"), JSON.stringify(dock).slice(0, 140));
+		check("and the branch beside it", JSON.stringify(dock ?? {}).includes("profile-match"), JSON.stringify(dock).slice(0, 160));
+		check("the title carries the full path", String(dock?.props?.title ?? "").includes("/Users/me/orca/vip-agent"), dock?.props?.title);
+		check("the dock asks once for its workspace", calls.filter((call) => call.url === "git.branch" && call.body.cwd === "/Users/me/orca/vip-agent").length === 1, calls.length);
+		repo = false;
+		await tick();
+		dockTree = dockDraw();
+		check("a non-repository workspace still shows its name", JSON.stringify(dockTree).includes("vip-agent") && !String(JSON.stringify(dockTree)).includes("ce-composer-workspace-branch"), null);
+		repo = true;
+		branch = "main";
+		await tick();
+		dockTree = dockDraw();
+		check("the branch returns when the checkout comes back", JSON.stringify(dockTree).includes("main"), null);
+		dockDraw.unmount();
+
 		// Two rows of the same workspace share one probe; another workspace does not.
 		const intervals = [];
 		globalThis.setInterval = (fn) => { intervals.push(fn); return intervals.length; };

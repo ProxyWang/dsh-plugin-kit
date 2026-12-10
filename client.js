@@ -10715,7 +10715,7 @@ function createPluginKitService({ openWorkspace, emit = emitAction, delayMs = 12
 // src/client/css/tokens.js
 var TOKENS_CSS = `
 /* ---------- tokens ---------- */
-:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card){
+:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card,.ce-composer-workspace){
 	--ce-bg:var(--dsw-alias-bg-base,#111315);
 	--ce-s1:var(--dsw-alias-bg-layer-1,#181b1f);
 	--ce-s2:var(--dsw-alias-bg-layer-2,#20242a);
@@ -10900,6 +10900,13 @@ var SHELL_CSS = `
 .ce-ab{flex:none;font-family:var(--ce-mono);font-size:10.5px;font-weight:700}
 .ce-ab-ahead{color:var(--ce-ok)}
 .ce-ab-behind{color:var(--ce-warn)}
+.ce-composer-workspace{display:inline-flex;align-items:center;gap:4px;max-width:280px;padding:1px 6px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:10px;line-height:16px;white-space:nowrap}
+.ce-composer-workspace-glyph{opacity:.65;flex:0 0 auto}
+.ce-composer-workspace-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
+.ce-composer-workspace-sep{opacity:.5}
+.ce-composer-workspace .ce-branch-glyph{font-size:10px}
+.ce-composer-workspace .ce-branch-name{font-size:10px;line-height:16px}
 .ce-branch-chip{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;padding:0 3px;margin-left:4px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:9px;line-height:15px;vertical-align:middle;overflow:hidden;white-space:nowrap}
 .ce-branch-glyph{opacity:.7;flex:0 0 auto;font-size:10px}
 .ce-branch-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -20254,6 +20261,34 @@ function SessionBranch({ t, cwd }) {
     h("span", { className: "ce-branch-name" }, shortBranch(label))
   );
 }
+function basenameOf(path) {
+  const text = String(path ?? "").replace(/[\\/]+$/, "");
+  const at = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
+  return at === -1 ? text : text.slice(at + 1);
+}
+function ComposerWorkspace({ t, cwd }) {
+  const [state, setState] = useState({ repo: false, branch: "" });
+  useEffect(() => {
+    if (!cwd) return void 0;
+    return watchBranch(cwd, setState);
+  }, [cwd]);
+  if (cwd === "" || cwd === void 0) return null;
+  const name = basenameOf(cwd);
+  const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
+  return h(
+    "span",
+    { className: "ce-composer-workspace", title: label === "" ? cwd : `${cwd} · ${t("branch.current")} ${label}` },
+    h("span", { className: "ce-composer-workspace-glyph", "aria-hidden": "true" }, "🗀"),
+    h("span", { className: "ce-composer-workspace-name" }, name),
+    state.repo && label !== "" ? h(
+      "span",
+      { className: "ce-composer-workspace-branch" },
+      h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
+      h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
+      h("span", { className: "ce-branch-name" }, shortBranch(label))
+    ) : null
+  );
+}
 function SessionBranchCard({ t, cwd }) {
   const [state, setState] = useState({ repo: false, branch: "" });
   useEffect(() => {
@@ -21109,6 +21144,13 @@ var index_default = {
       (props) => {
         const cwd = sessionCwd(props?.useSessions, props?.sessionId);
         return cwd === "" ? null : h(SessionBranchCard, { t: bound, cwd });
+      }
+    )));
+    safe("composer workspace", () => ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register(
+      { name: "conversation.composer.dock", id: "dsh-plugin-kit/composer-workspace", order: -1, locale: NS },
+      (props) => {
+        const cwd = sessionCwd(props?.useSessions, props?.sessionId);
+        return cwd === "" ? null : h(ComposerWorkspace, { t: bound, cwd });
       }
     )));
     safe("branch conversations", () => ctx.inject(["contextMenus", "workspaces", "sessions"], (branchCtx) => {

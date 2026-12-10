@@ -134,6 +134,47 @@ export function SessionBranch({ t, cwd }) {
 		h("span", { className: "ce-branch-name" }, shortBranch(label)));
 }
 
+/** Last path segment of a workspace, for the composer dock (both separators). */
+export function basenameOf(path) {
+	const text = String(path ?? "").replace(/[\\/]+$/, "");
+	const at = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
+	return at === -1 ? text : text.slice(at + 1);
+}
+
+/**
+ * The dock row below the composer: which workspace this session is in, and on
+ * what branch.
+ *
+ * The sidebar shows the same facts per session row, but while typing the user's
+ * eyes are on the composer — repeating the pair there answers "am I in the right
+ * checkout?" without a glance to the sidebar. The branch rides the shared per-cwd
+ * poll (one probe serves sidebar and dock alike); a non-repository workspace
+ * still shows its name, and without a cwd there is nothing to say.
+ *
+ * @param props - `{t, cwd}`; same contract as the chip
+ */
+export function ComposerWorkspace({ t, cwd }) {
+	const [state, setState] = useState({ repo: false, branch: "" });
+
+	useEffect(() => {
+		if (!cwd) return undefined;
+		return watchBranch(cwd, setState);
+	}, [cwd]);
+
+	if (cwd === "" || cwd === undefined) return null;
+	const name = basenameOf(cwd);
+	const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
+	return h("span", { className: "ce-composer-workspace", title: label === "" ? cwd : `${cwd} · ${t("branch.current")} ${label}` },
+		h("span", { className: "ce-composer-workspace-glyph", "aria-hidden": "true" }, "🗀"),
+		h("span", { className: "ce-composer-workspace-name" }, name),
+		state.repo && label !== ""
+			? h("span", { className: "ce-composer-workspace-branch" },
+				h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
+				h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
+				h("span", { className: "ce-branch-name" }, shortBranch(label)))
+			: null);
+}
+
 /**
  * The full branch, shown in the session's hover card.
  *
