@@ -10900,13 +10900,17 @@ var SHELL_CSS = `
 .ce-ab{flex:none;font-family:var(--ce-mono);font-size:10.5px;font-weight:700}
 .ce-ab-ahead{color:var(--ce-ok)}
 .ce-ab-behind{color:var(--ce-warn)}
-.ce-composer-workspace{display:inline-flex;align-items:center;gap:5px;max-width:min(560px,60vw);padding:2px 8px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:11px;line-height:17px;white-space:nowrap}
-.ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ce-composer-workspace-glyph{opacity:.65;flex:0 0 auto}
+/* Breadcrumb row above the composer: the SAME width formula and margin:0 auto
+as the card's root (.rK8Ova_root), so its left edge lines up with the card's —
+a plain flex child here would stretch full-width and sit flush to the frame. */
+.ce-composer-workspace{box-sizing:border-box;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;display:flex;align-items:center;gap:5px;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
+.ce-composer-workspace:hover{color:var(--ce-fg-2)}
+.ce-composer-workspace svg{opacity:.8;flex:0 0 auto}
 .ce-composer-workspace-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
-.ce-composer-workspace-sep{opacity:.5}
-.ce-composer-workspace .ce-branch-glyph{opacity:.7;flex:0 0 auto}
+.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0}
+.ce-composer-workspace-sep{opacity:.5;flex:0 0 auto}
+.ce-composer-workspace .ce-branch-glyph{opacity:.8;flex:0 0 auto}
+.ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-branch-chip{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;padding:0 3px;margin-left:4px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:9px;line-height:15px;vertical-align:middle;overflow:hidden;white-space:nowrap}
 .ce-branch-glyph{opacity:.7;flex:0 0 auto;font-size:10px}
 .ce-branch-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -20278,7 +20282,11 @@ function ComposerWorkspace({ t, cwd }) {
   return h(
     "span",
     { className: "ce-composer-workspace", title: label === "" ? cwd : `${cwd} · ${t("branch.current")} ${label}` },
-    h("span", { className: "ce-composer-workspace-glyph", "aria-hidden": "true" }, "🗀"),
+    h(
+      "svg",
+      { viewBox: "0 0 24 24", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinejoin: "round", "aria-hidden": "true" },
+      h("path", { key: "p", d: "M3 6h6l2 2h10v12H3Z" })
+    ),
     h("span", { className: "ce-composer-workspace-name" }, name),
     state.repo && label !== "" ? h(
       "span",

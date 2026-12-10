@@ -166,7 +166,8 @@ export function ComposerWorkspace({ t, cwd }) {
 	const name = basenameOf(cwd);
 	const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
 	return h("span", { className: "ce-composer-workspace", title: label === "" ? cwd : `${cwd} · ${t("branch.current")} ${label}` },
-		h("span", { className: "ce-composer-workspace-glyph", "aria-hidden": "true" }, "🗀"),
+		h("svg", { viewBox: "0 0 24 24", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinejoin: "round", "aria-hidden": "true" },
+			h("path", { key: "p", d: "M3 6h6l2 2h10v12H3Z" })),
 		h("span", { className: "ce-composer-workspace-name" }, name),
 		state.repo && label !== ""
 			? h("span", { className: "ce-composer-workspace-branch" },
