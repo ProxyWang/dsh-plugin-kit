@@ -10903,13 +10903,18 @@ var SHELL_CSS = `
 /* Breadcrumb row above the composer: the SAME width formula and margin:0 auto
 as the card's root (.rK8Ova_root), so its left edge lines up with the card's —
 a plain flex child here would stretch full-width and sit flush to the frame. */
-.ce-composer-workspace{box-sizing:border-box;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;display:flex;align-items:center;gap:5px;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
+.ce-composer-workspace{position:relative;box-sizing:border-box;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;display:flex;align-items:center;gap:5px;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
 .ce-composer-workspace:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace svg{opacity:.8;flex:0 0 auto}
 .ce-composer-workspace-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
 .ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace-sep{opacity:.5;flex:0 0 auto}
+/* The switcher opened from this row grows UPWARD: the row sits above the
+composer card, and the shipped .ce-palette anchors top:46px downward — it would
+cover the very input the user is working in. Anchored to the row itself (the
+only position:relative ancestor here), bottom-up, left-aligned with the row. */
+.ce-composer-workspace .ce-palette{top:auto;bottom:calc(100% + 8px);left:0;transform:none;width:min(560px,90vw);max-height:min(60vh,420px)}
 .ce-composer-workspace .ce-branch-glyph{opacity:.8;flex:0 0 auto}
 .ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-branch-chip{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;padding:0 3px;margin-left:4px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:9px;line-height:15px;vertical-align:middle;overflow:hidden;white-space:nowrap}
