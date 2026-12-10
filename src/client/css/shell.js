@@ -46,7 +46,8 @@ a plain flex child here would stretch full-width and sit flush to the frame. */
 .ce-composer-workspace:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace svg{opacity:.8;flex:0 0 auto}
 .ce-composer-workspace-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0}
+.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
+.ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace-sep{opacity:.5;flex:0 0 auto}
 .ce-composer-workspace .ce-branch-glyph{opacity:.8;flex:0 0 auto}
 .ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}

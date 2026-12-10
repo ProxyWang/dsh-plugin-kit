@@ -10907,7 +10907,8 @@ a plain flex child here would stretch full-width and sit flush to the frame. */
 .ce-composer-workspace:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace svg{opacity:.8;flex:0 0 auto}
 .ce-composer-workspace-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0}
+.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
+.ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace-sep{opacity:.5;flex:0 0 auto}
 .ce-composer-workspace .ce-branch-glyph{opacity:.8;flex:0 0 auto}
 .ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -20196,6 +20197,7 @@ function pruneOrphanKeys(liveSessionIds, storage = globalThis.localStorage) {
 
 // src/client/branchchip.js
 var POLL_MS = 4e3;
+var errorBranch = "";
 var branches = /* @__PURE__ */ new Map();
 async function readBranch(cwd, entry) {
   const res = await api("git.branch", { cwd });
@@ -20220,6 +20222,10 @@ function watchBranch(cwd, listener) {
     clearInterval(entry.timer);
     branches.delete(cwd);
   };
+}
+function refreshNow(cwd) {
+  const entry = branches.get(cwd);
+  if (entry) void readBranch(cwd, entry);
 }
 var BRANCH_CHIP_MAX = 19;
 function shortBranch(name, max = BRANCH_CHIP_MAX) {
@@ -20272,10 +20278,15 @@ function basenameOf(path) {
 }
 function ComposerWorkspace({ t, cwd }) {
   const [state, setState] = useState({ repo: false, branch: "" });
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState("");
   useEffect(() => {
     if (!cwd) return void 0;
     return watchBranch(cwd, setState);
   }, [cwd]);
+  useEffect(() => {
+    if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
+  }, [state.branch]);
   if (cwd === "" || cwd === void 0) return null;
   const name = basenameOf(cwd);
   const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
@@ -20289,14 +20300,42 @@ function ComposerWorkspace({ t, cwd }) {
     ),
     h("span", { className: "ce-composer-workspace-name" }, name),
     state.repo && label !== "" ? h(
-      "span",
-      { className: "ce-composer-workspace-branch" },
+      "button",
+      {
+        type: "button",
+        className: `ce-composer-workspace-branch${error !== "" ? " ce-ab-behind" : ""}`,
+        title: error !== "" ? error : t("branch.title"),
+        "aria-label": t("branch.title"),
+        onClick: () => {
+          setError("");
+          errorBranch = state.branch;
+          setPicking((v) => !v);
+        }
+      },
       h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
       h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
       // Full width above the composer: the whole branch reads here, unlike
       // the 19-char budget of the narrow sidebar row chip.
       h("span", { className: "ce-composer-branch-name" }, label)
-    ) : null
+    ) : null,
+    picking ? h(BranchPalette, {
+      cwd,
+      current: state.branch,
+      t,
+      // fetch is safe (no worktree change) and is what makes remote
+      // branches pickable; pull/push live in the Changes page, where the
+      // status context they need exists.
+      onFetch: () => void api("git.fetch", { cwd }),
+      onClose: () => setPicking(false),
+      onDone: (ok, err) => {
+        setPicking(false);
+        if (!ok) {
+          setError(String(err ?? t("error")));
+          return;
+        }
+        refreshNow(cwd);
+      }
+    }) : null
   );
 }
 function SessionBranchCard({ t, cwd }) {

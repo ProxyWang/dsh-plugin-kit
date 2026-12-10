@@ -3918,6 +3918,64 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		await tick();
 		dockTree = dockDraw();
 		check("the branch returns when the checkout comes back", JSON.stringify(dockTree).includes("main"), null);
+		// Clicking the branch opens the switcher and a checkout lands without
+		// waiting for the poll; a refusal stays visible on the row itself.
+		{
+			let checkedOut = "";
+			let refuse = false;
+			const fetch0 = globalThis.fetch;
+			globalThis.fetch = async (url, options) => {
+				const u = String(url);
+				if (u.endsWith("/git.branches")) return { json: async () => ({ ok: true, value: { branches: [{ name: "main", sha: "111", current: true }, { name: "release/v2", sha: "222", current: false }, { name: "release/v4", sha: "444", current: false }] } }) };
+				if (u.endsWith("/git.checkout")) {
+					const body = JSON.parse(options?.body ?? "{}");
+					if (refuse) return { json: async () => ({ ok: true, value: { error: "本地改动会被覆盖" } }) };
+					checkedOut = String(body.branch ?? "");
+					branch = checkedOut;
+					return { json: async () => ({ ok: true, value: {} }) };
+				}
+				return fetch0(url, options);
+			};
+// The palette is a nested component: the stub renders it only with expand.
+			const paletteDraw = createHookRenderer(() => ComposerWorkspace({ t: (key) => key, cwd: "/Users/me/orca/vip-agent" }), {}, { effects: true, expand: true });
+			paletteDraw();
+			paletteDraw.flushEffects();
+			await new Promise((resolve) => setImmediate(resolve));
+						const branchButton = (tree) => flatten(tree).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace-branch"));
+			branchButton(paletteDraw()).props.onClick();
+			let withPalette = paletteDraw();
+			paletteDraw.flushEffects();
+			await new Promise((resolve) => setImmediate(resolve));
+			withPalette = paletteDraw();
+			check("clicking the branch opens the switcher", flatten(withPalette).some((n) => n.props?.role === "dialog" && n.props?.["aria-label"] === "branch.title"), null);
+			const target = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-qitem") && JSON.stringify(n).includes("release/v2"));
+			check("remote branches are listed for checkout", Boolean(target), null);
+			target.props.onClick();
+			await new Promise((resolve) => setImmediate(resolve));
+			withPalette = paletteDraw();
+			check("a successful checkout closes the palette", !flatten(withPalette).some((n) => n.props?.role === "dialog"), null);
+			check("and the row shows the new branch without waiting for the poll", JSON.stringify(withPalette).includes("release/v2"), JSON.stringify(withPalette).slice(0, 160));
+			// refusal keeps the row honest
+			refuse = true;
+			branchButton(paletteDraw()).props.onClick();
+			withPalette = paletteDraw();
+			const row2 = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-qitem") && JSON.stringify(n).includes("release/v4"));
+			row2.props.onClick();
+			await new Promise((resolve) => setImmediate(resolve));
+			withPalette = paletteDraw();
+			const refused = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace-branch"));
+			check("a refused checkout stays visible on the row", String(refused?.props?.title ?? "").includes("本地改动会被覆盖") && String(refused?.props?.className ?? "").includes("ce-ab-behind"), refused?.props);
+			// and clears itself once the branch genuinely moves
+			refuse = false;
+			branch = "release/v3";
+			await tick();
+			paletteDraw();
+			paletteDraw.flushEffects();
+			withPalette = paletteDraw();
+			const healed = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace-branch"));
+			check("the error disappears when the branch moves on", !String(healed?.props?.className ?? "").includes("ce-ab-behind") && JSON.stringify(healed ?? {}).includes("release/v3"), healed?.props);
+			globalThis.fetch = fetch0;
+		}
 		dockDraw.unmount();
 
 		// Two rows of the same workspace share one probe; another workspace does not.

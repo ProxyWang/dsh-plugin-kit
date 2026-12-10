@@ -11,10 +11,14 @@
 
 import { h, useEffect, useState } from "./react.js";
 import { api } from "./api.js";
+import { BranchPalette } from "./branchpick.js";
 
 
 /** How often each workspace re-reads its branch while a row is visible. */
 const POLL_MS = 4000;
+
+/** The branch value when a checkout was refused; cleared once the branch moves. */
+let errorBranch = "";
 
 /** cwd → `{branch, repo, listeners, timer}`; one entry per mounted workspace. */
 const branches = new Map();
@@ -52,6 +56,12 @@ export function watchBranch(cwd, listener) {
 		clearInterval(entry.timer);
 		branches.delete(cwd);
 	};
+}
+
+/** Re-read one workspace now, bypassing the poll interval (a checkout just landed). */
+function refreshNow(cwd) {
+	const entry = branches.get(cwd);
+	if (entry) void readBranch(cwd, entry);
 }
 
 /** Character budget for the always-visible row chip (the cell is ~16px tall). */
@@ -156,11 +166,18 @@ export function basenameOf(path) {
  */
 export function ComposerWorkspace({ t, cwd }) {
 	const [state, setState] = useState({ repo: false, branch: "" });
+	const [picking, setPicking] = useState(false);
+	const [error, setError] = useState("");
 
 	useEffect(() => {
 		if (!cwd) return undefined;
 		return watchBranch(cwd, setState);
 	}, [cwd]);
+	// A refused checkout stays visible until the next poll proves the branch
+	// moved anyway; the composer row has no toast channel of its own.
+	useEffect(() => {
+		if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
+	}, [state.branch]);
 
 	if (cwd === "" || cwd === undefined) return null;
 	const name = basenameOf(cwd);
@@ -170,12 +187,42 @@ export function ComposerWorkspace({ t, cwd }) {
 			h("path", { key: "p", d: "M3 6h6l2 2h10v12H3Z" })),
 		h("span", { className: "ce-composer-workspace-name" }, name),
 		state.repo && label !== ""
-			? h("span", { className: "ce-composer-workspace-branch" },
-				h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
-				h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
-				// Full width above the composer: the whole branch reads here, unlike
-				// the 19-char budget of the narrow sidebar row chip.
-				h("span", { className: "ce-composer-branch-name" }, label))
+			? h("button", {
+				type: "button",
+				className: `ce-composer-workspace-branch${error !== "" ? " ce-ab-behind" : ""}`,
+				title: error !== "" ? error : t("branch.title"),
+				"aria-label": t("branch.title"),
+				onClick: () => {
+					setError("");
+					errorBranch = state.branch;
+					setPicking((v) => !v);
+				},
+			},
+			h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
+			h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
+			// Full width above the composer: the whole branch reads here, unlike
+			// the 19-char budget of the narrow sidebar row chip.
+			h("span", { className: "ce-composer-branch-name" }, label))
+			: null,
+		picking
+			? h(BranchPalette, {
+				cwd,
+				current: state.branch,
+				t,
+				// fetch is safe (no worktree change) and is what makes remote
+				// branches pickable; pull/push live in the Changes page, where the
+				// status context they need exists.
+				onFetch: () => void api("git.fetch", { cwd }),
+				onClose: () => setPicking(false),
+				onDone: (ok, err) => {
+					setPicking(false);
+					if (!ok) {
+						setError(String(err ?? t("error")));
+						return;
+					}
+					refreshNow(cwd);
+				},
+			})
 			: null);
 }
 
