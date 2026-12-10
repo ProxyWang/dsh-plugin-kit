@@ -3906,7 +3906,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		let dockTree = dockDraw();
 		const dock = flatten(dockTree).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace"));
 		check("the dock row shows the workspace name", Boolean(dock) && JSON.stringify(dock).includes("vip-agent"), JSON.stringify(dock).slice(0, 140));
-		check("and the branch beside it", JSON.stringify(dock ?? {}).includes("profile-match"), JSON.stringify(dock).slice(0, 160));
+		check("and the WHOLE branch name, not the row chip's 19-char cut", JSON.stringify(dock ?? {}).includes("feat/profile-match-very-long-branch-name"), JSON.stringify(dock).slice(0, 220));
 		check("the title carries the full path", String(dock?.props?.title ?? "").includes("/Users/me/orca/vip-agent"), dock?.props?.title);
 		check("the dock asks once for its workspace", calls.filter((call) => call.url === "git.branch" && call.body.cwd === "/Users/me/orca/vip-agent").length === 1, calls.length);
 		repo = false;

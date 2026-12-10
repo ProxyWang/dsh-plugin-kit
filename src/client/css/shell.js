@@ -39,13 +39,13 @@ export const SHELL_CSS = `
 .ce-ab{flex:none;font-family:var(--ce-mono);font-size:10.5px;font-weight:700}
 .ce-ab-ahead{color:var(--ce-ok)}
 .ce-ab-behind{color:var(--ce-warn)}
-.ce-composer-workspace{display:inline-flex;align-items:center;gap:4px;max-width:280px;padding:1px 6px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:10px;line-height:16px;white-space:nowrap}
+.ce-composer-workspace{display:inline-flex;align-items:center;gap:5px;max-width:min(560px,60vw);padding:2px 8px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:11px;line-height:17px;white-space:nowrap}
+.ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-composer-workspace-glyph{opacity:.65;flex:0 0 auto}
 .ce-composer-workspace-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
 .ce-composer-workspace-sep{opacity:.5}
-.ce-composer-workspace .ce-branch-glyph{font-size:10px}
-.ce-composer-workspace .ce-branch-name{font-size:10px;line-height:16px}
+.ce-composer-workspace .ce-branch-glyph{opacity:.7;flex:0 0 auto}
 .ce-branch-chip{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;padding:0 3px;margin-left:4px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:9px;line-height:15px;vertical-align:middle;overflow:hidden;white-space:nowrap}
 .ce-branch-glyph{opacity:.7;flex:0 0 auto;font-size:10px}
 .ce-branch-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

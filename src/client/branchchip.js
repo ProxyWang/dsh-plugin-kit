@@ -146,8 +146,9 @@ export function basenameOf(path) {
  * what branch.
  *
  * The sidebar shows the same facts per session row, but while typing the user's
- * eyes are on the composer — repeating the pair there answers "am I in the right
- * checkout?" without a glance to the sidebar. The branch rides the shared per-cwd
+ * eyes are on the composer — repeating the pair just above it answers "am I in
+ * the right checkout?" without a glance to the sidebar. The full-width dock was
+ * chosen over the pill row below: the branch name reads whole there. The branch rides the shared per-cwd
  * poll (one probe serves sidebar and dock alike); a non-repository workspace
  * still shows its name, and without a cwd there is nothing to say.
  *
@@ -171,7 +172,9 @@ export function ComposerWorkspace({ t, cwd }) {
 			? h("span", { className: "ce-composer-workspace-branch" },
 				h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
 				h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
-				h("span", { className: "ce-branch-name" }, shortBranch(label)))
+				// Full width above the composer: the whole branch reads here, unlike
+				// the 19-char budget of the narrow sidebar row chip.
+				h("span", { className: "ce-composer-branch-name" }, label))
 			: null);
 }
 

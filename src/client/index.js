@@ -190,10 +190,11 @@ export default {
 				return cwd === "" ? null : h(SessionBranchCard, { t: bound, cwd });
 			},
 		)));
-		// The composer dock answers "which workspace am I typing in, on what branch"
-		// right where the eyes are. order -1 keeps it left of the shipped pills.
-		safe("composer workspace", () => ctx.slots.inject("conversation.composer.dock", () => ctx.slots.register(
-			{ name: "conversation.composer.dock", id: "dsh-plugin-kit/composer-workspace", order: -1, locale: NS },
+		// The row above the composer answers "which workspace am I typing in, on what
+		// branch". It is the full-width dock, not the pill row below: there the branch
+		// was cut to fit, and this is where the whole name reads.
+		safe("composer workspace", () => ctx.slots.inject("conversation.input.dock", () => ctx.slots.register(
+			{ name: "conversation.input.dock", id: "dsh-plugin-kit/composer-workspace", order: 0, locale: NS },
 			(props) => {
 				const cwd = sessionCwd(props?.useSessions, props?.sessionId);
 				return cwd === "" ? null : h(ComposerWorkspace, { t: bound, cwd });
