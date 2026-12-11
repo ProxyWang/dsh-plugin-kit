@@ -16,10 +16,13 @@ Agent 产出的报告、演示文稿、表格、PDF 是交付物，不是源码�
   ③ **资料空间有自己的围栏**（`..`、绝对路径、symlink 一律拒绝）。
 - **左侧栏「资料空间」入口**：列出文件（名称 / 大小 / 时间，根目录可见）、逐个删除（两步确认）。
   文档**预览**暂未提供——资料空间在仓库外，宿主的文档预览读不到它。
-- 产物类型刻意收窄为 office 与 PDF（`.docx .doc .xlsx .xls .pptx .ppt .odt .ods .odp .pdf`）；
-  `.md` / `.txt` / `.csv` 这类往往是仓库内容，不搬。
-- Verified: `node test-host.mjs`（726，+21）—— dry-run 不动盘、tracked 不动、非产物不动、
-  同名不覆盖、两次版本都在、围栏三种越界全拒、路由级 400/404；`node test-client.mjs`
+- 产物类型：office、PDF 与纯文本交付物（`.docx .doc .xlsx .xls .pptx .ppt .odt .ods .odp .pdf`
+  `.md .txt .csv`）——报告常是 Markdown、导出常是 CSV、笔记常是 TXT。文本格式比 office 更容易
+  撞上仓库内容，**保护靠的是「git 已跟踪绝不移动」这条规则**：仓库自己的 README、docs、fixture
+  原地不动，只有未跟踪的文本产物会被收走。源码与配置（`.go .js .json .yaml …`）仍不搬——
+  移动它们会破坏工作区，也没有 agent 会把交付物写成源码。
+- Verified: `node test-host.mjs`（730，+25）—— dry-run 不动盘、**tracked 的 README 也不动**、
+  未跟踪文本产物被收走、源码不动、同名不覆盖、两次版本都在、围栏三种越界全拒、路由级 400/404；`node test-client.mjs`
   （1506，+16）—— 空态说明、根路径、条目渲染、收拢先预览后确认、删除两步、无会话不渲染。
 
 ## Unreleased — 会话输入框上方显示当前工作区与分支

@@ -3346,27 +3346,35 @@ service HelloService {
 	git("config", "user.email", "t@t");
 	git("config", "user.name", "t");
 	writeFileSync(`${ws}/tracked.docx`, "TRACKED");
-	writeFileSync(`${ws}/README.md`, "keep me");
+	// A repository README is text, and text formats are collected now — the tracked
+	// rule is what keeps this one where it is.
+	writeFileSync(`${ws}/README.md`, "repository readme");
 	git("add", ".");
 	git("commit", "-qm", "init");
 	writeFileSync(`${ws}/report.docx`, "v1");
 	writeFileSync(`${ws}/sub/report.docx`, "sub-v1");
 	writeFileSync(`${ws}/export.pdf`, "pdf");
-	writeFileSync(`${ws}/notes.txt`, "not an artifact");
+	writeFileSync(`${ws}/notes.txt`, "scratch notes");
+	writeFileSync(`${ws}/summary.md`, "untracked report");
+	writeFileSync(`${ws}/main.go`, "package main");
 	const root = await spaceRoot(ws);
 
 	check("the space is per-workspace and outside the repository", root.startsWith("/") && !root.startsWith(ws) && root.includes("data-space"), root);
 	check("two workspaces of the same name get different spaces", (await spaceRoot("/tmp")) !== (await spaceRoot("/tmp/ce-dataspace")), null);
-	check("only office formats and PDF count as artifacts", ARTIFACT_EXT.has(".docx") && ARTIFACT_EXT.has(".pdf") && !ARTIFACT_EXT.has(".md") && !ARTIFACT_EXT.has(".txt"), [...ARTIFACT_EXT]);
+	check("office, PDF and plain-text deliverables count as artifacts", [".docx", ".pdf", ".md", ".txt", ".csv"].every((ext) => ARTIFACT_EXT.has(ext)), [...ARTIFACT_EXT]);
+	check("source and config are never artifacts", [".go", ".js", ".json", ".yaml"].every((ext) => !ARTIFACT_EXT.has(ext)), [...ARTIFACT_EXT]);
 
 	// A dry run must change nothing: it is what the confirm dialog is built from.
 	const dry = await collectArtifacts(ws, { dryRun: true });
-	check("a dry run reports without touching the workspace", dry.dryRun === true && dry.moved.length === 3 && existsSync(`${ws}/report.docx`), dry.moved.map((m) => m.from));
+	check("a dry run reports without touching the workspace", dry.dryRun === true && dry.moved.length === 5 && existsSync(`${ws}/report.docx`), dry.moved.map((m) => m.from));
 
 	const first = await collectArtifacts(ws);
-	check("collecting moves the artifacts out of the workspace", first.moved.length === 3 && !existsSync(`${ws}/report.docx`) && !existsSync(`${ws}/sub/report.docx`), first.moved.map((m) => m.from));
+	check("collecting moves the artifacts out of the workspace", first.moved.length === 5 && !existsSync(`${ws}/report.docx`) && !existsSync(`${ws}/sub/report.docx`), first.moved.map((m) => m.from));
+	check("an untracked text deliverable is collected too", !existsSync(`${ws}/notes.txt`) && !existsSync(`${ws}/summary.md`) && first.moved.some((m) => m.from === "summary.md"), first.moved.map((m) => m.from));
 	check("a git-tracked document is never moved", first.skippedTracked.includes("tracked.docx") && existsSync(`${ws}/tracked.docx`), first.skippedTracked);
-	check("a non-artifact file stays where it is", existsSync(`${ws}/notes.txt`) && existsSync(`${ws}/README.md`), null);
+	// The safety net for text formats: a repository README is tracked, so it stays.
+	check("a git-tracked README is never moved either", first.skippedTracked.includes("README.md") && existsSync(`${ws}/README.md`) && readFileSync(`${ws}/README.md`, "utf8") === "repository readme", first.skippedTracked);
+	check("source code stays where it is", existsSync(`${ws}/main.go`) && !first.moved.some((m) => m.from === "main.go"), null);
 	check("the space mirrors the relative path, so same names stay distinct", first.moved.some((m) => m.to === "sub/report.docx") && first.moved.some((m) => m.to === "report.docx"), first.moved.map((m) => m.to));
 
 	// Collecting twice must not overwrite what is already there.
@@ -3376,7 +3384,7 @@ service HelloService {
 	check("both versions survive", readFileSync(`${root}/report-2.docx`, "utf8") === "v2", null);
 
 	const listed = await listSpace(ws);
-	check("listing reports every file with its size", listed.total === 4 && listed.entries.every((e) => Number.isFinite(e.size) && e.size > 0), listed.entries.map((e) => e.path));
+	check("listing reports every file with its size", listed.total === 6 && listed.entries.every((e) => Number.isFinite(e.size) && e.size > 0), listed.entries.map((e) => e.path));
 	check("listing is newest first", listed.entries.length < 2 || listed.entries[0].mtimeMs >= listed.entries[1].mtimeMs, null);
 
 	// The agent tool's effect.
@@ -3384,16 +3392,19 @@ service HelloService {
 	const saved = await saveArtifact(ws, "deck.pptx");
 	check("saving moves the file and reports its new path", saved.to === "deck.pptx" && !existsSync(`${ws}/deck.pptx`), saved);
 	let refused = "";
-	try { await saveArtifact(ws, "notes.txt"); } catch (error) { refused = error.code; }
-	check("saving refuses a non-document", refused === "bad-request", refused);
+	try { await saveArtifact(ws, "main.go"); } catch (error) { refused = error.code; }
+	check("saving refuses source code", refused === "bad-request", refused);
+	writeFileSync(`${ws}/brief.md`, "BRIEF");
+	const savedText = await saveArtifact(ws, "brief.md");
+	check("saving accepts a plain-text deliverable", savedText.to === "brief.md" && !existsSync(`${ws}/brief.md`), savedText);
 	try { await saveArtifact(ws, "missing.docx"); } catch (error) { refused = error.code; }
 	check("saving a missing file is a 404", refused === "not-found", refused);
 	// The agent tool reaches it through the route, so the route itself is asserted.
 	writeFileSync(`${ws}/memo.docx`, "MEMO");
 	const viaRoute = await call("dataspace.save", { cwd: ws, path: "memo.docx" });
 	check("dataspace.save moves a document through the route", viaRoute.ok === true && viaRoute.value?.to === "memo.docx" && !existsSync(`${ws}/memo.docx`), viaRoute);
-	const viaRouteBad = await callFull("dataspace.save", { cwd: ws, path: "notes.txt" });
-	check("the route answers a non-document with 400", viaRouteBad.status === 400 && viaRouteBad.body?.code === "bad-request", viaRouteBad.body ?? viaRouteBad.status);
+	const viaRouteBad = await callFull("dataspace.save", { cwd: ws, path: "main.go" });
+	check("the route answers source code with 400", viaRouteBad.status === 400 && viaRouteBad.body?.code === "bad-request", viaRouteBad.body ?? viaRouteBad.status);
 
 	// The space has its own fence.
 	for (const [bad, code] of [["../escape.docx", "forbidden"], ["/etc/passwd", "forbidden"], ["", "bad-request"]]) {
