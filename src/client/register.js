@@ -1,6 +1,6 @@
 /* ---------------- module ---------------- */
 
-import { TAB_ID, TAB_KIND, SKILLS_TAB_ID, SKILLS_TAB_KIND, API_TAB_ID, API_TAB_KIND, DB_TAB_ID, DB_TAB_KIND, RPC_TAB_ID, RPC_TAB_KIND } from "./constants.js";
+import { TAB_ID, TAB_KIND, SKILLS_TAB_ID, SKILLS_TAB_KIND, API_TAB_ID, API_TAB_KIND, DB_TAB_ID, DB_TAB_KIND, RPC_TAB_ID, RPC_TAB_KIND, SPACE_TAB_ID, SPACE_TAB_KIND } from "./constants.js";
 import { CSS } from "./styles.js";
 
 export const definition = (t) => ({
@@ -51,6 +51,16 @@ export const rpcDefinition = (t) => ({
 	priority: "extension",
 	keepMounted: true,
 	title: () => t("rpc.label") || "RPC",
+	guide: [],
+});
+
+export const spaceDefinition = (t) => ({
+	id: SPACE_TAB_ID,
+	kind: SPACE_TAB_KIND,
+	priority: "extension",
+	// NOT keepMounted: the panel lists files and polls nothing, so holding it
+	// resident would only keep a stale listing alive across workspace switches.
+	title: () => t("space.title") || "资料空间",
 	guide: [],
 });
 

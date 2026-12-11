@@ -6758,5 +6758,99 @@ check(
 	check("the preview escapes wildcards and names its escape byte", preview.includes("a\\\\_b\\\\%") && preview.includes("ESCAPE"), preview);
 }
 
+// --- data space panel: listing, the collect confirmation, and deletion -------------
+{
+	const fetchBackup = globalThis.fetch;
+	const calls = [];
+	let listValue = { root: "/home/u/.dsh/data-space/vas-1a2b3c4d", entries: [], total: 0, truncated: false };
+	let collectValue = { root: "/x", moved: [], skippedTracked: [], skippedLarge: [], failed: [], truncated: false, dryRun: true };
+	let deleteOk = true;
+	globalThis.fetch = async (url, options) => {
+		const route = String(url).split("/").pop();
+		const body = JSON.parse(options?.body ?? "{}");
+		calls.push({ route, body });
+		if (route === "dataspace.list") return { json: async () => ({ ok: true, value: listValue }) };
+		if (route === "dataspace.collect") return { json: async () => ({ ok: true, value: { ...collectValue, dryRun: body.dryRun === true } }) };
+		if (route === "dataspace.delete") return { json: async () => (deleteOk ? { ok: true, value: { deleted: true } } : { ok: false, error: "nope" }) };
+		return { json: async () => ({ ok: false, error: `unexpected ${route}` }) };
+	};
+	try {
+		const { DataSpaceView, formatSize } = await import("./src/client/dataspace.js");
+		const t = (key, vars) => (vars ? `${key}:${JSON.stringify(vars)}` : key);
+		check("sizes read as B/KB/MB", formatSize(512) === "512 B" && formatSize(2048) === "2.0 KB" && formatSize(5 * 1024 * 1024) === "5.0 MB", [formatSize(512), formatSize(2048), formatSize(5 * 1024 * 1024)]);
+		check("a nonsense size renders as nothing", formatSize(undefined) === "" && formatSize(-1) === "", null);
+
+		// A handler is `() => void fn()`: awaiting it resolves before the fetch lands.
+		const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve)); };
+		const flatten = (node) => {
+			if (!node || typeof node !== "object") return [];
+			if (Array.isArray(node)) return node.flatMap(flatten);
+			return [node, ...(node.children ?? []).flatMap(flatten)];
+		};
+		const find = (tree, cls) => flatten(tree).find((n) => String(n.props?.className ?? "").includes(cls));
+
+		const draw = createHookRenderer(() => DataSpaceView({ cwd: "/work", t, say: () => {} }), {}, { effects: true });
+		draw();
+		draw.flushEffects();
+		await new Promise((resolve) => setImmediate(resolve));
+		let tree = draw();
+		check("an empty space explains itself instead of showing a blank panel", Boolean(find(tree, "ceds-empty")) && JSON.stringify(tree).includes("space.emptyHint"), null);
+		check("the space root is shown so the user knows where files went", String(find(tree, "ceds-rootpath")?.children ?? "").includes("data-space"), null);
+
+		listValue = { root: "/home/u/.dsh/data-space/vas-1a2b3c4d", total: 2, truncated: false, entries: [{ path: "report.docx", name: "report.docx", size: 2048, mtimeMs: Date.now() }, { path: "sub/deck.pptx", name: "deck.pptx", size: 1048576, mtimeMs: Date.now() - 7200_000 }] };
+		calls.length = 0;
+		draw();
+		draw.flushEffects();
+		await new Promise((resolve) => setImmediate(resolve));
+		tree = draw();
+		check("entries render with name and size", JSON.stringify(tree).includes("report.docx") && JSON.stringify(tree).includes("2.0 KB"), null);
+		check("the count reflects the space", JSON.stringify(tree).includes("space.count"), null);
+
+		// Collecting is destructive: the button must ask first.
+		collectValue = { root: "/x", moved: [{ from: "a.docx", to: "a.docx", size: 1 }, { from: "b.pdf", to: "b.pdf", size: 2 }], skippedTracked: ["kept.docx"], skippedLarge: [], failed: [], truncated: false, dryRun: true };
+		const collectBtn = flatten(tree).find((n) => n.props?.onClick && JSON.stringify(n.children ?? "").includes("space.collect"));
+		check("a collect control is offered", Boolean(collectBtn), null);
+		calls.length = 0;
+		collectBtn.props.onClick();
+		await settle();
+		check("the first click only previews", calls.length === 1 && calls[0].route === "dataspace.collect" && calls[0].body.dryRun === true, calls);
+		tree = draw();
+		const plan = find(tree, "ceds-plan");
+		check("the preview states what would move", Boolean(plan) && JSON.stringify(plan).includes("space.willMove") && JSON.stringify(plan).includes("a.docx"), null);
+		check("and warns that git-tracked files stay", JSON.stringify(plan ?? {}).includes("space.trackedKept"), null);
+		const confirmBtn = flatten(tree).find((n) => n.props?.onClick && JSON.stringify(n.children ?? "").includes("space.confirm") && !JSON.stringify(n.props?.className ?? "").includes("ghost"));
+		calls.length = 0;
+		confirmBtn.props.onClick();
+		await settle();
+		check("confirming performs the move for real", calls.some((c) => c.route === "dataspace.collect" && c.body.dryRun !== true), calls);
+		tree = draw();
+		check("the dialog closes after confirming", !find(tree, "ceds-plan"), null);
+
+		// Deleting asks twice as well.
+		const del = flatten(tree).find((n) => String(n.props?.["aria-label"] ?? "") === "space.deleteTitle");
+		check("each row offers a delete control", Boolean(del), null);
+		calls.length = 0;
+		del.props.onClick();
+		await settle();
+		tree = draw();
+		check("the first click arms instead of deleting", calls.length === 0 && Boolean(find(tree, "ceds-row-confirm")), calls);
+		// The armed row's confirm button is the only node whose CHILDREN are space.delete
+		// (the trash control carries space.deleteTitle in its aria-label, not children).
+		const armed = flatten(tree).find((n) => n.props?.onClick && JSON.stringify(n.children ?? "").includes("space.delete"));
+		armed.props.onClick();
+		await settle();
+		check("the second click deletes", calls.some((c) => c.route === "dataspace.delete"), calls);
+
+		// Without a session there is no space to show.
+		const bare = createHookRenderer(() => DataSpaceView({ cwd: "", t, say: () => {} }), {}, { effects: true });
+		const bareTree = bare();
+		check("no session means no panel content", JSON.stringify(bareTree).includes("space.noSession") && !find(bareTree, "ceds-head"), null);
+		draw.unmount();
+		bare.unmount();
+	} finally {
+		globalThis.fetch = fetchBackup;
+	}
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -2,7 +2,7 @@
  * PanelRow selects a main key; the synchronous panelInfo subscriber routes our
  * keys back to Conversation before opening a right-side page. No DOM patching. */
 import { h, useEffect, useState } from "./react.js";
-import { NS, TAB_KIND, API_TAB_KIND, SKILLS_TAB_KIND, DB_TAB_KIND } from "./constants.js";
+import { NS, TAB_KIND, API_TAB_KIND, SKILLS_TAB_KIND, DB_TAB_KIND, SPACE_TAB_KIND } from "./constants.js";
 import { IconCode } from "./icons.js";
 import { collectBoxes, currentTarget, isGoneTabRow, makeBrowserOpener, openToolTab, raiseTab } from "./launcher.js";
 import { planToolClick } from "./sidebarintent.js";
@@ -28,6 +28,10 @@ const OWN_TOOLS = [
 	{ kind: API_TAB_KIND, label: "apiGuide.title", description: "apiGuide.description", glyph: "api" },
 	{ kind: SKILLS_TAB_KIND, label: "skillsGuide.title", description: "skillsGuide.description", glyph: "skills" },
 	{ kind: DB_TAB_KIND, label: "dbGuide.title", description: "dbGuide.description", glyph: "db" },
+	// Document artifacts live outside the repository; this entry is how they are found again.
+	{ kind: SPACE_TAB_KIND, label: "space.title", description: "space.description", glyph: "space" },
+	// Document artifacts live outside the repository; this entry is how they are found again.
+	{ kind: SPACE_TAB_KIND, label: "space.title", description: "space.description", glyph: "space" },
 ];
 
 export function ToolGlyph({ size = 16, glyph = "code" }) {
@@ -38,6 +42,10 @@ export function ToolGlyph({ size = 16, glyph = "code" }) {
 		h("circle", { key: "c", cx: 16, cy: 17, r: 2 }),
 		h("path", { key: "d", d: "M10 7h4a2 2 0 0 1 2 2v6" }),
 	);
+	if (glyph === "space") return h("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", "aria-hidden": true },
+		h("path", { key: "a", d: "M4 5h6l2 2h8v12H4Z M9 12h6 M9 15h4" }));
+	if (glyph === "space") return h("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", "aria-hidden": true },
+		h("path", { key: "a", d: "M4 5h6l2 2h8v12H4Z M9 12h6 M9 15h4" }));
 	if (glyph === "db") return h("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
 		h("ellipse", { key: "t", cx: 12, cy: 5, rx: 8, ry: 3 }),
 		h("path", { key: "m", d: "M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5" }),

@@ -71,6 +71,8 @@ var DB_TAB_ID = "dsh-plugin-kit/db";
 var DB_TAB_KIND = "code-db";
 var RPC_TAB_ID = "dsh-plugin-kit/rpc";
 var RPC_TAB_KIND = "code-rpc";
+var SPACE_TAB_ID = "dsh-plugin-kit/dataspace";
+var SPACE_TAB_KIND = "code-dataspace";
 var ROW = 22;
 
 // src/client/locale.js
@@ -314,6 +316,25 @@ var zh = {
   "branch.current": "当前",
   "branch.none": "没有匹配的分支",
   "branch.fetch": "fetch",
+  "space.title": "资料空间",
+  "space.count": "{n} 个文件",
+  "space.description": "Agent 产出的文档收在这里，不进仓库",
+  "space.refresh": "刷新",
+  "space.collect": "收拢工作区文档",
+  "space.noSession": "没有当前会话，无法定位资料空间。",
+  "space.empty": "资料空间是空的",
+  "space.emptyHint": "Agent 产出的报告、演示文稿、表格与 PDF 会收在这里，不进仓库。点「收拢工作区文档」把已经在工作区里的文档产物搬过来。",
+  "space.confirmTitle": "确认收拢",
+  "space.willMove": "将把 {n} 个文档移出工作区，放入资料空间。",
+  "space.trackedKept": "另有 {n} 个文件被 git 跟踪，保持原位（移动它们等于从仓库删除）。",
+  "space.tooLarge": "另有 {n} 个文件超过大小上限，未移动。",
+  "space.confirm": "移动",
+  "space.cancel": "取消",
+  "space.collected": "已收拢 {n} 个文档；{kept} 个被 git 跟踪的文件保持原位。",
+  "space.nothingToCollect": "工作区里没有可收拢的文档产物。",
+  "space.delete": "删除",
+  "space.deleteTitle": "从资料空间删除",
+  "space.truncated": "文件较多，仅显示前 2000 条。",
   "branch.pull": "pull",
   "branch.fetchTitle": "只取远端更新并刷新 ahead/behind，不改工作区与当前分支",
   "branch.pullTitle": "fetch 后快进合并到当前分支（ff-only，分叉时拒绝）",
@@ -1233,6 +1254,25 @@ var en = {
   "branch.current": "current",
   "branch.none": "No matching branches",
   "branch.fetch": "fetch",
+  "space.title": "Data space",
+  "space.count": "{n} files",
+  "space.description": "Documents an agent produced, kept out of the repository",
+  "space.refresh": "Refresh",
+  "space.collect": "Collect workspace documents",
+  "space.noSession": "No current session, so the data space cannot be located.",
+  "space.empty": "The data space is empty",
+  "space.emptyHint": "Reports, decks, sheets and PDFs an agent produces land here instead of the repository. Use “Collect workspace documents” to move artifacts that are already in the workspace.",
+  "space.confirmTitle": "Confirm collect",
+  "space.willMove": "{n} document(s) will be moved out of the workspace into the data space.",
+  "space.trackedKept": "{n} more file(s) are tracked by git and stay put (moving them would delete them from the repository).",
+  "space.tooLarge": "{n} more file(s) exceed the size limit and were not moved.",
+  "space.confirm": "Move",
+  "space.cancel": "Cancel",
+  "space.collected": "Collected {n} document(s); {kept} git-tracked file(s) stayed put.",
+  "space.nothingToCollect": "No document artifacts to collect in the workspace.",
+  "space.delete": "Delete",
+  "space.deleteTitle": "Delete from the data space",
+  "space.truncated": "Many files: showing the first 2000.",
   "branch.pull": "pull",
   "branch.fetchTitle": "Fetch remote updates only; refreshes ahead/behind without touching the worktree or current branch",
   "branch.pullTitle": "Fetch then fast-forward the current branch (ff-only; refuses when diverged)",
@@ -10715,7 +10755,7 @@ function createPluginKitService({ openWorkspace, emit = emitAction, delayMs = 12
 // src/client/css/tokens.js
 var TOKENS_CSS = `
 /* ---------- tokens ---------- */
-:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card,.ce-composer-workspace){
+:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card,.ce-composer-workspace,.ceds-root,.ceds-toast){
 	--ce-bg:var(--dsw-alias-bg-base,#111315);
 	--ce-s1:var(--dsw-alias-bg-layer-1,#181b1f);
 	--ce-s2:var(--dsw-alias-bg-layer-2,#20242a);
@@ -10900,6 +10940,36 @@ var SHELL_CSS = `
 .ce-ab{flex:none;font-family:var(--ce-mono);font-size:10.5px;font-weight:700}
 .ce-ab-ahead{color:var(--ce-ok)}
 .ce-ab-behind{color:var(--ce-warn)}
+/* ---------- data space panel ---------- */
+.ceds-wrap{position:relative;display:flex;flex-direction:column;height:100%;min-height:0}
+.ceds-root{display:flex;flex-direction:column;gap:6px;padding:8px 10px;min-height:0;overflow:auto}
+.ceds-head{display:flex;align-items:center;gap:6px}
+.ceds-title{font-size:12px;font-weight:600;color:var(--ce-fg)}
+.ceds-count{font-size:10px;color:var(--ce-fg-3);margin-right:auto}
+.ceds-rootpath{font-size:10px;color:var(--ce-fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.ceds-note,.ceds-error{font-size:11px;color:var(--ce-fg-3);padding:4px 0}
+.ceds-error{color:var(--ce-err)}
+.ceds-empty{display:flex;flex-direction:column;gap:4px;padding:18px 8px;text-align:center}
+.ceds-empty-title{font-size:12px;color:var(--ce-fg-2)}
+.ceds-empty-hint{font-size:11px;color:var(--ce-fg-3);line-height:1.5;max-width:46ch;margin:0 auto}
+.ceds-list{display:flex;flex-direction:column;gap:1px}
+.ceds-row{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px}
+.ceds-row:hover{background:var(--ce-fill)}
+.ceds-row-main{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.ceds-row-name{font-size:11px;color:var(--ce-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ceds-row-meta{font-size:10px;color:var(--ce-fg-3)}
+.ceds-row-confirm{display:inline-flex;align-items:center;gap:4px;flex:none}
+.ceds-plan{display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--ce-line-strong);border-radius:var(--ce-radius);background:var(--ce-s2)}
+.ceds-plan-title{font-size:11px;font-weight:600;color:var(--ce-fg)}
+.ceds-plan-line{font-size:11px;color:var(--ce-fg-2)}
+.ceds-plan-warn{font-size:10px;color:var(--ce-warn)}
+.ceds-plan-files{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto;font-size:10px;color:var(--ce-fg-3)}
+.ceds-plan-file{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ceds-plan-more{font-size:10px;color:var(--ce-fg-3)}
+.ceds-plan-actions{display:flex;gap:6px;margin-top:2px}
+.ceds-toast{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 8px;border-radius:5px;font-size:11px;background:var(--ce-s2);border:1px solid var(--ce-line-strong);color:var(--ce-fg-2);z-index:2}
+.ceds-toast-error{color:var(--ce-err)}
+.ceds-tabtitle{font-size:12px}
 /* Breadcrumb row above the composer: the SAME width formula and margin:0 auto
 as the card's root (.rK8Ova_root), so its left edge lines up with the card's —
 a plain flex child here would stretch full-width and sit flush to the frame. */
@@ -12410,6 +12480,15 @@ var rpcDefinition = (t) => ({
   priority: "extension",
   keepMounted: true,
   title: () => t("rpc.label") || "RPC",
+  guide: []
+});
+var spaceDefinition = (t) => ({
+  id: SPACE_TAB_ID,
+  kind: SPACE_TAB_KIND,
+  priority: "extension",
+  // NOT keepMounted: the panel lists files and polls nothing, so holding it
+  // resident would only keep a stale listing alive across workspace switches.
+  title: () => t("space.title") || "资料空间",
   guide: []
 });
 function insertStyles() {
@@ -15846,7 +15925,11 @@ var OWN_TOOLS = [
   // HTTP and gRPC are one workbench entry; the old RPC entry is gone.
   { kind: API_TAB_KIND, label: "apiGuide.title", description: "apiGuide.description", glyph: "api" },
   { kind: SKILLS_TAB_KIND, label: "skillsGuide.title", description: "skillsGuide.description", glyph: "skills" },
-  { kind: DB_TAB_KIND, label: "dbGuide.title", description: "dbGuide.description", glyph: "db" }
+  { kind: DB_TAB_KIND, label: "dbGuide.title", description: "dbGuide.description", glyph: "db" },
+  // Document artifacts live outside the repository; this entry is how they are found again.
+  { kind: SPACE_TAB_KIND, label: "space.title", description: "space.description", glyph: "space" },
+  // Document artifacts live outside the repository; this entry is how they are found again.
+  { kind: SPACE_TAB_KIND, label: "space.title", description: "space.description", glyph: "space" }
 ];
 function ToolGlyph({ size = 16, glyph = "code" }) {
   if (glyph === "code") return h(IconCode, { size });
@@ -15857,6 +15940,16 @@ function ToolGlyph({ size = 16, glyph = "code" }) {
     h("circle", { key: "b", cx: 8, cy: 7, r: 2 }),
     h("circle", { key: "c", cx: 16, cy: 17, r: 2 }),
     h("path", { key: "d", d: "M10 7h4a2 2 0 0 1 2 2v6" })
+  );
+  if (glyph === "space") return h(
+    "svg",
+    { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", "aria-hidden": true },
+    h("path", { key: "a", d: "M4 5h6l2 2h8v12H4Z M9 12h6 M9 15h4" })
+  );
+  if (glyph === "space") return h(
+    "svg",
+    { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", "aria-hidden": true },
+    h("path", { key: "a", d: "M4 5h6l2 2h8v12H4Z M9 12h6 M9 15h4" })
   );
   if (glyph === "db") return h(
     "svg",
@@ -19267,6 +19360,168 @@ function RpcTitle({ useTabInfo }) {
   return h("span", { className: "cerpc-title" }, `>_ ${label}`);
 }
 
+// src/client/dataspace.js
+function formatSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+function ago(mtimeMs, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - Number(mtimeMs || now)) / 1e3));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.round(s / 3600)}h`;
+  return `${Math.round(s / 86400)}d`;
+}
+function DataSpaceView({ cwd, t, say }) {
+  const [state, setState] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState("");
+  const seq = useRef(0);
+  const load = useCallback(async () => {
+    if (!cwd) return;
+    const mine = ++seq.current;
+    const res = await api("dataspace.list", { cwd });
+    if (seq.current !== mine) return;
+    if (!res.ok) {
+      setError(String(res.error ?? ""));
+      setState(null);
+      return;
+    }
+    setError("");
+    setState(res.value);
+  }, [cwd]);
+  useEffect(() => {
+    setPlan(null);
+    setConfirmDelete("");
+    void load();
+  }, [load]);
+  const preview = useCallback(async () => {
+    if (!cwd || busy) return;
+    setBusy(true);
+    const res = await api("dataspace.collect", { cwd, dryRun: true });
+    setBusy(false);
+    if (!res.ok) {
+      say(`${t("error")}: ${res.error}`, "error");
+      return;
+    }
+    if ((res.value.moved ?? []).length === 0 && (res.value.skippedTracked ?? []).length === 0) {
+      say(t("space.nothingToCollect"), "info");
+      return;
+    }
+    setPlan(res.value);
+  }, [cwd, busy, say, t]);
+  const confirm = useCallback(async () => {
+    if (!cwd || busy) return;
+    setBusy(true);
+    const res = await api("dataspace.collect", { cwd });
+    setBusy(false);
+    setPlan(null);
+    if (!res.ok) {
+      say(`${t("error")}: ${res.error}`, "error");
+      return;
+    }
+    const n = (res.value.moved ?? []).length;
+    const kept = (res.value.skippedTracked ?? []).length;
+    say(t("space.collected", { n, kept }), n > 0 ? "info" : "error");
+    await load();
+  }, [cwd, busy, say, t, load]);
+  const remove = useCallback(async (path) => {
+    if (!cwd || busy) return;
+    setBusy(true);
+    const res = await api("dataspace.delete", { cwd, path });
+    setBusy(false);
+    setConfirmDelete("");
+    if (!res.ok) {
+      say(`${t("error")}: ${res.error}`, "error");
+      return;
+    }
+    await load();
+  }, [cwd, busy, say, load]);
+  if (!cwd) return h("div", { className: "ceds-root ce-scroll" }, h("div", { className: "ceds-note" }, t("space.noSession")));
+  const entries = state?.entries ?? [];
+  return h(
+    "div",
+    { className: "ceds-root ce-scroll" },
+    h(
+      "div",
+      { className: "ceds-head" },
+      h("span", { className: "ceds-title" }, t("space.title")),
+      h("span", { className: "ceds-count" }, state === null ? "" : t("space.count", { n: state.total })),
+      h("button", { type: "button", className: "ce-tool ce-tiny", title: t("space.refresh"), "aria-label": t("space.refresh"), disabled: busy, onClick: () => void load() }, h(IconRefresh, { size: 13 })),
+      h("button", { type: "button", className: "ce-sk-btn", disabled: busy, onClick: () => void preview() }, t("space.collect"))
+    ),
+    state?.root ? h("div", { className: "ceds-rootpath", title: state.root }, state.root) : null,
+    error !== "" ? h("div", { className: "ceds-error", role: "alert" }, error) : null,
+    // A collect moves files out of the workspace: state the consequences first.
+    plan ? h(
+      "div",
+      { className: "ceds-plan", role: "alertdialog", "aria-label": t("space.confirmTitle") },
+      h("div", { className: "ceds-plan-title" }, t("space.confirmTitle")),
+      h("div", { className: "ceds-plan-line" }, t("space.willMove", { n: (plan.moved ?? []).length })),
+      (plan.skippedTracked ?? []).length > 0 ? h("div", { className: "ceds-plan-warn" }, t("space.trackedKept", { n: plan.skippedTracked.length })) : null,
+      (plan.skippedLarge ?? []).length > 0 ? h("div", { className: "ceds-plan-warn" }, t("space.tooLarge", { n: plan.skippedLarge.length })) : null,
+      h("div", { className: "ceds-plan-files" }, (plan.moved ?? []).slice(0, 12).map((m) => h("div", { key: m.from, className: "ceds-plan-file" }, m.from))),
+      (plan.moved ?? []).length > 12 ? h("div", { className: "ceds-plan-more" }, `… +${plan.moved.length - 12}`) : null,
+      h(
+        "div",
+        { className: "ceds-plan-actions" },
+        h("button", { type: "button", className: "ce-sk-btn", disabled: busy, onClick: () => void confirm() }, t("space.confirm")),
+        h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", disabled: busy, onClick: () => setPlan(null) }, t("space.cancel"))
+      )
+    ) : null,
+    state === null ? h("div", { className: "ceds-note" }, error === "" ? "…" : null) : entries.length === 0 ? h(
+      "div",
+      { className: "ceds-empty" },
+      h("div", { className: "ceds-empty-title" }, t("space.empty")),
+      h("div", { className: "ceds-empty-hint" }, t("space.emptyHint"))
+    ) : h("div", { className: "ceds-list" }, entries.map((entry) => h(
+      "div",
+      { key: entry.path, className: "ceds-row" },
+      h(
+        "div",
+        { className: "ceds-row-main" },
+        h("span", { className: "ceds-row-name", title: entry.path }, entry.name),
+        h("span", { className: "ceds-row-meta" }, `${formatSize(entry.size)} · ${ago(entry.mtimeMs)}`)
+      ),
+      confirmDelete === entry.path ? h(
+        "span",
+        { className: "ceds-row-confirm" },
+        h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", disabled: busy, onClick: () => void remove(entry.path) }, t("space.delete")),
+        h("button", { type: "button", className: "ce-tool ce-tiny", disabled: busy, onClick: () => setConfirmDelete("") }, "×")
+      ) : h("button", { type: "button", className: "ce-tool ce-tiny", title: t("space.deleteTitle"), "aria-label": t("space.deleteTitle"), disabled: busy, onClick: () => setConfirmDelete(entry.path) }, "🗑")
+    ))),
+    state?.truncated ? h("div", { className: "ceds-note" }, t("space.truncated")) : null
+  );
+}
+function DataSpaceTabBody({ sessionId, useSessions, t }) {
+  const cwd = useSessions ? useSessions((sessions) => sessionId ? sessions.byId[sessionId]?.cwd : void 0) : void 0;
+  const [note, setNote] = useState(null);
+  const timer = useRef(null);
+  const say = (text, kind = "info") => {
+    setNote({ text, kind });
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNote(null), 5e3);
+  };
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  return h(
+    "div",
+    { className: "ceds-wrap" },
+    note ? h("div", { className: `ceds-toast ceds-toast-${note.kind}`, role: "status" }, note.text) : null,
+    h(DataSpaceView, { cwd: cwd ?? "", t, say })
+  );
+}
+function DataSpaceTitle({ useTabInfo, t }) {
+  const tab = useTabInfo ? useTabInfo()?.tab : null;
+  return h("span", { className: "ceds-tabtitle" }, tab?.title || t("space.title"));
+}
+
 // src/client/browserdata.js
 var DEFAULT_BROWSER_SETTINGS = Object.freeze({ homeUrl: "https://www.doubao.com/", showBookmarksBar: true, startPage: "home" });
 function normalizeBrowserUrl(input, applicationOrigin) {
@@ -21134,6 +21389,18 @@ var index_default = {
       name: "sidebar.right.pane.tab.title",
       key: DB_TAB_ID
     }, DbTitle)));
+    safe("space tab type", () => ctx.sidebarRightTabs.register(spaceDefinition(bound)));
+    const SpaceBound = (props) => h(DataSpaceTabBody, { ...props, t: props.t ?? bound });
+    safe("space tab body", () => ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
+      name: "sidebar.right.pane.tab",
+      key: SPACE_TAB_ID,
+      locale: NS
+    }, SpaceBound)));
+    safe("space tab title", () => ctx.slots.inject("sidebar.right.pane.tab.title", () => ctx.slots.register({
+      name: "sidebar.right.pane.tab.title",
+      key: SPACE_TAB_ID,
+      locale: NS
+    }, DataSpaceTitle)));
     safe("legacy rpc tabs", () => ctx.effect(() => {
       const migrated = /* @__PURE__ */ new Set();
       let running = false;

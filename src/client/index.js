@@ -1,11 +1,11 @@
 /* ---------------- module descriptor ---------------- */
 
 import { h } from "./react.js";
-import { NS, TAB_ID, TAB_KIND, SKILLS_TAB_ID, SKILLS_TAB_KIND, API_TAB_ID, API_TAB_KIND, DB_TAB_ID, DB_TAB_KIND, RPC_TAB_ID, RPC_TAB_KIND } from "./constants.js";
+import { NS, TAB_ID, TAB_KIND, SKILLS_TAB_ID, SKILLS_TAB_KIND, API_TAB_ID, API_TAB_KIND, DB_TAB_ID, DB_TAB_KIND, RPC_TAB_ID, RPC_TAB_KIND, SPACE_TAB_ID } from "./constants.js";
 import { en, zh } from "./locale.js";
 import { CodeBody, CodeTitle } from "./code.js";
 import { createPluginKitService } from "./plugin-service.js";
-import { definition, insertStyles, skillsDefinition, apiDefinition, dbDefinition, rpcDefinition } from "./register.js";
+import { definition, insertStyles, skillsDefinition, apiDefinition, dbDefinition, rpcDefinition, spaceDefinition } from "./register.js";
 import { CallDiffRow } from "./calldiff.js";
 import { SkillsTabBody, SkillsTitle } from "./skills.js";
 import { ApiView, ApiTitle } from "./apiclient.js";
@@ -13,6 +13,7 @@ import { WorkbenchView, writeProtocol } from "./workbench.js";
 import { migrateLegacyRpcTabs } from "./migrate.js";
 import { DbView, DbTitle } from "./db.js";
 import { RpcView, RpcTitle } from "./rpc.js";
+import { DataSpaceTabBody, DataSpaceTitle } from "./dataspace.js";
 import { installLeftTools, WorkspaceGuide } from "./lefttools.js";
 import { registerToolCloseGuard } from "./closeguard.js";
 import { installBrowser } from "./browserregister.js";
@@ -125,6 +126,19 @@ export default {
 			name: "sidebar.right.pane.tab.title",
 			key: DB_TAB_ID,
 		}, DbTitle)));
+		// Data space: the document artifacts kept out of this workspace's repository.
+		safe("space tab type", () => ctx.sidebarRightTabs.register(spaceDefinition(bound)));
+		const SpaceBound = (props) => h(DataSpaceTabBody, { ...props, t: props.t ?? bound });
+		safe("space tab body", () => ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
+			name: "sidebar.right.pane.tab",
+			key: SPACE_TAB_ID,
+			locale: NS,
+		}, SpaceBound)));
+		safe("space tab title", () => ctx.slots.inject("sidebar.right.pane.tab.title", () => ctx.slots.register({
+			name: "sidebar.right.pane.tab.title",
+			key: SPACE_TAB_ID,
+			locale: NS,
+		}, DataSpaceTitle)));
 		// Legacy "RPC" pages are folded into the workbench once per session: the
 		// preference starts on gRPC, the old page closes, the workbench opens.
 		safe("legacy rpc tabs", () => ctx.effect(() => {

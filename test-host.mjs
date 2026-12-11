@@ -3333,5 +3333,80 @@ service HelloService {
 	queue.forEach((c) => { try { c.error(new Error("test teardown")); } catch { /* already closed */ } });
 }
 
+// --- data space: document artifacts leave the repository, and nothing is lost ------
+{
+	const { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } = await import("node:fs");
+	const { execFileSync } = await import("node:child_process");
+	const { ARTIFACT_EXT, collectArtifacts, deleteEntry, listSpace, saveArtifact, spaceRoot } = await import("./lib/host/dataspace.js");
+	const ws = "/tmp/ce-dataspace";
+	rmSync(ws, { recursive: true, force: true });
+	mkdirSync(`${ws}/sub`, { recursive: true });
+	const git = (...args) => execFileSync("git", ["-C", ws, ...args], { encoding: "utf8" });
+	git("init", "-q");
+	git("config", "user.email", "t@t");
+	git("config", "user.name", "t");
+	writeFileSync(`${ws}/tracked.docx`, "TRACKED");
+	writeFileSync(`${ws}/README.md`, "keep me");
+	git("add", ".");
+	git("commit", "-qm", "init");
+	writeFileSync(`${ws}/report.docx`, "v1");
+	writeFileSync(`${ws}/sub/report.docx`, "sub-v1");
+	writeFileSync(`${ws}/export.pdf`, "pdf");
+	writeFileSync(`${ws}/notes.txt`, "not an artifact");
+	const root = await spaceRoot(ws);
+
+	check("the space is per-workspace and outside the repository", root.startsWith("/") && !root.startsWith(ws) && root.includes("data-space"), root);
+	check("two workspaces of the same name get different spaces", (await spaceRoot("/tmp")) !== (await spaceRoot("/tmp/ce-dataspace")), null);
+	check("only office formats and PDF count as artifacts", ARTIFACT_EXT.has(".docx") && ARTIFACT_EXT.has(".pdf") && !ARTIFACT_EXT.has(".md") && !ARTIFACT_EXT.has(".txt"), [...ARTIFACT_EXT]);
+
+	// A dry run must change nothing: it is what the confirm dialog is built from.
+	const dry = await collectArtifacts(ws, { dryRun: true });
+	check("a dry run reports without touching the workspace", dry.dryRun === true && dry.moved.length === 3 && existsSync(`${ws}/report.docx`), dry.moved.map((m) => m.from));
+
+	const first = await collectArtifacts(ws);
+	check("collecting moves the artifacts out of the workspace", first.moved.length === 3 && !existsSync(`${ws}/report.docx`) && !existsSync(`${ws}/sub/report.docx`), first.moved.map((m) => m.from));
+	check("a git-tracked document is never moved", first.skippedTracked.includes("tracked.docx") && existsSync(`${ws}/tracked.docx`), first.skippedTracked);
+	check("a non-artifact file stays where it is", existsSync(`${ws}/notes.txt`) && existsSync(`${ws}/README.md`), null);
+	check("the space mirrors the relative path, so same names stay distinct", first.moved.some((m) => m.to === "sub/report.docx") && first.moved.some((m) => m.to === "report.docx"), first.moved.map((m) => m.to));
+
+	// Collecting twice must not overwrite what is already there.
+	writeFileSync(`${ws}/report.docx`, "v2");
+	const second = await collectArtifacts(ws);
+	check("a second collect never overwrites an existing file", second.moved.length === 1 && second.moved[0].to === "report-2.docx" && readFileSync(`${root}/report.docx`, "utf8") === "v1", second.moved);
+	check("both versions survive", readFileSync(`${root}/report-2.docx`, "utf8") === "v2", null);
+
+	const listed = await listSpace(ws);
+	check("listing reports every file with its size", listed.total === 4 && listed.entries.every((e) => Number.isFinite(e.size) && e.size > 0), listed.entries.map((e) => e.path));
+	check("listing is newest first", listed.entries.length < 2 || listed.entries[0].mtimeMs >= listed.entries[1].mtimeMs, null);
+
+	// The agent tool's effect.
+	writeFileSync(`${ws}/deck.pptx`, "DECK");
+	const saved = await saveArtifact(ws, "deck.pptx");
+	check("saving moves the file and reports its new path", saved.to === "deck.pptx" && !existsSync(`${ws}/deck.pptx`), saved);
+	let refused = "";
+	try { await saveArtifact(ws, "notes.txt"); } catch (error) { refused = error.code; }
+	check("saving refuses a non-document", refused === "bad-request", refused);
+	try { await saveArtifact(ws, "missing.docx"); } catch (error) { refused = error.code; }
+	check("saving a missing file is a 404", refused === "not-found", refused);
+	// The agent tool reaches it through the route, so the route itself is asserted.
+	writeFileSync(`${ws}/memo.docx`, "MEMO");
+	const viaRoute = await call("dataspace.save", { cwd: ws, path: "memo.docx" });
+	check("dataspace.save moves a document through the route", viaRoute.ok === true && viaRoute.value?.to === "memo.docx" && !existsSync(`${ws}/memo.docx`), viaRoute);
+	const viaRouteBad = await callFull("dataspace.save", { cwd: ws, path: "notes.txt" });
+	check("the route answers a non-document with 400", viaRouteBad.status === 400 && viaRouteBad.body?.code === "bad-request", viaRouteBad.body ?? viaRouteBad.status);
+
+	// The space has its own fence.
+	for (const [bad, code] of [["../escape.docx", "forbidden"], ["/etc/passwd", "forbidden"], ["", "bad-request"]]) {
+		let got = "";
+		try { await deleteEntry(ws, bad); } catch (error) { got = error.code; }
+		check(`deleting ${JSON.stringify(bad)} is refused as ${code}`, got === code, got);
+	}
+	const removed = await deleteEntry(ws, "deck.pptx");
+	check("deleting a real entry works", removed.deleted === true && !existsSync(`${root}/deck.pptx`), removed);
+
+	rmSync(ws, { recursive: true, force: true });
+	rmSync(root, { recursive: true, force: true });
+}
+
 console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ""}`);
 process.exit(fail ? 1 : 0);

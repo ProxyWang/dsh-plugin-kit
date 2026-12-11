@@ -12,4 +12,6 @@ export const DB_TAB_ID = "dsh-plugin-kit/db";
 export const DB_TAB_KIND = "code-db";
 export const RPC_TAB_ID = "dsh-plugin-kit/rpc";
 export const RPC_TAB_KIND = "code-rpc";
+export const SPACE_TAB_ID = "dsh-plugin-kit/dataspace";
+export const SPACE_TAB_KIND = "code-dataspace";
 export const ROW = 22;
