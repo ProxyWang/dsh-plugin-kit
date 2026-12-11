@@ -4,8 +4,11 @@ import { h, useEffect, useMemo, useState } from "./react.js";
 import { api } from "./api.js";
 import { useDismissLayer } from "./dismiss.js";
 
-export function BranchPalette({ cwd, repo, current, t, onDone, onClose, onFetch, onPull, onPush, canPush }) {
-	const panelRef = useDismissLayer({ onDismiss: onClose, ignoreSelector: ".ce-branch" });
+export function BranchPalette({ cwd, repo, current, t, onDone, onClose, onFetch, onPull, onPush, canPush, ignoreSelector }) {
+	// The trigger that opened the palette must be exempt from its own dismiss layer:
+	// otherwise a click on it closes the palette on pointerdown, the trigger re-renders
+	// with `open` already false, and its click handler reopens it — it never closes.
+	const panelRef = useDismissLayer({ onDismiss: onClose, ignoreSelector: ignoreSelector ?? ".ce-branch" });
 	const [query, setQuery] = useState("");
 	const [list, setList] = useState(null);
 	const [error, setError] = useState("");

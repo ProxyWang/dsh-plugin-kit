@@ -72,20 +72,21 @@ export const SHELL_CSS = `
 .ceds-toast{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 8px;border-radius:5px;font-size:11px;background:var(--ce-s2);border:1px solid var(--ce-line-strong);color:var(--ce-fg-2);z-index:2}
 .ceds-toast-error{color:var(--ce-err)}
 .ceds-tabtitle{font-size:12px}
-/* Branch row above the composer. Full width, no width formula: the host renders it
-in a different container in the two composer states, so percentages resolve to
-different insets. The left padding is measured against the card at runtime. */
-.ce-composer-workspace{display:flex;align-items:center;gap:5px;padding:0 4px 0 0;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
-.ce-composer-workspace:hover{color:var(--ce-fg-2)}
-.ce-composer-workspace:hover{color:var(--ce-fg-2)}
-.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
-.ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}
+/* Branch chip in the composer's tool row: the host positions it, so there is no
+   width or inset to compute — the whole class of alignment bugs this replaced is
+   gone. Sized like the host's own compact controls. */
+.ce-composer-branch{display:inline-flex;align-items:center;gap:3px;max-width:220px;padding:2px 6px;border:0;border-radius:5px;background:transparent;color:var(--ce-fg-3);font:inherit;font-size:11px;line-height:16px;white-space:nowrap;cursor:pointer}
+.ce-composer-branch:hover{background:var(--ce-fill);color:var(--ce-fg-2)}
+.ce-composer-branch .ce-branch-glyph{opacity:.8;flex:0 0 auto}
+.ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Portalled to the body (the card clips its own overflow) and placed from the
+   trigger's rect, growing upward so it never covers the input. */
+.ce-composer-palette{position:fixed;z-index:40;width:min(560px,90vw);max-height:min(60vh,420px);display:flex}
+.ce-composer-palette .ce-palette{position:relative;top:auto;left:auto;transform:none;width:100%;max-height:100%}
 /* The switcher opened from this row grows UPWARD: the row sits above the
 composer card, and the shipped .ce-palette anchors top:46px downward — it would
 cover the very input the user is working in. Anchored to the row itself (the
 only position:relative ancestor here), bottom-up, left-aligned with the row. */
-.ce-composer-workspace .ce-palette{top:auto;bottom:calc(100% + 8px);left:0;transform:none;width:min(560px,90vw);max-height:min(60vh,420px)}
-.ce-composer-workspace .ce-branch-glyph{opacity:.8;flex:0 0 auto}
 .ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-branch-chip{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;padding:0 3px;margin-left:4px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:9px;line-height:15px;vertical-align:middle;overflow:hidden;white-space:nowrap}
 .ce-branch-glyph{opacity:.7;flex:0 0 auto;font-size:10px}

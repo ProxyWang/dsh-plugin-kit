@@ -3899,30 +3899,17 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		// The composer row carries only what the host never shows: the branch. The
 		// workspace name is already in the hero's picker right above it and in the
 		// left rail, so repeating it made the row read as a duplicate.
-		const { ComposerWorkspace, cardInset } = await import("./src/client/branchchip.js");
-		// The alignment reads the card's real geometry: a copied width formula resolves
-		// to ~30px in a new conversation and ~40px in a continued one, because the host
-		// renders this row in a different container in each state.
-		const el = (left, extra = {}) => ({ getBoundingClientRect: () => ({ left }), ...extra });
-		const dockEl = el(170);
-		const stackEl = el(0, { querySelector: () => dockEl, parentElement: null });
-
-
-
-
-		const rowEl = el(62, { parentElement: stackEl, style: {} });
-		check("the inset is the pill row's left edge minus this row's", cardInset(rowEl) === 108, cardInset(rowEl));
-		check("no card in the tree means no inset", cardInset(el(70, { parentElement: el(0, { querySelector: () => null, parentElement: null }) })) === null, null);
-		check("a detached row means no inset", cardInset(null) === null && cardInset({}) === null, null);
+		const { ComposerWorkspace } = await import("./src/client/branchchip.js");
 
 		calls.length = 0;
 		const dockDraw = drawTree(ComposerWorkspace, { t: (key) => key, cwd: "/Users/me/orca/vip-agent" });
 		dockDraw.flushEffects();
 		await new Promise((resolve) => setImmediate(resolve));
 		let dockTree = dockDraw();
-		const dock = flatten(dockTree).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace"));
-		check("the row does NOT repeat the workspace name", Boolean(dock) && !JSON.stringify(dock).includes("ce-composer-workspace-name"), JSON.stringify(dock).slice(0, 140));
-		check("the branch is the row's only content", JSON.stringify(dock ?? {}).includes("⎇") && !/vip-agent/.test(JSON.stringify(dock?.children ?? [])), JSON.stringify(dock?.children ?? []).slice(0, 140));
+		const dock = flatten(dockTree).find((n) => String(n.props?.className ?? "").includes("ce-composer-branch"));
+		check("the chip is a compact control, not a row", Boolean(dock) && dock.type === "button", JSON.stringify(dock).slice(0, 120));
+		check("the chip does NOT repeat the workspace name", Boolean(dock) && !/vip-agent/.test(JSON.stringify(dock?.children ?? [])), JSON.stringify(dock?.children ?? []).slice(0, 120));
+		check("the branch is its only content", JSON.stringify(dock?.children ?? []).includes("⎇"), JSON.stringify(dock?.children ?? []).slice(0, 120));
 		check("and the WHOLE branch name, not the row chip's 19-char cut", JSON.stringify(dock ?? {}).includes("feat/profile-match-very-long-branch-name"), JSON.stringify(dock).slice(0, 220));
 		check("the title carries the full path", String(dock?.props?.title ?? "").includes("/Users/me/orca/vip-agent"), dock?.props?.title);
 		check("the dock asks once for its workspace", calls.filter((call) => call.url === "git.branch" && call.body.cwd === "/Users/me/orca/vip-agent").length === 1, calls.length);
@@ -3959,7 +3946,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 			paletteDraw();
 			paletteDraw.flushEffects();
 			await new Promise((resolve) => setImmediate(resolve));
-						const branchButton = (tree) => flatten(tree).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace-branch"));
+						const branchButton = (tree) => flatten(tree).find((n) => String(n.props?.className ?? "").includes("ce-composer-branch"));
 			branchButton(paletteDraw()).props.onClick();
 			let withPalette = paletteDraw();
 			paletteDraw.flushEffects();
@@ -3981,7 +3968,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 			row2.props.onClick();
 			await new Promise((resolve) => setImmediate(resolve));
 			withPalette = paletteDraw();
-			const refused = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace-branch"));
+			const refused = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-composer-branch"));
 			check("a refused checkout stays visible on the row", String(refused?.props?.title ?? "").includes("本地改动会被覆盖") && String(refused?.props?.className ?? "").includes("ce-ab-behind"), refused?.props);
 			// and clears itself once the branch genuinely moves
 			refuse = false;
@@ -3990,43 +3977,12 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 			paletteDraw();
 			paletteDraw.flushEffects();
 			withPalette = paletteDraw();
-			const healed = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace-branch"));
+			const healed = flatten(withPalette).find((n) => String(n.props?.className ?? "").includes("ce-composer-branch"));
 			check("the error disappears when the branch moves on", !String(healed?.props?.className ?? "").includes("ce-ab-behind") && JSON.stringify(healed ?? {}).includes("release/v3"), healed?.props);
 			globalThis.fetch = fetch0;
 		}
 		dockDraw.unmount();
 
-		// The row does not exist on mount (git.branch has not answered), so the measuring
-		// effect ran once against a null ref and — with an empty dep list — never again.
-		// That left the chip unpadded and sitting left of the card.
-		{
-			const { setRefsAttached } = await import("./test-support/react-stub.mjs");
-			setRefsAttached(true);
-			try {
-				repo = false;
-				const d = createHookRenderer(() => ComposerWorkspace({ t: (key) => key, cwd: "/measure-me" }), {}, { effects: true });
-				d();
-				d.flushEffects();
-				await new Promise((resolve) => setImmediate(resolve));
-				check("with no repository yet the row does not exist", !JSON.stringify(d() ?? {}).includes("ce-composer-workspace"), null);
-
-				repo = true;
-				branch = "main";
-				await tick();
-				const row = flatten(d()).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace"));
-				check("the row appears once the branch is known", Boolean(row), null);
-				// Geometry: the host's pill row sits 108px right of this row.
-				const dockEl = { getBoundingClientRect: () => ({ left: 170 }) };
-				const scopeEl = { querySelector: () => dockEl, parentElement: null };
-				row.getBoundingClientRect = () => ({ left: 62 });
-				row.parentElement = scopeEl;
-				d.flushEffects();
-				check("the measuring effect re-runs when the row appears and pads it to the pill row", row.style.paddingLeft === "108px", row.style.paddingLeft);
-				d.unmount();
-			} finally {
-				setRefsAttached(false);
-			}
-		}
 
 		// Two rows of the same workspace share one probe; another workspace does not.
 		const intervals = [];

@@ -56,7 +56,7 @@ module.exports = __toCommonJS(index_exports);
 
 // src/client/react.js
 var import_react = __toESM(require("react"), 1);
-var { createElement: h, Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } = import_react.default;
+var { createElement: h, Fragment, createPortal, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } = import_react.default;
 
 // src/client/constants.js
 var NS = "codeExplorer";
@@ -2868,8 +2868,8 @@ function MarkdownView({ text }) {
 }
 
 // src/client/branchpick.js
-function BranchPalette({ cwd, repo, current, t, onDone, onClose, onFetch, onPull, onPush, canPush }) {
-  const panelRef = useDismissLayer({ onDismiss: onClose, ignoreSelector: ".ce-branch" });
+function BranchPalette({ cwd, repo, current, t, onDone, onClose, onFetch, onPull, onPush, canPush, ignoreSelector }) {
+  const panelRef = useDismissLayer({ onDismiss: onClose, ignoreSelector: ignoreSelector ?? ".ce-branch" });
   const [query, setQuery] = useState("");
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
@@ -10973,20 +10973,21 @@ var SHELL_CSS = `
 .ceds-toast{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 8px;border-radius:5px;font-size:11px;background:var(--ce-s2);border:1px solid var(--ce-line-strong);color:var(--ce-fg-2);z-index:2}
 .ceds-toast-error{color:var(--ce-err)}
 .ceds-tabtitle{font-size:12px}
-/* Branch row above the composer. Full width, no width formula: the host renders it
-in a different container in the two composer states, so percentages resolve to
-different insets. The left padding is measured against the card at runtime. */
-.ce-composer-workspace{display:flex;align-items:center;gap:5px;padding:0 4px 0 0;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
-.ce-composer-workspace:hover{color:var(--ce-fg-2)}
-.ce-composer-workspace:hover{color:var(--ce-fg-2)}
-.ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
-.ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}
+/* Branch chip in the composer's tool row: the host positions it, so there is no
+   width or inset to compute — the whole class of alignment bugs this replaced is
+   gone. Sized like the host's own compact controls. */
+.ce-composer-branch{display:inline-flex;align-items:center;gap:3px;max-width:220px;padding:2px 6px;border:0;border-radius:5px;background:transparent;color:var(--ce-fg-3);font:inherit;font-size:11px;line-height:16px;white-space:nowrap;cursor:pointer}
+.ce-composer-branch:hover{background:var(--ce-fill);color:var(--ce-fg-2)}
+.ce-composer-branch .ce-branch-glyph{opacity:.8;flex:0 0 auto}
+.ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Portalled to the body (the card clips its own overflow) and placed from the
+   trigger's rect, growing upward so it never covers the input. */
+.ce-composer-palette{position:fixed;z-index:40;width:min(560px,90vw);max-height:min(60vh,420px);display:flex}
+.ce-composer-palette .ce-palette{position:relative;top:auto;left:auto;transform:none;width:100%;max-height:100%}
 /* The switcher opened from this row grows UPWARD: the row sits above the
 composer card, and the shipped .ce-palette anchors top:46px downward — it would
 cover the very input the user is working in. Anchored to the row itself (the
 only position:relative ancestor here), bottom-up, left-aligned with the row. */
-.ce-composer-workspace .ce-palette{top:auto;bottom:calc(100% + 8px);left:0;transform:none;width:min(560px,90vw);max-height:min(60vh,420px)}
-.ce-composer-workspace .ce-branch-glyph{opacity:.8;flex:0 0 auto}
 .ce-composer-branch-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-branch-chip{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;padding:0 3px;margin-left:4px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-2);font-size:9px;line-height:15px;vertical-align:middle;overflow:hidden;white-space:nowrap}
 .ce-branch-glyph{opacity:.7;flex:0 0 auto;font-size:10px}
@@ -20484,15 +20485,6 @@ function watchBranch(cwd, listener) {
     branches.delete(cwd);
   };
 }
-function cardInset(row) {
-  if (!row || typeof row.getBoundingClientRect !== "function") return null;
-  let scope = row.parentElement;
-  while (scope && !scope.querySelector?.("[data-composer-dock]")) scope = scope.parentElement;
-  if (!scope) return null;
-  const dock = scope.querySelector("[data-composer-dock]");
-  if (!dock || typeof dock.getBoundingClientRect !== "function") return null;
-  return Math.round(dock.getBoundingClientRect().left - row.getBoundingClientRect().left);
-}
 function refreshNow(cwd) {
   const entry = branches.get(cwd);
   if (entry) void readBranch(cwd, entry);
@@ -20544,7 +20536,9 @@ function SessionBranch({ t, cwd }) {
 function ComposerWorkspace({ t, cwd }) {
   const [state, setState] = useState({ repo: false, branch: "" });
   const [picking, setPicking] = useState(false);
+  const [anchor, setAnchor] = useState(null);
   const [error, setError] = useState("");
+  const trigger = useRef(null);
   useEffect(() => {
     if (!cwd) return void 0;
     return watchBranch(cwd, setState);
@@ -20552,65 +20546,60 @@ function ComposerWorkspace({ t, cwd }) {
   useEffect(() => {
     if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
   }, [state.branch]);
-  const rowRef = useRef(null);
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-    if (!row) return void 0;
-    const measure = () => {
-      const delta = cardInset(row);
-      if (delta !== null) row.style.paddingLeft = `${Math.max(0, delta)}px`;
-    };
-    measure();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-    if (observer && row.parentElement) observer.observe(row.parentElement);
-    if (typeof window !== "undefined") window.addEventListener("resize", measure);
-    return () => {
-      observer?.disconnect();
-      if (typeof window !== "undefined") window.removeEventListener("resize", measure);
-    };
-  }, [state.repo, state.branch]);
   if (cwd === "" || cwd === void 0 || !state.repo) return null;
   const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
   if (label === "") return null;
+  const open = () => {
+    const rect = trigger.current?.getBoundingClientRect?.();
+    setError("");
+    errorBranch = state.branch;
+    setAnchor(rect ? { left: rect.left, bottom: rect.bottom } : { left: 0, bottom: 0 });
+    setPicking(true);
+  };
   return h(
-    "span",
-    { ref: rowRef, className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
+    Fragment,
+    null,
     h(
       "button",
       {
+        ref: trigger,
         type: "button",
-        className: `ce-composer-workspace-branch${error !== "" ? " ce-ab-behind" : ""}`,
-        title: error !== "" ? error : t("branch.title"),
+        className: `ce-composer-branch${error !== "" ? " ce-ab-behind" : ""}`,
+        title: error !== "" ? error : `${cwd} · ${t("branch.current")} ${label}`,
         "aria-label": t("branch.title"),
-        onClick: () => {
-          setError("");
-          errorBranch = state.branch;
-          setPicking((v) => !v);
-        }
+        onClick: () => picking ? setPicking(false) : open()
       },
       h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
-      // Full width above the composer: the whole branch reads here, unlike
-      // the 19-char budget of the narrow sidebar row chip.
       h("span", { className: "ce-composer-branch-name" }, label)
     ),
-    picking ? h(BranchPalette, {
-      cwd,
-      current: state.branch,
-      t,
-      // fetch is safe (no worktree change) and is what makes remote
-      // branches pickable; pull/push live in the Changes page, where the
-      // status context they need exists.
-      onFetch: () => void api("git.fetch", { cwd }),
-      onClose: () => setPicking(false),
-      onDone: (ok, err) => {
-        setPicking(false);
-        if (!ok) {
-          setError(String(err ?? t("error")));
-          return;
-        }
-        refreshNow(cwd);
-      }
-    }) : null
+    // The card clips its own overflow, so the palette is portalled to the body and
+    // placed from the trigger's rect — upward, so it never covers the input.
+    picking ? createPortal(
+      h(
+        "div",
+        { className: "ce-composer-palette", style: { left: `${Math.round(anchor.left)}px`, bottom: `${Math.round((typeof window !== "undefined" ? window.innerHeight : 0) - anchor.bottom + 8)}px` } },
+        h(BranchPalette, {
+          cwd,
+          current: state.branch,
+          t,
+          ignoreSelector: ".ce-composer-branch",
+          // fetch is safe (no worktree change) and is what makes remote
+          // branches pickable; pull/push live in the Changes page, where the
+          // status context they need exists.
+          onFetch: () => void api("git.fetch", { cwd }),
+          onClose: () => setPicking(false),
+          onDone: (ok, err) => {
+            setPicking(false);
+            if (!ok) {
+              setError(String(err ?? t("error")));
+              return;
+            }
+            refreshNow(cwd);
+          }
+        })
+      ),
+      typeof document !== "undefined" ? document.body : null
+    ) : null
   );
 }
 function SessionBranchCard({ t, cwd }) {
@@ -21482,8 +21471,8 @@ var index_default = {
         return cwd === "" ? null : h(SessionBranchCard, { t: bound, cwd });
       }
     )));
-    safe("composer workspace", () => ctx.slots.inject("conversation.input.dock", () => ctx.slots.register(
-      { name: "conversation.input.dock", id: "dsh-plugin-kit/composer-workspace", order: 0, locale: NS },
+    safe("composer workspace", () => ctx.slots.inject("conversation.input.left", () => ctx.slots.register(
+      { name: "conversation.input.left", id: "dsh-plugin-kit/composer-branch", order: 0, locale: NS },
       (props) => {
         const cwd = sessionCwd(props?.useSessions, props?.sessionId);
         return cwd === "" ? null : h(ComposerWorkspace, { t: bound, cwd });

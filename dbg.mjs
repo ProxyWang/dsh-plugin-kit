@@ -1,0 +1,10 @@
+const { register } = await import("node:module");
+register(new URL("/Users/proxy/orca/dsh-plugin-kit/test-support/esm-react-hook.mjs", import.meta.url), import.meta.url);
+const { createHookRenderer } = await import("/Users/proxy/orca/dsh-plugin-kit/test-support/react-stub.mjs");
+const { ComposerWorkspace } = await import("/Users/proxy/orca/dsh-plugin-kit/src/client/branchchip.js");
+globalThis.fetch = async (url) => ({ json: async () => ({ ok: true, value: { repo: true, root: "/x", branch: "main", detached: false } }) });
+const d = createHookRenderer(() => ComposerWorkspace({ t: (k) => k, cwd: "/x" }), {}, { effects: true });
+console.log("render1:", JSON.stringify(d()));
+d.flushEffects();
+await new Promise((r) => setImmediate(r));
+console.log("render2:", JSON.stringify(d()));

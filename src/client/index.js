@@ -204,11 +204,12 @@ export default {
 				return cwd === "" ? null : h(SessionBranchCard, { t: bound, cwd });
 			},
 		)));
-		// The row above the composer answers "which workspace am I typing in, on what
-		// branch". It is the full-width dock, not the pill row below: there the branch
-		// was cut to fit, and this is where the whole name reads.
-		safe("composer workspace", () => ctx.slots.inject("conversation.input.dock", () => ctx.slots.register(
-			{ name: "conversation.input.dock", id: "dsh-plugin-kit/composer-workspace", order: 0, locale: NS },
+		// The branch, in the composer's own tool row: the host positions it, so there is
+		// nothing to align. It sat in the row above the card before, where matching the
+		// card's edge meant measuring the host's geometry — and the two composer states
+		// render that row in different containers, so every formula landed wrong.
+		safe("composer workspace", () => ctx.slots.inject("conversation.input.left", () => ctx.slots.register(
+			{ name: "conversation.input.left", id: "dsh-plugin-kit/composer-branch", order: 0, locale: NS },
 			(props) => {
 				const cwd = sessionCwd(props?.useSessions, props?.sessionId);
 				return cwd === "" ? null : h(ComposerWorkspace, { t: bound, cwd });

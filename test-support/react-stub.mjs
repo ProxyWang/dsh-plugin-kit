@@ -1,32 +1,19 @@
 // A stand-in for the browser-only platform seed word "react" (see esm-react-hook.mjs).
 // Only ever used by the tests: in the app, `require("react")` is served by the host.
-/**
- * Attach refs at creation, the way a reconciler does before effects run.
- *
- * Opt-in: with refs attached everywhere, every ref-dependent effect in the suite
- * wakes up (one of them reaches for a ResizeObserver the test environment does not
- * have). A test that needs a measuring effect turns this on for its own render.
- */
-let refsAttached = false;
-export function setRefsAttached(on) {
-	refsAttached = on === true;
-}
-
 export function createElement(type, props, ...children) {
-	const p = props ?? {};
-	const node = { type, props: p, children, style: {} };
-	if (refsAttached && p.ref) {
-		if (typeof p.ref === "function") p.ref(node);
-		else if (typeof p.ref === "object") {
-			// Non-enumerable: node.props.ref.current === node would otherwise be a cycle,
-			// and every JSON.stringify(tree) assertion would throw on it.
-			Object.defineProperty(p.ref, "current", { value: node, writable: true, configurable: true, enumerable: false });
-		}
-	}
-	return node;
+	return { type, props: props ?? {}, children, style: {} };
 }
 
 export const Fragment = Symbol.for("react.fragment");
+
+/**
+ * A portal in the stub is the node itself, tagged: the suite asserts on trees, and
+ * real portal placement is the host's business. The tag keeps a test able to tell
+ * that an overlay was portalled rather than rendered in place.
+ */
+export function createPortal(children, container) {
+	return { type: "portal", props: { container }, children: [children] };
+}
 
 // Opt-in stateful renders for handler tests. Effects are deliberately skipped:
 // this verifies event/state transitions, not browser layout. Pass { effects: true }
@@ -104,7 +91,7 @@ export function useMemo(factory) {
 	return factory();
 }
 
-const React = { createElement, Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo };
+const React = { createElement, Fragment, createPortal, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo };
 
 export { React };
 export default React;

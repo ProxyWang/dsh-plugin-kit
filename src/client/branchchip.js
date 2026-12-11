@@ -9,7 +9,7 @@
  * few seconds instead of ten. A checkout shows up without a reload.
  */
 
-import { h, useEffect, useLayoutEffect, useRef, useState } from "./react.js";
+import { createPortal, Fragment, h, useEffect, useRef, useState } from "./react.js";
 import { api } from "./api.js";
 import { BranchPalette } from "./branchpick.js";
 
@@ -56,35 +56,6 @@ export function watchBranch(cwd, listener) {
 		clearInterval(entry.timer);
 		branches.delete(cwd);
 	};
-}
-
-/**
- * How far the composer card's left edge sits to the right of this row, or null when
- * the card cannot be located.
- *
- * A width formula copied from the card does NOT line up: the host renders this row
- * inside a different container in the two composer states (the hero stack is
- * narrowed and centred, the active one is full width), so the same percentages
- * resolve to different insets — measured as ~30px in a new conversation and ~40px
- * in a continued one. Reading the card's real geometry is the only thing that
- * cannot be wrong about the host's current layout.
- *
- * @param row - this row's element
- * @returns the pixel offset to apply as left padding, or null
- */
-export function cardInset(row) {
-	if (!row || typeof row.getBoundingClientRect !== "function") return null;
-	let scope = row.parentElement;
-	while (scope && !scope.querySelector?.("[data-composer-dock]")) scope = scope.parentElement;
-	if (!scope) return null;
-	// The host's own pill row INSIDE the card is the anchor — measure it directly.
-	// Walking up from it to "the common scope's direct child" picked the wrapper
-	// AROUND the card (x 62) instead of the card (x 137), which under-padded by 75px.
-	// The dock's left edge is the card's content edge, so it is both stable and the
-	// same line the placeholder text starts on.
-	const dock = scope.querySelector("[data-composer-dock]");
-	if (!dock || typeof dock.getBoundingClientRect !== "function") return null;
-	return Math.round(dock.getBoundingClientRect().left - row.getBoundingClientRect().left);
 }
 
 /** Re-read one workspace now, bypassing the poll interval (a checkout just landed). */
@@ -189,95 +160,72 @@ export function SessionBranch({ t, cwd }) {
 export function ComposerWorkspace({ t, cwd }) {
 	const [state, setState] = useState({ repo: false, branch: "" });
 	const [picking, setPicking] = useState(false);
+	const [anchor, setAnchor] = useState(null); // the trigger's rect, for the portalled palette
 	const [error, setError] = useState("");
+	const trigger = useRef(null);
 
 	useEffect(() => {
 		if (!cwd) return undefined;
 		return watchBranch(cwd, setState);
 	}, [cwd]);
 	// A refused checkout stays visible until the next poll proves the branch
-	// moved anyway; the composer row has no toast channel of its own.
+	// moved anyway; this row has no toast channel of its own.
 	useEffect(() => {
 		if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
 	}, [state.branch]);
 
-	// Align with the composer card's real left edge.
-	//
-	// A width formula copied from the card does NOT line up: the host renders this
-	// row inside a different container in the two composer states (the hero stack is
-	// narrowed and centred, the active one is full width), so the same percentages
-	// resolve to different insets — measured as ~30px in a new conversation and
-	// ~40px in a continued one. Measuring the card once per layout is the only thing
-	// that cannot be wrong about the host's current geometry.
-	const rowRef = useRef(null);
-	useLayoutEffect(() => {
-		const row = rowRef.current;
-		if (!row) return undefined;
-		const measure = () => {
-			const delta = cardInset(row);
-			// A negative delta would push the chip off the left edge; the card is never
-			// left of this row, so clamp rather than render outside the frame.
-			if (delta !== null) row.style.paddingLeft = `${Math.max(0, delta)}px`;
-		};
-		measure();
-		const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-		if (observer && row.parentElement) observer.observe(row.parentElement);
-		if (typeof window !== "undefined") window.addEventListener("resize", measure);
-		return () => {
-			observer?.disconnect();
-			if (typeof window !== "undefined") window.removeEventListener("resize", measure);
-		};
-		// The row does not exist on mount: until git.branch answers, `repo` is false and
-		// the component renders null, so the ref is not attached yet. With an empty dep
-		// list the effect ran once against a null ref and never again, leaving the chip
-		// unpadded and sitting left of the card. Re-run whenever the row's own content
-		// changes — that is exactly when it may have just appeared.
-	}, [state.repo, state.branch]);
-
-	// The workspace NAME is deliberately absent: the host already shows it — in the
-	// hero's workspace picker directly above this row, and in the left rail's
-	// workspace list. Repeating it here made the row read as a duplicate of the
-	// control above it. What the host never shows is the BRANCH, so that is all
-	// this row carries; the full path stays in the title for the hover.
+	// Nothing to add without a repository, and the workspace name is the host's to
+	// show (its picker and the left rail both carry it) — so this control is the
+	// branch alone, in the composer's own tool row where the host positions it.
 	if (cwd === "" || cwd === undefined || !state.repo) return null;
 	const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
 	if (label === "") return null;
-	return h("span", { ref: rowRef, className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
+	const open = () => {
+		const rect = trigger.current?.getBoundingClientRect?.();
+		setError("");
+		errorBranch = state.branch;
+		setAnchor(rect ? { left: rect.left, bottom: rect.bottom } : { left: 0, bottom: 0 });
+		setPicking(true);
+	};
+	return h(Fragment, null,
 		h("button", {
+			ref: trigger,
 			type: "button",
-			className: `ce-composer-workspace-branch${error !== "" ? " ce-ab-behind" : ""}`,
-			title: error !== "" ? error : t("branch.title"),
+			className: `ce-composer-branch${error !== "" ? " ce-ab-behind" : ""}`,
+			title: error !== "" ? error : `${cwd} · ${t("branch.current")} ${label}`,
 			"aria-label": t("branch.title"),
-			onClick: () => {
-				setError("");
-				errorBranch = state.branch;
-				setPicking((v) => !v);
-			},
+			onClick: () => (picking ? setPicking(false) : open()),
 		},
 		h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
-		// Full width above the composer: the whole branch reads here, unlike
-		// the 19-char budget of the narrow sidebar row chip.
 		h("span", { className: "ce-composer-branch-name" }, label)),
+		// The card clips its own overflow, so the palette is portalled to the body and
+		// placed from the trigger's rect — upward, so it never covers the input.
 		picking
-			? h(BranchPalette, {
-				cwd,
-				current: state.branch,
-				t,
-				// fetch is safe (no worktree change) and is what makes remote
-				// branches pickable; pull/push live in the Changes page, where the
-				// status context they need exists.
-				onFetch: () => void api("git.fetch", { cwd }),
-				onClose: () => setPicking(false),
-				onDone: (ok, err) => {
-					setPicking(false);
-					if (!ok) {
-						setError(String(err ?? t("error")));
-						return;
-					}
-					refreshNow(cwd);
-				},
-			})
-			: null);
+			? createPortal(
+				h("div", { className: "ce-composer-palette", style: { left: `${Math.round(anchor.left)}px`, bottom: `${Math.round((typeof window !== "undefined" ? window.innerHeight : 0) - anchor.bottom + 8)}px` } },
+					h(BranchPalette, {
+						cwd,
+						current: state.branch,
+						t,
+						ignoreSelector: ".ce-composer-branch",
+						// fetch is safe (no worktree change) and is what makes remote
+						// branches pickable; pull/push live in the Changes page, where the
+						// status context they need exists.
+						onFetch: () => void api("git.fetch", { cwd }),
+						onClose: () => setPicking(false),
+						onDone: (ok, err) => {
+							setPicking(false);
+							if (!ok) {
+								setError(String(err ?? t("error")));
+								return;
+							}
+							refreshNow(cwd);
+						},
+					})),
+				typeof document !== "undefined" ? document.body : null,
+			)
+			: null,
+	);
 }
 
 /**
