@@ -323,7 +323,7 @@ var zh = {
   "space.collect": "收拢工作区文档",
   "space.noSession": "没有当前会话，无法定位资料空间。",
   "space.empty": "资料空间是空的",
-  "space.emptyHint": "Agent 产出的报告、演示文稿、表格与 PDF 会收在这里，不进仓库。点「收拢工作区文档」把已经在工作区里的文档产物搬过来。",
+  "space.emptyHint": "每个工作区有自己独立的资料空间。Agent 产出的报告、演示文稿、表格、PDF 与文本交付物收在这里，不进仓库；已经写进工作区的，点「收拢工作区文档」搬过来。仓库自己已跟踪的文件（README、docs）不会被搬动。",
   "space.confirmTitle": "确认收拢",
   "space.willMove": "将把 {n} 个文档移出工作区，放入资料空间。",
   "space.trackedKept": "另有 {n} 个文件被 git 跟踪，保持原位（移动它们等于从仓库删除）。",
@@ -1261,7 +1261,7 @@ var en = {
   "space.collect": "Collect workspace documents",
   "space.noSession": "No current session, so the data space cannot be located.",
   "space.empty": "The data space is empty",
-  "space.emptyHint": "Reports, decks, sheets and PDFs an agent produces land here instead of the repository. Use “Collect workspace documents” to move artifacts that are already in the workspace.",
+  "space.emptyHint": "Each workspace has its own data space. Reports, decks, sheets, PDFs and plain-text deliverables an agent produces land here instead of the repository; use “Collect workspace documents” to move the ones already in the workspace. Files git already tracks (README, docs) are never moved.",
   "space.confirmTitle": "Confirm collect",
   "space.willMove": "{n} document(s) will be moved out of the workspace into the data space.",
   "space.trackedKept": "{n} more file(s) are tracked by git and stay put (moving them would delete them from the repository).",
@@ -10946,7 +10946,10 @@ var SHELL_CSS = `
 .ceds-head{display:flex;align-items:center;gap:6px}
 .ceds-title{font-size:12px;font-weight:600;color:var(--ce-fg)}
 .ceds-count{font-size:10px;color:var(--ce-fg-3);margin-right:auto}
-.ceds-rootpath{font-size:10px;color:var(--ce-fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+/* No direction:rtl here: it reorders the path's leading slash to the visual end
+   (a neutral character under bidi), so /Users/... printed as Users/.../. The full
+   path is in the title; end-ellipsis is the honest truncation. */
+.ceds-rootpath{font-size:10px;color:var(--ce-fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ceds-note,.ceds-error{font-size:11px;color:var(--ce-fg-3);padding:4px 0}
 .ceds-error{color:var(--ce-err)}
 .ceds-empty{display:flex;flex-direction:column;gap:4px;padding:18px 8px;text-align:center}

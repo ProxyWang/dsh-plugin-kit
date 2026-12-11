@@ -45,7 +45,10 @@ export const SHELL_CSS = `
 .ceds-head{display:flex;align-items:center;gap:6px}
 .ceds-title{font-size:12px;font-weight:600;color:var(--ce-fg)}
 .ceds-count{font-size:10px;color:var(--ce-fg-3);margin-right:auto}
-.ceds-rootpath{font-size:10px;color:var(--ce-fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+/* No direction:rtl here: it reorders the path's leading slash to the visual end
+   (a neutral character under bidi), so /Users/... printed as Users/.../. The full
+   path is in the title; end-ellipsis is the honest truncation. */
+.ceds-rootpath{font-size:10px;color:var(--ce-fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ceds-note,.ceds-error{font-size:11px;color:var(--ce-fg-3);padding:4px 0}
 .ceds-error{color:var(--ce-err)}
 .ceds-empty{display:flex;flex-direction:column;gap:4px;padding:18px 8px;text-align:center}
