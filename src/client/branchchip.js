@@ -77,10 +77,14 @@ export function cardInset(row) {
 	let scope = row.parentElement;
 	while (scope && !scope.querySelector?.("[data-composer-dock]")) scope = scope.parentElement;
 	if (!scope) return null;
-	let card = scope.querySelector("[data-composer-dock]");
-	while (card && card.parentElement !== scope) card = card.parentElement;
-	if (!card || typeof card.getBoundingClientRect !== "function") return null;
-	return Math.round(card.getBoundingClientRect().left - row.getBoundingClientRect().left);
+	// The host's own pill row INSIDE the card is the anchor — measure it directly.
+	// Walking up from it to "the common scope's direct child" picked the wrapper
+	// AROUND the card (x 62) instead of the card (x 137), which under-padded by 75px.
+	// The dock's left edge is the card's content edge, so it is both stable and the
+	// same line the placeholder text starts on.
+	const dock = scope.querySelector("[data-composer-dock]");
+	if (!dock || typeof dock.getBoundingClientRect !== "function") return null;
+	return Math.round(dock.getBoundingClientRect().left - row.getBoundingClientRect().left);
 }
 
 /** Re-read one workspace now, bypassing the poll interval (a checkout just landed). */

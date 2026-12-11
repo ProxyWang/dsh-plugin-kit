@@ -20489,10 +20489,9 @@ function cardInset(row) {
   let scope = row.parentElement;
   while (scope && !scope.querySelector?.("[data-composer-dock]")) scope = scope.parentElement;
   if (!scope) return null;
-  let card = scope.querySelector("[data-composer-dock]");
-  while (card && card.parentElement !== scope) card = card.parentElement;
-  if (!card || typeof card.getBoundingClientRect !== "function") return null;
-  return Math.round(card.getBoundingClientRect().left - row.getBoundingClientRect().left);
+  const dock = scope.querySelector("[data-composer-dock]");
+  if (!dock || typeof dock.getBoundingClientRect !== "function") return null;
+  return Math.round(dock.getBoundingClientRect().left - row.getBoundingClientRect().left);
 }
 function refreshNow(cwd) {
   const entry = branches.get(cwd);
