@@ -27,6 +27,9 @@ Agent 产出的报告、演示文稿、表格、PDF 是交付物，不是源码�
 
 ## Unreleased — 会话输入框上方显示当前工作区与分支
 
+- **面包屑只显示分支。** 工作区名宿主已经显示了两处（composer 上方的工作区选择器、左侧栏的
+  工作区列表），再写一遍就成了一行重复信息。行里只留宿主不显示的分支 `⎇ release_wecom_coupon`，
+  完整路径在 title 里；非 git 工作区整行不渲染。`basenameOf` 与对应的样式随之删除。
 - 打字时最常问的是「我在哪个仓库、哪个分支上」。composer **上方**的环境行
   （`conversation.input.dock`）现在多了一行 `vas › ⎇ chore/ads-service-changelog-v1.0.241`
   面包屑：工作区名 + **完整**分支名（title 里另有完整路径）。选上方而不是下方 pill 行：

@@ -10978,11 +10978,8 @@ as the card's root (.rK8Ova_root), so its left edge lines up with the card's —
 a plain flex child here would stretch full-width and sit flush to the frame. */
 .ce-composer-workspace{position:relative;box-sizing:border-box;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;display:flex;align-items:center;gap:5px;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
 .ce-composer-workspace:hover{color:var(--ce-fg-2)}
-.ce-composer-workspace svg{opacity:.8;flex:0 0 auto}
-.ce-composer-workspace-name{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
 .ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}
-.ce-composer-workspace-sep{opacity:.5;flex:0 0 auto}
 /* The switcher opened from this row grows UPWARD: the row sits above the
 composer card, and the shipped .ce-palette anchors top:46px downward — it would
 cover the very input the user is working in. Anchored to the row itself (the
@@ -20534,11 +20531,6 @@ function SessionBranch({ t, cwd }) {
     h("span", { className: "ce-branch-name" }, shortBranch(label))
   );
 }
-function basenameOf(path) {
-  const text = String(path ?? "").replace(/[\\/]+$/, "");
-  const at = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
-  return at === -1 ? text : text.slice(at + 1);
-}
 function ComposerWorkspace({ t, cwd }) {
   const [state, setState] = useState({ repo: false, branch: "" });
   const [picking, setPicking] = useState(false);
@@ -20550,19 +20542,13 @@ function ComposerWorkspace({ t, cwd }) {
   useEffect(() => {
     if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
   }, [state.branch]);
-  if (cwd === "" || cwd === void 0) return null;
-  const name = basenameOf(cwd);
+  if (cwd === "" || cwd === void 0 || !state.repo) return null;
   const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
+  if (label === "") return null;
   return h(
     "span",
-    { className: "ce-composer-workspace", title: label === "" ? cwd : `${cwd} · ${t("branch.current")} ${label}` },
+    { className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
     h(
-      "svg",
-      { viewBox: "0 0 24 24", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinejoin: "round", "aria-hidden": "true" },
-      h("path", { key: "p", d: "M3 6h6l2 2h10v12H3Z" })
-    ),
-    h("span", { className: "ce-composer-workspace-name" }, name),
-    state.repo && label !== "" ? h(
       "button",
       {
         type: "button",
@@ -20575,12 +20561,11 @@ function ComposerWorkspace({ t, cwd }) {
           setPicking((v) => !v);
         }
       },
-      h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
       h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
       // Full width above the composer: the whole branch reads here, unlike
       // the 19-char budget of the narrow sidebar row chip.
       h("span", { className: "ce-composer-branch-name" }, label)
-    ) : null,
+    ),
     picking ? h(BranchPalette, {
       cwd,
       current: state.branch,

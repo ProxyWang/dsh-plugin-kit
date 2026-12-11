@@ -144,13 +144,6 @@ export function SessionBranch({ t, cwd }) {
 		h("span", { className: "ce-branch-name" }, shortBranch(label)));
 }
 
-/** Last path segment of a workspace, for the composer dock (both separators). */
-export function basenameOf(path) {
-	const text = String(path ?? "").replace(/[\\/]+$/, "");
-	const at = Math.max(text.lastIndexOf("/"), text.lastIndexOf("\\"));
-	return at === -1 ? text : text.slice(at + 1);
-}
-
 /**
  * The dock row below the composer: which workspace this session is in, and on
  * what branch.
@@ -179,31 +172,30 @@ export function ComposerWorkspace({ t, cwd }) {
 		if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
 	}, [state.branch]);
 
-	if (cwd === "" || cwd === undefined) return null;
-	const name = basenameOf(cwd);
+	// The workspace NAME is deliberately absent: the host already shows it — in the
+	// hero's workspace picker directly above this row, and in the left rail's
+	// workspace list. Repeating it here made the row read as a duplicate of the
+	// control above it. What the host never shows is the BRANCH, so that is all
+	// this row carries; the full path stays in the title for the hover.
+	if (cwd === "" || cwd === undefined || !state.repo) return null;
 	const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
-	return h("span", { className: "ce-composer-workspace", title: label === "" ? cwd : `${cwd} · ${t("branch.current")} ${label}` },
-		h("svg", { viewBox: "0 0 24 24", width: 12, height: 12, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinejoin: "round", "aria-hidden": "true" },
-			h("path", { key: "p", d: "M3 6h6l2 2h10v12H3Z" })),
-		h("span", { className: "ce-composer-workspace-name" }, name),
-		state.repo && label !== ""
-			? h("button", {
-				type: "button",
-				className: `ce-composer-workspace-branch${error !== "" ? " ce-ab-behind" : ""}`,
-				title: error !== "" ? error : t("branch.title"),
-				"aria-label": t("branch.title"),
-				onClick: () => {
-					setError("");
-					errorBranch = state.branch;
-					setPicking((v) => !v);
-				},
+	if (label === "") return null;
+	return h("span", { className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
+		h("button", {
+			type: "button",
+			className: `ce-composer-workspace-branch${error !== "" ? " ce-ab-behind" : ""}`,
+			title: error !== "" ? error : t("branch.title"),
+			"aria-label": t("branch.title"),
+			onClick: () => {
+				setError("");
+				errorBranch = state.branch;
+				setPicking((v) => !v);
 			},
-			h("span", { className: "ce-composer-workspace-sep", "aria-hidden": "true" }, "›"),
-			h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
-			// Full width above the composer: the whole branch reads here, unlike
-			// the 19-char budget of the narrow sidebar row chip.
-			h("span", { className: "ce-composer-branch-name" }, label))
-			: null,
+		},
+		h("span", { className: "ce-branch-glyph", "aria-hidden": "true" }, "⎇"),
+		// Full width above the composer: the whole branch reads here, unlike
+		// the 19-char budget of the narrow sidebar row chip.
+		h("span", { className: "ce-composer-branch-name" }, label)),
 		picking
 			? h(BranchPalette, {
 				cwd,
