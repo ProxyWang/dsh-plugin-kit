@@ -3899,7 +3899,21 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		// The composer row carries only what the host never shows: the branch. The
 		// workspace name is already in the hero's picker right above it and in the
 		// left rail, so repeating it made the row read as a duplicate.
-		const { ComposerWorkspace } = await import("./src/client/branchchip.js");
+		const { ComposerWorkspace, cardInset } = await import("./src/client/branchchip.js");
+		// The alignment reads the card's real geometry: a copied width formula resolves
+		// to ~30px in a new conversation and ~40px in a continued one, because the host
+		// renders this row in a different container in each state.
+		const el = (left, extra = {}) => ({ getBoundingClientRect: () => ({ left }), ...extra });
+		const dockEl = el(120);
+		const cardEl = el(110, { querySelector: () => dockEl, parentElement: null });
+		dockEl.parentElement = cardEl;
+		const stackEl = el(0, { querySelector: () => dockEl, children: [] });
+		cardEl.parentElement = stackEl;
+		stackEl.children = [cardEl];
+		const rowEl = el(70, { parentElement: stackEl, style: {} });
+		check("the inset is the card's left edge minus this row's", cardInset(rowEl) === 40, cardInset(rowEl));
+		check("no card in the tree means no inset", cardInset(el(70, { parentElement: el(0, { querySelector: () => null, parentElement: null }) })) === null, null);
+		check("a detached row means no inset", cardInset(null) === null && cardInset({}) === null, null);
 		calls.length = 0;
 		const dockDraw = drawTree(ComposerWorkspace, { t: (key) => key, cwd: "/Users/me/orca/vip-agent" });
 		dockDraw.flushEffects();

@@ -56,7 +56,7 @@ module.exports = __toCommonJS(index_exports);
 
 // src/client/react.js
 var import_react = __toESM(require("react"), 1);
-var { createElement: h, Fragment, useState, useEffect, useRef, useCallback, useMemo } = import_react.default;
+var { createElement: h, Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } = import_react.default;
 
 // src/client/constants.js
 var NS = "codeExplorer";
@@ -10973,10 +10973,11 @@ var SHELL_CSS = `
 .ceds-toast{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 8px;border-radius:5px;font-size:11px;background:var(--ce-s2);border:1px solid var(--ce-line-strong);color:var(--ce-fg-2);z-index:2}
 .ceds-toast-error{color:var(--ce-err)}
 .ceds-tabtitle{font-size:12px}
-/* Breadcrumb row above the composer: the SAME width formula and margin:0 auto
-as the card's root (.rK8Ova_root), so its left edge lines up with the card's —
-a plain flex child here would stretch full-width and sit flush to the frame. */
-.ce-composer-workspace{position:relative;box-sizing:border-box;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;display:flex;align-items:center;gap:5px;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
+/* Branch row above the composer. Full width, no width formula: the host renders it
+in a different container in the two composer states, so percentages resolve to
+different insets. The left padding is measured against the card at runtime. */
+.ce-composer-workspace{display:flex;align-items:center;gap:5px;padding:0 4px 0 0;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
+.ce-composer-workspace:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
 .ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}
@@ -20483,6 +20484,16 @@ function watchBranch(cwd, listener) {
     branches.delete(cwd);
   };
 }
+function cardInset(row) {
+  if (!row || typeof row.getBoundingClientRect !== "function") return null;
+  let scope = row.parentElement;
+  while (scope && !scope.querySelector?.("[data-composer-dock]")) scope = scope.parentElement;
+  if (!scope) return null;
+  let card = scope.querySelector("[data-composer-dock]");
+  while (card && card.parentElement !== scope) card = card.parentElement;
+  if (!card || typeof card.getBoundingClientRect !== "function") return null;
+  return Math.round(card.getBoundingClientRect().left - row.getBoundingClientRect().left);
+}
 function refreshNow(cwd) {
   const entry = branches.get(cwd);
   if (entry) void readBranch(cwd, entry);
@@ -20542,12 +20553,29 @@ function ComposerWorkspace({ t, cwd }) {
   useEffect(() => {
     if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
   }, [state.branch]);
+  const rowRef = useRef(null);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return void 0;
+    const measure = () => {
+      const delta = cardInset(row);
+      if (delta !== null) row.style.paddingLeft = `${Math.max(0, delta)}px`;
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    if (observer && row.parentElement) observer.observe(row.parentElement);
+    if (typeof window !== "undefined") window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      if (typeof window !== "undefined") window.removeEventListener("resize", measure);
+    };
+  }, []);
   if (cwd === "" || cwd === void 0 || !state.repo) return null;
   const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
   if (label === "") return null;
   return h(
     "span",
-    { className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
+    { ref: rowRef, className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
     h(
       "button",
       {

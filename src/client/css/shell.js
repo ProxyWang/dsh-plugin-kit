@@ -72,10 +72,11 @@ export const SHELL_CSS = `
 .ceds-toast{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 8px;border-radius:5px;font-size:11px;background:var(--ce-s2);border:1px solid var(--ce-line-strong);color:var(--ce-fg-2);z-index:2}
 .ceds-toast-error{color:var(--ce-err)}
 .ceds-tabtitle{font-size:12px}
-/* Breadcrumb row above the composer: the SAME width formula and margin:0 auto
-as the card's root (.rK8Ova_root), so its left edge lines up with the card's —
-a plain flex child here would stretch full-width and sit flush to the frame. */
-.ce-composer-workspace{position:relative;box-sizing:border-box;width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));margin:0 auto;display:flex;align-items:center;gap:5px;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
+/* Branch row above the composer. Full width, no width formula: the host renders it
+in a different container in the two composer states, so percentages resolve to
+different insets. The left padding is measured against the card at runtime. */
+.ce-composer-workspace{display:flex;align-items:center;gap:5px;padding:0 4px 0 0;color:var(--ce-fg-3);font-size:11px;line-height:16px;white-space:nowrap;min-width:0}
+.ce-composer-workspace:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace:hover{color:var(--ce-fg-2)}
 .ce-composer-workspace-branch{display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:0 3px;border-radius:4px;cursor:pointer;max-width:100%}
 .ce-composer-workspace-branch:hover{color:var(--ce-fg-2)}

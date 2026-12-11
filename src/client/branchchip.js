@@ -9,7 +9,7 @@
  * few seconds instead of ten. A checkout shows up without a reload.
  */
 
-import { h, useEffect, useState } from "./react.js";
+import { h, useEffect, useLayoutEffect, useRef, useState } from "./react.js";
 import { api } from "./api.js";
 import { BranchPalette } from "./branchpick.js";
 
@@ -56,6 +56,31 @@ export function watchBranch(cwd, listener) {
 		clearInterval(entry.timer);
 		branches.delete(cwd);
 	};
+}
+
+/**
+ * How far the composer card's left edge sits to the right of this row, or null when
+ * the card cannot be located.
+ *
+ * A width formula copied from the card does NOT line up: the host renders this row
+ * inside a different container in the two composer states (the hero stack is
+ * narrowed and centred, the active one is full width), so the same percentages
+ * resolve to different insets — measured as ~30px in a new conversation and ~40px
+ * in a continued one. Reading the card's real geometry is the only thing that
+ * cannot be wrong about the host's current layout.
+ *
+ * @param row - this row's element
+ * @returns the pixel offset to apply as left padding, or null
+ */
+export function cardInset(row) {
+	if (!row || typeof row.getBoundingClientRect !== "function") return null;
+	let scope = row.parentElement;
+	while (scope && !scope.querySelector?.("[data-composer-dock]")) scope = scope.parentElement;
+	if (!scope) return null;
+	let card = scope.querySelector("[data-composer-dock]");
+	while (card && card.parentElement !== scope) card = card.parentElement;
+	if (!card || typeof card.getBoundingClientRect !== "function") return null;
+	return Math.round(card.getBoundingClientRect().left - row.getBoundingClientRect().left);
 }
 
 /** Re-read one workspace now, bypassing the poll interval (a checkout just landed). */
@@ -172,6 +197,34 @@ export function ComposerWorkspace({ t, cwd }) {
 		if (error !== "" && state.branch !== "" && state.branch !== errorBranch) setError("");
 	}, [state.branch]);
 
+	// Align with the composer card's real left edge.
+	//
+	// A width formula copied from the card does NOT line up: the host renders this
+	// row inside a different container in the two composer states (the hero stack is
+	// narrowed and centred, the active one is full width), so the same percentages
+	// resolve to different insets — measured as ~30px in a new conversation and
+	// ~40px in a continued one. Measuring the card once per layout is the only thing
+	// that cannot be wrong about the host's current geometry.
+	const rowRef = useRef(null);
+	useLayoutEffect(() => {
+		const row = rowRef.current;
+		if (!row) return undefined;
+		const measure = () => {
+			const delta = cardInset(row);
+			// A negative delta would push the chip off the left edge; the card is never
+			// left of this row, so clamp rather than render outside the frame.
+			if (delta !== null) row.style.paddingLeft = `${Math.max(0, delta)}px`;
+		};
+		measure();
+		const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+		if (observer && row.parentElement) observer.observe(row.parentElement);
+		if (typeof window !== "undefined") window.addEventListener("resize", measure);
+		return () => {
+			observer?.disconnect();
+			if (typeof window !== "undefined") window.removeEventListener("resize", measure);
+		};
+	}, []);
+
 	// The workspace NAME is deliberately absent: the host already shows it — in the
 	// hero's workspace picker directly above this row, and in the left rail's
 	// workspace list. Repeating it here made the row read as a duplicate of the
@@ -180,7 +233,7 @@ export function ComposerWorkspace({ t, cwd }) {
 	if (cwd === "" || cwd === undefined || !state.repo) return null;
 	const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
 	if (label === "") return null;
-	return h("span", { className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
+	return h("span", { ref: rowRef, className: "ce-composer-workspace", title: `${cwd} · ${t("branch.current")} ${label}` },
 		h("button", {
 			type: "button",
 			className: `ce-composer-workspace-branch${error !== "" ? " ce-ab-behind" : ""}`,

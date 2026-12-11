@@ -53,6 +53,11 @@ export function useState(initial) {
 	return [box.value, (next) => { box.value = typeof next === "function" ? next(box.value) : next; return box.value; }];
 }
 
+export function useLayoutEffect(effect, deps) {
+	// The stub has no paint phase: a layout effect flushes with the others.
+	return useEffect(effect, deps);
+}
+
 export function useEffect(effect, deps) {
 	if (renderState) {
 		if (!renderState.runEffects) return;
@@ -77,7 +82,7 @@ export function useMemo(factory) {
 	return factory();
 }
 
-const React = { createElement, Fragment, useState, useEffect, useRef, useCallback, useMemo };
+const React = { createElement, Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo };
 
 export { React };
 export default React;
