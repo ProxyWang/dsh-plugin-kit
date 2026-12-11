@@ -1,7 +1,29 @@
 // A stand-in for the browser-only platform seed word "react" (see esm-react-hook.mjs).
 // Only ever used by the tests: in the app, `require("react")` is served by the host.
+/**
+ * Attach refs at creation, the way a reconciler does before effects run.
+ *
+ * Opt-in: with refs attached everywhere, every ref-dependent effect in the suite
+ * wakes up (one of them reaches for a ResizeObserver the test environment does not
+ * have). A test that needs a measuring effect turns this on for its own render.
+ */
+let refsAttached = false;
+export function setRefsAttached(on) {
+	refsAttached = on === true;
+}
+
 export function createElement(type, props, ...children) {
-	return { type, props: props ?? {}, children };
+	const p = props ?? {};
+	const node = { type, props: p, children, style: {} };
+	if (refsAttached && p.ref) {
+		if (typeof p.ref === "function") p.ref(node);
+		else if (typeof p.ref === "object") {
+			// Non-enumerable: node.props.ref.current === node would otherwise be a cycle,
+			// and every JSON.stringify(tree) assertion would throw on it.
+			Object.defineProperty(p.ref, "current", { value: node, writable: true, configurable: true, enumerable: false });
+		}
+	}
+	return node;
 }
 
 export const Fragment = Symbol.for("react.fragment");

@@ -3914,6 +3914,7 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 		check("the inset is the card's left edge minus this row's", cardInset(rowEl) === 40, cardInset(rowEl));
 		check("no card in the tree means no inset", cardInset(el(70, { parentElement: el(0, { querySelector: () => null, parentElement: null }) })) === null, null);
 		check("a detached row means no inset", cardInset(null) === null && cardInset({}) === null, null);
+
 		calls.length = 0;
 		const dockDraw = drawTree(ComposerWorkspace, { t: (key) => key, cwd: "/Users/me/orca/vip-agent" });
 		dockDraw.flushEffects();
@@ -3994,6 +3995,41 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 			globalThis.fetch = fetch0;
 		}
 		dockDraw.unmount();
+
+		// The row does not exist on mount (git.branch has not answered), so the measuring
+		// effect ran once against a null ref and — with an empty dep list — never again.
+		// That left the chip unpadded and sitting left of the card.
+		{
+			const { setRefsAttached } = await import("./test-support/react-stub.mjs");
+			setRefsAttached(true);
+			try {
+				repo = false;
+				const d = createHookRenderer(() => ComposerWorkspace({ t: (key) => key, cwd: "/measure-me" }), {}, { effects: true });
+				d();
+				d.flushEffects();
+				await new Promise((resolve) => setImmediate(resolve));
+				check("with no repository yet the row does not exist", !JSON.stringify(d() ?? {}).includes("ce-composer-workspace"), null);
+
+				repo = true;
+				branch = "main";
+				await tick();
+				const row = flatten(d()).find((n) => String(n.props?.className ?? "").includes("ce-composer-workspace"));
+				check("the row appears once the branch is known", Boolean(row), null);
+				// Geometry: the card's left edge sits 40px right of this row's.
+				const dockEl = { getBoundingClientRect: () => ({ left: 120 }), parentElement: null };
+				const cardEl = { getBoundingClientRect: () => ({ left: 110 }), querySelector: () => dockEl, parentElement: null };
+				dockEl.parentElement = cardEl;
+				const scopeEl = { querySelector: () => dockEl, parentElement: null };
+				cardEl.parentElement = scopeEl;
+				row.getBoundingClientRect = () => ({ left: 70 });
+				row.parentElement = scopeEl;
+				d.flushEffects();
+				check("the measuring effect re-runs when the row appears and pads it to the card", row.style.paddingLeft === "40px", row.style.paddingLeft);
+				d.unmount();
+			} finally {
+				setRefsAttached(false);
+			}
+		}
 
 		// Two rows of the same workspace share one probe; another workspace does not.
 		const intervals = [];

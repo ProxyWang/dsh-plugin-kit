@@ -20569,7 +20569,7 @@ function ComposerWorkspace({ t, cwd }) {
       observer?.disconnect();
       if (typeof window !== "undefined") window.removeEventListener("resize", measure);
     };
-  }, []);
+  }, [state.repo, state.branch]);
   if (cwd === "" || cwd === void 0 || !state.repo) return null;
   const label = state.branch === "HEAD" ? t("branch.detached") : state.branch;
   if (label === "") return null;

@@ -223,7 +223,12 @@ export function ComposerWorkspace({ t, cwd }) {
 			observer?.disconnect();
 			if (typeof window !== "undefined") window.removeEventListener("resize", measure);
 		};
-	}, []);
+		// The row does not exist on mount: until git.branch answers, `repo` is false and
+		// the component renders null, so the ref is not attached yet. With an empty dep
+		// list the effect ran once against a null ref and never again, leaving the chip
+		// unpadded and sitting left of the card. Re-run whenever the row's own content
+		// changes — that is exactly when it may have just appeared.
+	}, [state.repo, state.branch]);
 
 	// The workspace NAME is deliberately absent: the host already shows it — in the
 	// hero's workspace picker directly above this row, and in the left rail's
