@@ -1,4 +1,6 @@
-## Unreleased — 围栏、资料空间与密钥边界加固
+## 2.6.1 (2026-12-30) — 资料空间、分支提示与安全边界
+
+### 围栏、资料空间与密钥边界加固
 
 - **文件围栏按完整路径复检**：中间目录是 symlink 时，不再能经由 `fs.read/write/delete/list`、`collection.load` 或 LSP 文本读取逃出工作区；写入仍拒绝任何 symlink 组件。
 - **资料空间保护 git 已跟踪文件**：`git ls-files` 按工作区子目录读取，修复仓库子目录里的路径错配；git 读取失败时整批拒绝（fail-closed）。`doc_save` / `dataspace.save` 现在也拒绝已跟踪文件，移动目标统一经过共享的新路径围栏，`dataspace.delete` 不再跟随 symlink 目录删除空间外文件。
@@ -8,7 +10,7 @@
 - **`db_query` 只读边界**：`EXPLAIN ANALYZE` 后接 DELETE/UPDATE/INSERT 等写语句时不再被判为只读；`EXPLAIN ANALYZE SELECT` 仍允许。
 - Verified: `node test-host.mjs`（751，+21）覆盖中间目录 symlink、子目录 tracked、git index 失败 fail-closed、技能根 symlink、profile label 泄露与 `EXPLAIN ANALYZE DELETE`；`node test-client.mjs`（1511，+4）覆盖 Vault 不可用时明文不落盘、已有 secret 引用不被清空、不发起 vault set。
 
-## Unreleased — 资料空间：文档产物不再污染仓库
+### 资料空间：文档产物不再污染仓库
 
 Agent 产出的报告、演示文稿、表格、PDF 是交付物，不是源码。写进会话工作区会污染目录树、
 出现在 `git status` 里，还可能被误提交。资料空间把这些文档收在工作区**之外**。
@@ -35,7 +37,7 @@ Agent 产出的报告、演示文稿、表格、PDF 是交付物，不是源码�
   未跟踪文本产物被收走、源码不动、同名不覆盖、两次版本都在、围栏三种越界全拒、路由级 400/404；`node test-client.mjs`
   （1506，+16）—— 空态说明、根路径、条目渲染、收拢先预览后确认、删除两步、无会话不渲染。
 
-## Unreleased — 会话输入框上方显示当前工作区与分支
+### 会话输入框上方显示当前工作区与分支
 
 - **分支徽标搬进 composer 工具行，对齐问题整体消失。** 之前它在卡片上方单独一行，为了和卡片左缘
   对齐试过：复刻卡片宽度公式（两种状态下宿主把它放在不同容器里，同一公式解析出 30px / 40px
