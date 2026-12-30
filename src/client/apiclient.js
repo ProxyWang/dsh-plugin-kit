@@ -117,19 +117,40 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const migratedRef = useRef(false);
 	if (!migratedRef.current && scopeCwd) { migratedRef.current = true; migrateLegacyApiStores(scopeCwd); }
 	// Secret vault: plaintext lives Host-side; snapshots keep secret:<id> markers.
-	// vaultReady=false (no storageDomain in this profile) degrades to inline
-	// values, null means the probe has not answered yet and nothing is written.
+	// vaultReady=false means the vault is unavailable; secret-bearing stores stay
+	// in memory and nothing is written until a later probe succeeds.
 	const [vaultReady, setVaultReady] = useState(null);
 	const secretCacheRef = useRef({}); // id → plaintext (resolved for display/send)
 	const secretIdByKeyRef = useRef({}); // stable key (auth.token / env:<id>:<name>) → vault id
 	const persistSeqRef = useRef({}); // storage key → newest persist run, so an older answer cannot rewrite it
 	const pendingDraftRef = useRef(Promise.resolve()); // in-flight draft persist; a send waits for it before storing its row
 	const vaultProbeRef = useRef(false);
-	useEffect(() => {
+	const vaultAliveRef = useRef(true);
+	const probeVault = useCallback(() => {
 		if (vaultProbeRef.current) return;
 		vaultProbeRef.current = true;
-		api("vault", { action: "get", ids: [] }).then((res) => setVaultReady(res.ok === true)).catch(() => setVaultReady(false));
+		api("vault", { action: "get", ids: [] })
+			.then((res) => { if (vaultAliveRef.current) setVaultReady(res.ok === true); })
+			.catch(() => { if (vaultAliveRef.current) setVaultReady(false); })
+			.finally(() => { vaultProbeRef.current = false; });
 	}, []);
+	useEffect(() => {
+		vaultAliveRef.current = true;
+		probeVault();
+		return () => { vaultAliveRef.current = false; };
+	}, [probeVault]);
+	useEffect(() => {
+		if (vaultReady === true) return undefined;
+		const retry = () => probeVault();
+		const win = typeof window !== "undefined" ? window : null;
+		const doc = typeof document !== "undefined" ? document : null;
+		win?.addEventListener?.("focus", retry);
+		doc?.addEventListener?.("visibilitychange", retry);
+		return () => {
+			win?.removeEventListener?.("focus", retry);
+			doc?.removeEventListener?.("visibilitychange", retry);
+		};
+	}, [vaultReady, probeVault]);
 	const [method, setMethod] = useState("GET");
 	const [url, setUrl] = useState("");
 	const [headers, setHeaders] = useState([]);
@@ -199,7 +220,6 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const loadScopeRef = useRef(null);
 	useEffect(() => {
 		if (loadScopeRef.current === scopeCwd) return;
-		loadScopeRef.current = scopeCwd;
 		let cancelled = false;
 		const draftRaw = loadJson(keys.draft);
 		const envRaw = normalizeEnvStore(loadJson(keys.env));
@@ -235,12 +255,23 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 			}
 		};
 		const ids = [...collectSecretRefs(draftRaw), ...collectSecretRefs(envRaw), ...histRaw.flatMap((r) => collectSecretRefs(r?.request)), ...savedRaw.flatMap((r) => collectSecretRefs(r?.request))];
-		if (ids.length === 0) { applyStores({}); return () => { cancelled = true; }; }
+		const finish = (lookup) => {
+			if (cancelled) return;
+			loadScopeRef.current = scopeCwd;
+			applyStores(lookup);
+		};
+		if (ids.length === 0) { finish({}); return () => { cancelled = true; }; }
+		// Resolving refs with an empty lookup would display empty secrets and,
+		// worse, persist those empties back. Wait for the vault instead, and let
+		// this effect run again when a retry succeeds.
+		if (vaultReady !== true) return () => { cancelled = true; };
 		api("vault", { action: "get", ids: [...new Set(ids)] }).then((res) => {
-			applyStores(res.ok ? res.value.values ?? {} : {});
-		}).catch(() => applyStores({}));
+			if (cancelled) return;
+			if (res.ok) finish(res.value.values ?? {});
+			else setVaultReady(false);
+		}).catch(() => { if (!cancelled) setVaultReady(false); });
 		return () => { cancelled = true; };
-	}, [scopeCwd, keys]);
+	}, [scopeCwd, keys, vaultReady]);
 
 	/**
 	 * The one path a secret-bearing snapshot takes to storage: the vault gets the
@@ -252,10 +283,10 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	 * @returns whether the snapshot reached storage.
 	 */
 	const persistWithSecrets = useCallback(async (key, snapshot, secretEntries, toRefs) => {
-		if (vaultReady === null) return false; // vault unknown: neither the ref form nor the inline form is safe to write yet
+		if (vaultReady !== true) return false; // no vault: never fall back to plaintext in localStorage
 		const seq = (persistSeqRef.current[key] ?? 0) + 1;
 		persistSeqRef.current[key] = seq;
-		if (vaultReady && secretEntries.length > 0) {
+		if (secretEntries.length > 0) {
 			const entries = secretEntries.map(({ stableKey, value }) => ({ key: stableKey, id: secretIdByKeyRef.current[stableKey], value }));
 			const res = await api("vault", { action: "set", entries }).catch(() => null);
 			if (!res?.ok) return false;
@@ -275,8 +306,14 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	 * not.
 	 */
 	const snapshotWithRefs = useCallback((snap) => {
-		if (vaultReady !== true) return snap;
-		const out = { ...snap, auth: { ...snap.auth } };
+		const out = { ...snap, auth: { ...(snap?.auth ?? {}) } };
+		if (vaultReady !== true) {
+			for (const field of ["token", "pass"]) {
+				if (isSecretRef(out.auth[field])) continue;
+				if (String(out.auth[field] ?? "") !== "") out.auth[field] = "";
+			}
+			return out;
+		}
 		for (const field of ["token", "pass"]) {
 			if (isSecretRef(out.auth?.[field])) continue;
 			const id = secretIdByKeyRef.current[`auth.${field}`];
@@ -287,7 +324,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 
 	/** The stored form of the environment store: every var value is a vault ref. */
 	const envStoreWithRefs = useCallback((store) => {
-		if (vaultReady !== true) return store;
+		if (vaultReady !== true) {
+			return { ...store, envs: (store.envs ?? []).map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => (isSecretRef(v?.value) ? v : { ...v, value: "" })) })) };
+		}
 		return { ...store, envs: (store.envs ?? []).map((env) => ({ ...env, vars: (env.vars ?? []).map((v) => {
 			const id = secretIdByKeyRef.current[`env:${env.id}:${v?.name}`];
 			return id && String(v?.value ?? "") !== "" && !isSecretRef(v?.value) ? { ...v, value: secretRef(id) } : v;
@@ -296,19 +335,21 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 
 	// Draft persistence: auth token/pass become vault refs; the editor keeps plaintext.
 	useEffect(() => {
+		if (loadScopeRef.current !== scopeCwd) return;
 		const snapshot = requestSnapshot({ method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls });
 		pendingDraftRef.current = persistWithSecrets(keys.draft, snapshot, vaultReady === true ? authSecrets(auth) : [], snapshotWithRefs).catch(() => false);
-	}, [method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys.draft, vaultReady, persistWithSecrets, snapshotWithRefs]);
+	}, [scopeCwd, method, url, headers, bodyType, rawSub, formPairs, body, paramPairs, timeoutMs, auth, extracts, insecureTls, keys.draft, vaultReady, persistWithSecrets, snapshotWithRefs]);
 
 	// Environment persistence: every non-empty var value becomes a vault ref.
 	useEffect(() => {
+		if (loadScopeRef.current !== scopeCwd) return;
 		const entries = [];
 		if (vaultReady) for (const env of envStore.envs ?? []) for (const v of env.vars ?? []) {
 			const value = String(v?.value ?? "");
 			if (value !== "" && !isSecretRef(value)) entries.push({ stableKey: `env:${env.id}:${v?.name}`, value });
 		}
 		void persistWithSecrets(keys.env, envStore, entries, envStoreWithRefs);
-	}, [envStore, keys.env, vaultReady, persistWithSecrets, envStoreWithRefs]);
+	}, [scopeCwd, envStore, keys.env, vaultReady, persistWithSecrets, envStoreWithRefs]);
 	useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
 
 	const beautify = useCallback(() => {

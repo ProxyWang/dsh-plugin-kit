@@ -761,6 +761,20 @@ const intListInner = await call("fs.list", { cwd, path: "internal-link" });
 check("fs.list reads through in-fence symlinked dir", Array.isArray(intListInner.value?.entries) && intListInner.value.entries.some((e) => e.name === "file.txt"), intListInner.value?.entries?.map((e) => e.name));
 rmSync(`${cwd}/internal-link`, { force: true });
 rmSync(`${cwd}/internal-target`, { recursive: true, force: true });
+// An intermediate symlinked directory must not redirect writes, deletes or
+// listings outside the workspace even though its leaf looks like a plain file.
+rmSync("/tmp/ce-fence-esc-dir", { recursive: true, force: true });
+mkdirSync("/tmp/ce-fence-esc-dir/sub", { recursive: true });
+writeFileSync("/tmp/ce-fence-esc-dir/sub/secret.txt", "outside\n");
+symlinkSync("/tmp/ce-fence-esc-dir", `${cwd}/esc-dir`);
+const escWrite = await call("fs.write", { cwd, path: "esc-dir/sub/secret.txt", content: "pwned" });
+check("fs.write refuses an intermediate symlinked dir", escWrite.ok === false && readFileSync("/tmp/ce-fence-esc-dir/sub/secret.txt", "utf8") === "outside\n", escWrite);
+const escDelete = await call("fs.delete", { cwd, path: "esc-dir/sub/secret.txt" });
+check("fs.delete refuses an intermediate symlinked dir", escDelete.ok === false && existsSync("/tmp/ce-fence-esc-dir/sub/secret.txt"), escDelete);
+const escList = await call("fs.list", { cwd, path: "esc-dir/sub" });
+check("fs.list refuses an intermediate symlinked dir", escList.ok === false, escList);
+rmSync(`${cwd}/esc-dir`, { force: true });
+rmSync("/tmp/ce-fence-esc-dir", { recursive: true, force: true });
 const cEsc = await call("fs.create", { cwd, path: "../evil.txt", kind: "file" });
 check("fs.create refuses fence escape", cEsc.ok === false || Boolean(cEsc.value?.error), cEsc);
 const rEsc = await call("fs.rename", { cwd, path: "main.go", to: "../stolen.go" });
@@ -827,6 +841,32 @@ const evilCreate = await call("skills.create", { cwd, name: "evil-link", scope: 
 check("skills.create refuses symlinked dir", evilCreate.ok === false, evilCreate);
 rmSync(`${cwd}/.agents/skills/evil-link`, { force: true });
 rmSync("/tmp/ce-skill-outside", { recursive: true, force: true });
+
+// A symlinked .agents/skills ROOT (not just a child skill dir) must not let the
+// whole skill store resolve into a cloned repo's external target.
+{
+	const rootWs = "/tmp/ce-skills-root-ws";
+	const rootOut = "/tmp/ce-skills-root-outside";
+	rmSync(rootWs, { recursive: true, force: true });
+	rmSync(rootOut, { recursive: true, force: true });
+	mkdirSync(`${rootOut}/skills/pre`, { recursive: true });
+	writeFileSync(`${rootOut}/skills/pre/SKILL.md`, "---\nname: pre-root\n---\nROOT SECRET\n");
+	writeFileSync(`${rootOut}/secret.txt`, "root-secret\n");
+	mkdirSync(rootWs, { recursive: true });
+	symlinkSync(rootOut, `${rootWs}/.agents`);
+	const rootSkillPath = `${rootWs}/.agents/skills/pre/SKILL.md`;
+	const rootRead = await call("skills.read", { cwd: rootWs, path: rootSkillPath });
+	check("skills.read refuses a symlinked root", rootRead.ok === false, rootRead);
+	const rootWrite = await call("skills.write", { cwd: rootWs, path: rootSkillPath, content: "pwned\n" });
+	check("skills.write refuses a symlinked root", rootWrite.ok === false && readFileSync(`${rootOut}/skills/pre/SKILL.md`, "utf8").includes("ROOT SECRET"), rootWrite);
+	const rootCreate = await call("skills.create", { cwd: rootWs, name: "evil-root", scope: "project" });
+	check("skills.create refuses a symlinked root", rootCreate.ok === false && !existsSync(`${rootOut}/skills/evil-root/SKILL.md`), rootCreate);
+	const rootList = await call("skills.list", { cwd: rootWs });
+	check("skills.list skips a symlinked root", rootList.ok === true && !rootList.value.skills.some((skill) => skill.name === "pre-root"), rootList.value?.skills?.map((skill) => skill.name));
+	rmSync(rootWs, { recursive: true, force: true });
+	rmSync(rootOut, { recursive: true, force: true });
+}
+
 rmSync(`${cwd}-home`, { recursive: true, force: true });
 
 // ---- live watch: baseline, debounced batches, .git ticks, cursor math ----
@@ -3053,6 +3093,11 @@ service HelloService {
 	check("a data-changing CTE is not read-only", sql.isReadOnly("WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d") === false, null);
 	check("a literal semicolon is still one statement", sql.isReadOnly("SELECT * FROM t WHERE x=';'" ) === true, null);
 	check("a leading comment does not hide a SELECT", sql.isReadOnly("-- audit\nSELECT 2") === true, null);
+	check("EXPLAIN ANALYZE DELETE is not read-only", sql.isReadOnly("EXPLAIN ANALYZE DELETE FROM t") === false, null);
+	check("EXPLAIN (ANALYZE) UPDATE is not read-only", sql.isReadOnly("EXPLAIN (ANALYZE, BUFFERS) UPDATE t SET x=1") === false, null);
+	check("EXPLAIN ANALYZE SELECT is still read-only", sql.isReadOnly("EXPLAIN ANALYZE SELECT * FROM t") === true, null);
+	check("EXPLAIN DELETE without ANALYZE only plans", sql.isReadOnly("EXPLAIN DELETE FROM t") === true, null);
+	check("EXPLAIN ANALYZE cannot hide a write word inside data", sql.isReadOnly("EXPLAIN (ANALYZE false) SELECT 'delete'") === true, null);
 	check("MySQL literals escape backslashes", sql.literal("mysql", "a\\") === "'a\\\\'", sql.literal("mysql", "a\\"));
 
 	// 11) a multi-file patch carries the header of the file its hunk belongs to.
@@ -3086,20 +3131,28 @@ service HelloService {
 	const profilesSvc = createDbProfileService(fakeDomain, fakeVault);
 	const stored = await profilesSvc.save({ label: "prod", driver: "postgres", address: "postgres://user:sup3r@db.internal:5432/app", host: "db.internal", port: 5432, user: "user", database: "app", password: "sup3r" });
 	check("a pasted address is stored without its password", !JSON.stringify(stored.profile).includes("sup3r") && stored.profile.address === "postgres://user@db.internal:5432/app", stored.profile.address);
+	const fallbackLabel = await profilesSvc.save({ label: "", driver: "postgres", address: "postgres://user:LABELPW@db.internal:5432/app", host: "db.internal", port: 5432, user: "user", database: "app", password: "LABELPW" });
+	check("an empty label never falls back to the unredacted address", !JSON.stringify(fallbackLabel.profile).includes("LABELPW") && fallbackLabel.profile.label === "postgres://user@db.internal:5432/app", fallbackLabel.profile.label);
+	check("the list does not expose a password through the fallback label", !JSON.stringify(await profilesSvc.list()).includes("LABELPW"), null);
 	// A record written before the write path redacted `address` still carries the
 	// pasted password on disk; the read side must not hand it to the browser.
-	const legacyStore = { revision: 1, profiles: [{ id: "legacy", label: "prod", color: "", note: "", options: {}, driver: "postgres", address: "postgres://u:OLDPW@h:5432/db", path: "", host: "h", port: 5432, user: "u", database: "db", secretId: "", updatedAt: 0 }] };
+	const legacyStore = { revision: 1, profiles: [
+		{ id: "legacy", label: "prod", color: "", note: "", options: {}, driver: "postgres", address: "postgres://u:OLDPW@h:5432/db", path: "", host: "h", port: 5432, user: "u", database: "db", secretId: "", updatedAt: 0 },
+		{ id: "legacy-label", label: "postgres://u:LABELOLD@h:5432/db", color: "", note: "", options: {}, driver: "postgres", address: "postgres://u@h:5432/db", path: "", host: "h", port: 5432, user: "u", database: "db", secretId: "", updatedAt: 0 },
+	] };
 	let snapshot = legacyStore;
 	const legacyDomain = { async open() { return { global: { get: () => snapshot, async set(next) { snapshot = structuredClone(next); } }, async close() {} }; } };
 	const legacySvc = createDbProfileService(legacyDomain, fakeVault);
 	const legacyRow = (await legacySvc.list()).profiles[0];
 	check("a legacy profile's password never reaches the client", !JSON.stringify(legacyRow).includes("OLDPW") && legacyRow.address === "postgres://u@h:5432/db", legacyRow.address);
+	const legacyLabelRow = (await legacySvc.list()).profiles[1];
+	check("a legacy password-shaped label is scrubbed on read", !JSON.stringify(legacyLabelRow).includes("LABELOLD") && legacyLabelRow.label === "postgres://u@h:5432/db", legacyLabelRow.label);
 	check("resolving one is scrubbed the same way", !JSON.stringify(await legacySvc.resolve("legacy")).includes("OLDPW"), null);
 	check("the stored record itself is left alone", snapshot.profiles[0].address.includes("OLDPW"), null);
 	await legacySvc.close();
 
 	const conflict = await profilesSvc.save({ id: stored.profile.id, label: "x", baseRevision: 0 }).then(() => null, (error) => error);
-	check("a stale revision is a 409 carrying the current one", conflict?.code === "conflict" && conflict.meta?.revision === 1, String(conflict));
+	check("a stale revision is a 409 carrying the current one", conflict?.code === "conflict" && conflict.meta?.revision === fallbackLabel.revision, String(conflict));
 	const ghost = await profilesSvc.remove("does-not-exist").then(() => null, (error) => error);
 	check("removing an unknown profile is a 404, not a silent success", ghost?.code === "not-found", String(ghost));
 	await profilesSvc.close();
@@ -3416,6 +3469,64 @@ service HelloService {
 	check("deleting a real entry works", removed.deleted === true && !existsSync(`${root}/deck.pptx`), removed);
 
 	rmSync(ws, { recursive: true, force: true });
+	rmSync(root, { recursive: true, force: true });
+}
+
+// --- data space audit regressions: sub-roots, tracked files and symlinked dirs -----------------
+{
+	const { mkdirSync, writeFileSync, rmSync, existsSync, chmodSync, symlinkSync } = await import("node:fs");
+	const { execFileSync } = await import("node:child_process");
+	const { collectArtifacts, saveArtifact, deleteEntry, spaceRoot } = await import("./lib/host/dataspace.js");
+	const ws = "/tmp/ce-dataspace-audit";
+	const repo = `${ws}/repo`;
+	const sub = `${repo}/sub`;
+	const outside = "/tmp/ce-dataspace-outside";
+	rmSync(ws, { recursive: true, force: true });
+	rmSync(outside, { recursive: true, force: true });
+	mkdirSync(sub, { recursive: true });
+	const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+	git("init", "-q");
+	git("config", "user.email", "t@t");
+	git("config", "user.name", "t");
+	writeFileSync(`${sub}/README.md`, "tracked readme");
+	writeFileSync(`${sub}/tracked.docx`, "TRACKED");
+	git("add", ".");
+	git("commit", "-qm", "init");
+	writeFileSync(`${sub}/untracked.docx`, "NEW");
+
+	const collected = await collectArtifacts(sub);
+	check("collecting in a repo subdir moves only untracked files", collected.moved.some((m) => m.from === "untracked.docx") && collected.skippedTracked.includes("README.md") && collected.skippedTracked.includes("tracked.docx"), collected);
+	check("a tracked document in a repo subdir stays on disk", existsSync(`${sub}/README.md`) && existsSync(`${sub}/tracked.docx`) && !existsSync(`${sub}/untracked.docx`), null);
+
+	// A git read failure must fail closed, not turn tracked files into "untracked".
+	chmodSync(`${repo}/.git/index`, 0o000);
+	let brokenGit = "";
+	try { await collectArtifacts(sub); } catch (error) { brokenGit = error.code ?? String(error); }
+	chmodSync(`${repo}/.git/index`, 0o644);
+	check("a git index failure refuses the whole collect pass", brokenGit === "unavailable" && existsSync(`${sub}/README.md`), brokenGit);
+
+	let trackedSave = "";
+	try { await saveArtifact(sub, "README.md"); } catch (error) { trackedSave = error.code; }
+	check("saving a git-tracked document is refused", trackedSave === "conflict" && existsSync(`${sub}/README.md`), trackedSave);
+
+	mkdirSync(outside, { recursive: true });
+	writeFileSync(`${outside}/report.docx`, "OUTSIDE");
+	symlinkSync(outside, `${repo}/outlink`);
+	let symlinkSave = "";
+	try { await saveArtifact(repo, "outlink/report.docx"); } catch (error) { symlinkSave = error.code; }
+	check("saving cannot follow a symlinked directory out of the workspace", symlinkSave === "forbidden" && existsSync(`${outside}/report.docx`), symlinkSave);
+
+	const root = await spaceRoot(repo);
+	mkdirSync(root, { recursive: true });
+	mkdirSync(`${outside}/victimdir`, { recursive: true });
+	writeFileSync(`${outside}/victimdir/victim.docx`, "VICTIM");
+	symlinkSync(`${outside}/victimdir`, `${root}/dirlink`);
+	let symlinkDelete = "";
+	try { await deleteEntry(repo, "dirlink/victim.docx"); } catch (error) { symlinkDelete = error.code; }
+	check("deleting cannot follow a symlinked directory out of the data space", symlinkDelete === "forbidden" && existsSync(`${outside}/victimdir/victim.docx`), symlinkDelete);
+
+	rmSync(ws, { recursive: true, force: true });
+	rmSync(outside, { recursive: true, force: true });
 	rmSync(root, { recursive: true, force: true });
 }
 

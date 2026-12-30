@@ -3499,6 +3499,53 @@ check("docAction reloads clean drafts, flags dirty ones, ignores others", docAct
 	}
 }
 
+// --- vault unavailable: secrets stay out of localStorage, and no vault write is attempted ---
+{
+	const { apiKey } = await import("./src/client/apistore.js");
+	const store = new Map();
+	const backups = { localStorage: globalThis.localStorage, fetch: globalThis.fetch, document: globalThis.document, window: globalThis.window };
+	globalThis.localStorage = { getItem: (key) => (store.has(key) ? store.get(key) : null), setItem: (key, value) => { store.set(key, String(value)); }, removeItem: (key) => store.delete(key) };
+	globalThis.document = { addEventListener() {}, removeEventListener() {} };
+	globalThis.window = undefined;
+	const vaultWrites = [];
+	globalThis.fetch = async (url, options) => {
+		const body = JSON.parse(options?.body ?? "{}");
+		if (String(url).endsWith("/vault") && body.action === "set") vaultWrites.push(body.entries);
+		if (String(url).endsWith("/vault")) {
+			return { json: async () => (body.action === "set" ? { ok: true, value: { ids: {} } } : { ok: false, code: "unavailable", error: "vault unavailable" }) };
+		}
+		if (String(url).endsWith("/api.send")) return { json: async () => ({ ok: true, value: { status: 200, statusText: "OK", text: "ok", ms: 1, headers: [] } }) };
+		return { json: async () => ({ ok: true, value: {} }) };
+	};
+	const seededDraft = JSON.stringify({ v: 2, method: "GET", url: "http://kept.test", headers: [], bodyType: "none", rawSub: "json", formPairs: [], body: "", paramPairs: [], timeoutMs: 30000, auth: { mode: "bearer", token: "secret:keep1" }, extracts: [], insecureTls: false });
+	const seededEnv = JSON.stringify({ envs: [{ id: "e1", name: "dev", vars: [{ name: "TOKEN", value: "secret:keep2", enabled: true }] }], activeId: "e1" });
+	store.set(apiKey("draft", "/w"), seededDraft);
+	store.set(apiKey("env", "/w"), seededEnv);
+	try {
+		const renderVaultDown = createHookRenderer(ApiView, { t: (k) => k, sessionId: "s1", useSessions: (select) => select({ byId: { s1: { cwd: "/w" } } }) }, { effects: true });
+		let tree = renderVaultDown();
+		renderVaultDown.flushEffects();
+		const paint = () => { tree = renderVaultDown(); renderVaultDown.flushEffects(); };
+		const node = (test) => collect(tree).find(test);
+		const tick = async () => { for (let i = 0; i < 6; i++) { await new Promise((resolve) => setImmediate(resolve)); paint(); } };
+		await tick();
+		check("vault unavailable: existing secret refs are not overwritten by an empty lookup", store.get(apiKey("draft", "/w")) === seededDraft && store.get(apiKey("env", "/w")) === seededEnv, { draft: store.get(apiKey("draft", "/w")), env: store.get(apiKey("env", "/w")) });
+		node((n) => n.props.className?.startsWith("cea-config-tab") && n.children[0] === "api.auth").props.onClick(); paint();
+		node((n) => n.type === "select" && n.props["aria-label"] === "api.auth").props.onChange({ target: { value: "bearer" } }); paint();
+		node((n) => n.props["aria-label"] === "api.authToken").props.onChange({ target: { value: "ghp_vault_down_token" } }); paint();
+		await tick();
+		check("vault unavailable: the draft is not persisted with a plaintext token", ![...store.values()].some((value) => value.includes("ghp_vault_down_token")), [...store.keys()].filter((key) => store.get(key).includes("ghp_vault_down_token")));
+		node((n) => n.props.className === "ce-input cea-url").props.onChange({ target: { value: "http://vault-down.test" } }); paint();
+		node((n) => n.props.className === "ce-sk-btn cea-send").props.onClick();
+		await tick();
+		check("vault unavailable: a history row never stores the plaintext token", ![...store.values()].some((value) => value.includes("ghp_vault_down_token")), [...store.keys()].filter((key) => store.get(key).includes("ghp_vault_down_token")));
+		check("vault unavailable: no secret is written to the vault", vaultWrites.length === 0, vaultWrites);
+		renderVaultDown.unmount();
+	} finally {
+		Object.assign(globalThis, backups);
+	}
+}
+
 // --- localStorage orphan cleanup -------------------------------------------------------
 {
 	const { pruneOrphanKeys, resetOrphanCleanup } = await import("./src/client/orphans.js");
