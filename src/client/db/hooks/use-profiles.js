@@ -113,9 +113,10 @@ export function useProfiles({ cwd, onNotice }) {
 
 	/** Forget one saved connection (the Host deletes its vault secret too). */
 	const forget = useCallback(async (profile) => {
-		await api("db.profile.delete", { id: profile.id });
+		const res = await api("db.profile.delete", { id: profile.id });
+		if (!res.ok) { onNotice(res.error ?? ""); return; }
 		setProfiles((current) => current.filter((entry) => entry.id !== profile.id));
-	}, []);
+	}, [onNotice]);
 
 	return { profiles, setProfiles, revision, profileErrors, setProfileErrors, reload, save, forget, editingProfileId, setEditingProfileId };
 }

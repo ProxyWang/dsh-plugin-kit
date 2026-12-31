@@ -160,7 +160,7 @@ export function ProtoPicker({ t, cwd, box, onPick, onClose }) {
 	);
 }
 
-export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
+export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming, refreshToken }) {
 	const cwd = useSessions ? useSessions((sessions) => (sessionId ? sessions.byId[sessionId]?.cwd : void 0)) : void 0;
 
 	const [address, setAddress] = useState("");
@@ -219,7 +219,7 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 		return () => { cancelled = true; };
 	}, [cwd, keys]);
 
-	useEffect(() => readStored(), [readStored]);
+	useEffect(() => readStored(), [readStored, refreshToken]);
 
 	/** Put one stored record back into the editor. */
 	const applyEntry = useCallback((entry) => {
@@ -450,9 +450,10 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const onKeyDown = useCallback((event) => {
 		if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
 			event.preventDefault();
+			if (drawerOpen || pickerOpen) return;
 			void invoke();
 		}
-	}, [invoke]);
+	}, [invoke, drawerOpen, pickerOpen]);
 
 	if (!cwd) {
 		return h("div", { className: "ce-root" }, h("div", { className: "ce-empty" }, t("editor.noSession")));
@@ -653,7 +654,7 @@ export function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 							: null,
 					),
 					response?.error
-						? h("div", { className: "cedb-error" }, response.error)
+						? h("div", { className: "cedb-error", role: "alert" }, response.error)
 						: response
 							? h("div", { className: "cerpc-result" },
 								(response.messages ?? []).map((message, index) => h("div", { key: index, className: "cerpc-message" },

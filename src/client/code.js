@@ -2043,6 +2043,7 @@ export function CodeBody(props) {
 		if (!editableDoc(doc)) {
 			say(t("editor.tooBig"), "error");
 			setEditing(false);
+			savingRef.current = false;
 			return;
 		}
 		const useFormat = formatOnSave && LSP_RE.test(doc.path);
@@ -2070,7 +2071,18 @@ export function CodeBody(props) {
 			const finalText = useFormat && typeof res.value.content === "string" ? res.value.content : editText;
 			const lines = finalText.split("\n");
 			if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
-			setDoc({ ...doc, lines, states: buildLineStates(lines, langFor(doc.path)), raw: finalText, mtimeMs: res.value.mtimeMs ?? doc.mtimeMs });
+			const savedDoc = { ...(docRef.current ?? doc), lines, states: buildLineStates(lines, langFor(doc.path)), raw: finalText, mtimeMs: res.value.mtimeMs ?? doc.mtimeMs };
+			setDoc(savedDoc);
+			// Typing during a slow format/save must not be discarded. The disk now
+			// has the submitted text; keep the newer buffer dirty against it and
+			// stay in edit mode.
+			if (editTextRef.current !== editText) {
+				setExternalConflict(null);
+				setConflictDiff(null);
+				setOverwriteArm(false);
+				say(t("editor.saved"));
+				return;
+			}
 			setEditing(false);
 			setExternalConflict(null);
 			setConflictDiff(null);
@@ -2752,7 +2764,7 @@ export function CodeBody(props) {
 		notice.kind === "error" && notice.text
 			? h(
 				"div",
-				{ className: "ce-banner" },
+				{ className: "ce-banner", role: "alert" },
 				h("span", { className: "ce-banner-text" }, notice.text),
 				h("button", { type: "button", className: "ce-tool ce-tiny", title: t("close"), onClick: () => say("") }, "✕"),
 			)

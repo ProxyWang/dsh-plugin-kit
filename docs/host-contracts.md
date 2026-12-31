@@ -34,7 +34,7 @@
 | `forbidden` | 403 | 调用方被拒、路径逃出围栏、写 symlink |
 | `not-found` | 404 | 未知路由、路径不存在 |
 | `method-error` | 405 | 非 POST |
-| `conflict` | 409 | `baseMtime` 过期、目标已存在、资料空间拒绝移动 git 已跟踪文件 |
+| `conflict` | 409 | `baseMtime` 过期、目标已存在 |
 | `too-large` | 413 | 请求体或写入内容超限 |
 | `unavailable` | 503 | 当前 profile 缺能力（browser storage、vault、LSP 未就绪） |
 | `internal` | 500 | 未预期异常（bug、依赖异常），消息原样回传 |
@@ -64,7 +64,6 @@ errno 映射：`ENOENT/ENOTDIR→not-found`、`EEXIST/ENOTEMPTY→conflict`、`E
 - 读路径额外允许"兄弟仓库 + Go 工具链根"（`extraReadRoots`），但这些根不提供隐藏（点开头）路径，且**写入永不使用额外根**。父目录根只在它是真正的"若干兄弟仓库"时注册：工作区直接位于 `$HOME` 之下或父目录就是文件系统根时**不注册**（否则整个用户目录的非隐藏文件都进了读围栏），此时仍然保留 Go 工具链根。
 - `cwd` 必须是绝对路径的工作区根；路由把相对 `path` 解析到 `cwd` 下。
 - `collection.load` / `collection.save` 的目录同样过 `fence.js`（`resolveFencedTarget` / `resolveFencedNewPath` + 拒绝 symlink 条目），不再只做 `relative()` 词法判断：`.bru` 里常有 URL 与内联凭据，工作区内一个指向外部的目录链接不能把它们读出来，也不能把保存写穿到链接目标。两个路由都报告 `truncated`（条目数与单文件 256 KiB 两处上限），面板据此而不是静默丢数据。
-- 资料空间的 `dataspace.save` / `dataspace.delete` 复用同一套围栏与 symlink 拒绝；`collectArtifacts` 在工作区是仓库子目录时按工作区相对路径匹配 `git ls-files`，且 git 读取失败时回 `503 unavailable`、不移动任何文件。`dataspace.save` 对 git 已跟踪文件回 `409 conflict`。
 - 技能根目录（`.agents/skills`、`.dsh/skills`，含用户目录）从项目/家目录到根之间不得出现 symlink；否则读、写、创建与删除拒绝，列表跳过。
 - 数据库隧道（`openTunnel`）把跳板主机与用户视为不可信输入：两者必须是主机名/地址形态且不以 `-` 开头，argv 以 `--` 终止选项解析——否则 `-oProxyCommand=…` 会被 ssh 当成选项执行。
 - worktree 写入（`git.worktreeCreate`）是围栏的一条**窄例外**：检出统一落在仓库上级目录的隐藏池 `<仓库上级目录>/.worktrees/` 下，名为 `<仓库名>-<分支slug>`（`~/orca/vas` + `feat/login` → `~/orca/.worktrees/vas-feat-login`）。目标路径完全由 Host 生成（调用方只给分支名），必须是 `<上级>/.worktrees/` 的直接子项、以 `<仓库名>-` 开头，且已存在路径一律不复用——落在同一池里时自动追加 `-2`、`-3` 计数后缀（`feat/login` 与 `feat.login` 规范化后同名，让用户去删另一条完好检出是不可接受的提示）。分支名不接受 `..` 或 flag 形态。池目录由 Host 以 `mkdir -p` 创建，若 `.worktrees` 已被占为 symlink 则回 `400` 拒绝（防止检出逃逸出上级目录）；池以 `.` 开头，`git.repos` 的多仓库扫描天然跳过，不会混进仓库选择器。上一代布局（兄弟目录 `<仓库名>-<slug>`）与更早的 `<仓库名>/.agents/worktrees/<slug>` 池仍然被识别为“本插件创建的检出”（`git.worktrees` 行带 `legacy: true`），但新建一律落在 `.worktrees` 池；分支已被别处检出时回 `409` 并给出检出路径，若该目录已被手工删除则先 `worktree prune` 再重试。

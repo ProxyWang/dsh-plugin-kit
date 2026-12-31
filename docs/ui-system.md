@@ -87,7 +87,7 @@ Navigation stays in the rail: workspace search and quick-open sit together. A na
 
 ### Code IDE command center
 
-The Code surface is a compact IDE workbench rather than a file viewer. The command center is available from the toolbar and `⌘/Ctrl+Shift+P`; it exposes the same actions as the visible controls so keyboard and pointer workflows stay equivalent. Commands are filtered locally, support Up/Down/Enter/Escape, and close before running the action to preserve focus and avoid duplicate state transitions.
+The Code surface is a compact IDE workbench rather than a file viewer. The command center opens from `⌘/Ctrl+Shift+P`; the toolbar keeps search and file-open buttons so pointer users have visible entries for the two most common tasks. Commands are filtered locally, support Up/Down/Enter/Escape, and close before running the action to preserve focus and avoid duplicate state transitions.
 
 VS Code's editor ergonomics are part of the same surface: the tab strip carries a Pin / Close / Close Others / Close to the Right / Close All context menu (pinned tabs move to the front and survive bulk closes, mirroring VS Code's excludeSticky), `⌘/Ctrl+Shift+T` reopens the most recently closed editor, the find widget grows a replace row (`⌘/Ctrl+Alt+F`) whose results always land in the reviewable edit buffer instead of writing to disk — with the `AB` preserve-case toggle ported from VS Code's search utilities — the active find match keeps a solid highlight with a distinct gutter color, and the diagnostics chip toggles a Problems panel (`⇧⌘M` / `Ctrl+Shift+M`) whose header carries error/warning/info count filters and whose rows jump to their line. Each of these also appears in the command center.
 
@@ -115,7 +115,7 @@ The new layout was checked with fixture component previews in light and dark at 
 
 ### Database workbench
 
-The database page is a three-zone surface: a rail (connections, then the schema tree), a tab strip (one tab per table or query), and a main region whose top half is the editor or table bar and whose bottom half is the result. The result grid uses the base surface with layer-1 sticky headers; NULL renders in tertiary italic so it reads differently from an empty string; long cells ellipsize and open a detail panel on click. Paging, sorting and filtering are all server-side, so the grid never grows past one page of elements. A destructive-looking control is avoided entirely: the panel only reads, and every write goes through the SQL editor where the user wrote it.
+The database page is a three-zone surface: a rail (connections, then the schema tree), a tab strip (one tab per table or query), and a main region whose top half is the editor or table bar and whose bottom half is the result. The result grid uses the base surface with layer-1 sticky headers; NULL renders in tertiary italic so it reads differently from an empty string; long cells ellipsize and open a detail panel on click. Paging, sorting and filtering are all server-side, so the grid never grows past one page of elements. Grid edits, inserted rows and imports go through the same `db.query` write path with a primary-key predicate; deletes require a second click. The Agent-facing `db_describe` / `db_query` tools remain read-only.
 
 ### RPC (gRPC)
 

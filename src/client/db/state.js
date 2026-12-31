@@ -42,6 +42,7 @@ export function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
 	// Loading a workspace's `mysql2`/`pg` runs project code in the connection's
 	// worker, so it is opt-in and remembered.
 	const [notice, setNotice] = useState("");
+	const [pendingForget, setPendingForget] = useState("");
 	const [importState, setImportState] = useState(null);
 	// The driver catalog: readiness, the project-module permission and installs.
 	const driverStore = useDrivers({ cwd, t, onNotice: setNotice });
@@ -90,6 +91,20 @@ export function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
 		patchTab, openTab, closeTab, openQueryTab, openTable, loadRows, fetchRows, sortBy,
 		runQuery, cancelQuery, copyResult, exportResult,
 	} = tabStore;
+	const [pendingCloseTab, setPendingCloseTab] = useState("");
+	const requestCloseTab = useCallback((id) => {
+		const tab = tabs.find((entry) => entry.id === id);
+		if (tab?.kind === "query" && String(tab.sql ?? "").trim() !== "" && tab.sql !== (tab.baseSql ?? "")) {
+			setPendingCloseTab(id);
+			return;
+		}
+		closeTab(id);
+	}, [tabs, closeTab]);
+	const discardPendingClose = useCallback(() => {
+		const id = pendingCloseTab;
+		setPendingCloseTab("");
+		if (id !== "") closeTab(id);
+	}, [pendingCloseTab, closeTab]);
 
 	// The new-connection dialog: its own form state, plus two world-effects.
 	const wizard = useConnectWizard({
@@ -141,6 +156,7 @@ export function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
 	const [historyOpen, setHistoryOpen] = useState(false);
 	const detailRef = useDismissLayer({ open: Boolean(cellDetail), onDismiss: () => setCellDetail(null) });
 	const connectRef = useDismissLayer({ open: connectOpen, onDismiss: () => setConnectOpen(false) });
+	const modalRef = useDismissLayer({ open: modal !== null, onDismiss: () => setModal(null) });
 
 	/**
 	 * Read the driver probes. `refresh` asks the Host to look again (a client
@@ -284,11 +300,12 @@ export function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
 	const onKeyDown = useCallback((event) => {
 		if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
 			event.preventDefault();
+			if (modal !== null || connectOpen || historyOpen || exportOpen || cellDetail) return;
 			if (activeTab?.kind === "query") void runQuery(activeTab.id);
 		}
-	}, [activeTab, runQuery]);
+	}, [activeTab, runQuery, modal, connectOpen, historyOpen, exportOpen, cellDetail]);
 
 
 
-	return { activeConn, activeDb, activeTab, activeTabId, allowModule, applyAddress, canConnect, cancelQuery, cellDetail, cellEdit, closeTab, collapsedDbs, commitCell, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, cwd, databasesOf, dbxState, detailRef, doConnect, doDisconnect, doTest, driverReady, drivers, editingProfileId, expanded, explainState, exportOpen, exportResult, fetchRows, filter, forgetProfile, form, history, historyOpen, installDriverModule, loadRows, modal, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, patchTab, pendingDelete, pickCategory, pickQuery, pickableDrivers, pkColumn, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaError, schemaErrors, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDriver, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingDelete, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sqlRef, step, t, tab, tableEntry, tabs, testState, toggleTable, useSavedProfile };
+	return { activeConn, activeDb, activeTab, activeTabId, allowModule, applyAddress, canConnect, cancelQuery, cellDetail, cellEdit, closeTab: requestCloseTab, collapsedDbs, commitCell, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, cwd, databasesOf, dbxState, detailRef, discardPendingClose, doConnect, doDisconnect, doTest, driverReady, drivers, editingProfileId, expanded, explainState, exportOpen, exportResult, fetchRows, filter, forgetProfile, form, history, historyOpen, installDriverModule, loadRows, modal, modalRef, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, patchTab, pendingCloseTab, pendingDelete, pendingForget, pickCategory, pickQuery, pickableDrivers, pkColumn, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaError, schemaErrors, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDriver, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingCloseTab, setPendingDelete, setPendingForget, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sqlRef, step, t, tab, tableEntry, tabs, testState, toggleTable, useSavedProfile };
 }

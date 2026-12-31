@@ -65,9 +65,9 @@ export function writeProtocol(protocol, storage = globalThis.localStorage) {
  * @param incoming - the row to load, or null.
  * @returns the element, or null.
  */
-function clonePane(pane, incoming) {
+function clonePane(pane, incoming, refreshToken) {
 	if (!pane || typeof pane !== "object") return null;
-	return { ...pane, props: { ...pane.props, incoming } };
+	return { ...pane, props: { ...pane.props, incoming, ...(refreshToken === undefined ? {} : { refreshToken }) } };
 }
 
 /**
@@ -82,9 +82,11 @@ export function WorkbenchView({ t, http, grpc, initialProtocol, sessionId, useSe
 	const [protocol, setProtocol] = useState(() => (PROTOCOLS.includes(initialProtocol) ? initialProtocol : readProtocol()));
 	// A pane mounts on first visit and stays mounted: state survives the switch.
 	const seen = useRef({ http: protocol === "http", grpc: protocol === "grpc" });
+	const [refreshToken, setRefreshToken] = useState(0);
 	seen.current[protocol] = true;
 	const choose = (next) => {
 		if (next === protocol) return;
+		if (next === "grpc") setRefreshToken((value) => value + 1);
 		setProtocol(next);
 		writeProtocol(next);
 	};
@@ -207,6 +209,6 @@ export function WorkbenchView({ t, http, grpc, initialProtocol, sessionId, useSe
 						}, "✕")))))
 			: null,
 		h("div", { className: "ce-wb-pane", hidden: protocol !== "http" }, seen.current.http ? clonePane(http, incoming) : null),
-		h("div", { className: "ce-wb-pane", hidden: protocol !== "grpc" }, seen.current.grpc ? clonePane(grpc, incoming) : null),
+		h("div", { className: "ce-wb-pane", hidden: protocol !== "grpc" }, seen.current.grpc ? clonePane(grpc, incoming, refreshToken) : null),
 	);
 }

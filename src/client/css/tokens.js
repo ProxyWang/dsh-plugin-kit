@@ -7,7 +7,7 @@
 
 export const TOKENS_CSS = `
 /* ---------- tokens ---------- */
-:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card,.ce-composer-workspace,.ceds-root,.ceds-toast){
+:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card,.ce-composer-workspace){
 	--ce-bg:var(--dsw-alias-bg-base,#111315);
 	--ce-s1:var(--dsw-alias-bg-layer-1,#181b1f);
 	--ce-s2:var(--dsw-alias-bg-layer-2,#20242a);
@@ -81,11 +81,11 @@ export const TOKENS_CSS = `
 .ce-tool svg{width:15px;height:15px}
 
 /* ---------- text button ---------- */
-.ce-link{border:0;background:transparent;color:var(--ce-accent);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;padding:0 1px;flex:none;border-radius:4px}
+.ce-link{border:0;background:transparent;color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg));font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;padding:0 1px;flex:none;border-radius:4px}
 .ce-link:hover{text-decoration:underline;text-underline-offset:2px}
-.ce-link-danger{color:var(--ce-bad)}
+.ce-link-danger{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg))}
 .ce-link:disabled{opacity:.45;cursor:default;text-decoration:none}
-.ce-danger{color:var(--ce-bad)}
+.ce-danger{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg))}
 .ce-sk-confirm{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ce-symglyph{width:16px;flex:none;text-align:center;color:var(--ce-fg-3);font-size:12px;font-family:var(--ce-mono)}
 
@@ -96,9 +96,9 @@ export const TOKENS_CSS = `
 .ce-sk-btn:disabled{opacity:.4;cursor:default;background:var(--ce-fill)}
 .ce-sk-btn-ghost{background:transparent;color:var(--ce-fg-2)}
 .ce-sk-btn-ghost:hover{background:var(--ce-fill);color:var(--ce-fg)}
-.ce-sk-btn-danger{color:var(--ce-bad);background:var(--ce-bad-soft)}
+.ce-sk-btn-danger{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg));background:var(--ce-bad-soft)}
 .ce-sk-btn-danger:hover{color:var(--ce-bad);background:color-mix(in srgb,var(--ce-bad) 20%,transparent)}
-.ce-sk-btn-danger-text{color:var(--ce-bad)}
+.ce-sk-btn-danger-text{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg))}
 .ce-sk-btn-danger-text:hover{color:var(--ce-bad);background:var(--ce-bad-soft)}
 .ce-sk-primary{background:var(--dsw-alias-button-primary-fill,var(--ce-accent));color:var(--ce-on-accent);font-weight:600}
 .ce-sk-primary:hover{background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-button-primary-fill,var(--ce-accent)));color:var(--ce-on-accent)}

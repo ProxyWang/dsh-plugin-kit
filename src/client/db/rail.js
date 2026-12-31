@@ -20,7 +20,7 @@ export function renderRail(props) {
 	const {
 		t, profiles, connections, databasesFor, schemas, openConns, collapsedDbs, expanded,
 		activeConn, activeDb, activeTableKey, profileErrors, schemaBusy, schemaErrors, filter,
-		onFilter, onConnect, onForget, onToggleConn, onDisconnect, onSelectDatabase,
+		onFilter, onConnect, onForget, pendingForget, onToggleConn, onDisconnect, onSelectDatabase,
 		onSelectTable, onOpenQuery,
 	} = props;
 	// A comment between `return` and the value would be an ASI hazard, so the tree
@@ -42,7 +42,12 @@ export function renderRail(props) {
 				h("span", { className: "cedb-conn-label" }, profile.label),
 				profile.note ? h("span", { className: "cedb-conn-note", title: profile.note }, "…") : null,
 				profileErrors[profile.id] ? h("span", { className: "cedb-conn-bad", title: profileErrors[profile.id], "aria-label": profileErrors[profile.id] }, "⚠") : null),
-				h("button", { type: "button", className: "ce-tool ce-tiny", title: t("db.forget"), onClick: () => void onForget(profile) }, "✕"),
+				h("button", {
+					type: "button",
+					className: `ce-tool ce-tiny${pendingForget === profile.id ? " ce-tool-danger" : ""}`,
+					title: pendingForget === profile.id ? t("db.forgetConfirm") : t("db.forget"),
+					onClick: () => void onForget(profile),
+				}, "✕"),
 			)))
 		: null,
 	h("div", { className: "cedb-rail-head cedb-rail-head-split" },
@@ -127,4 +132,3 @@ export function renderRail(props) {
 		}),
 	);
 }
-

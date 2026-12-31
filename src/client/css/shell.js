@@ -39,39 +39,6 @@ export const SHELL_CSS = `
 .ce-ab{flex:none;font-family:var(--ce-mono);font-size:10.5px;font-weight:700}
 .ce-ab-ahead{color:var(--ce-ok)}
 .ce-ab-behind{color:var(--ce-warn)}
-/* ---------- data space panel ---------- */
-.ceds-wrap{position:relative;display:flex;flex-direction:column;height:100%;min-height:0}
-.ceds-root{display:flex;flex-direction:column;gap:6px;padding:8px 10px;min-height:0;overflow:auto}
-.ceds-head{display:flex;align-items:center;gap:6px}
-.ceds-title{font-size:12px;font-weight:600;color:var(--ce-fg)}
-.ceds-count{font-size:10px;color:var(--ce-fg-3);margin-right:auto}
-/* No direction:rtl here: it reorders the path's leading slash to the visual end
-   (a neutral character under bidi), so /Users/... printed as Users/.../. The full
-   path is in the title; end-ellipsis is the honest truncation. */
-.ceds-rootpath{font-size:10px;color:var(--ce-fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ceds-note,.ceds-error{font-size:11px;color:var(--ce-fg-3);padding:4px 0}
-.ceds-error{color:var(--ce-err)}
-.ceds-empty{display:flex;flex-direction:column;gap:4px;padding:18px 8px;text-align:center}
-.ceds-empty-title{font-size:12px;color:var(--ce-fg-2)}
-.ceds-empty-hint{font-size:11px;color:var(--ce-fg-3);line-height:1.5;max-width:46ch;margin:0 auto}
-.ceds-list{display:flex;flex-direction:column;gap:1px}
-.ceds-row{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px}
-.ceds-row:hover{background:var(--ce-fill)}
-.ceds-row-main{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
-.ceds-row-name{font-size:11px;color:var(--ce-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ceds-row-meta{font-size:10px;color:var(--ce-fg-3)}
-.ceds-row-confirm{display:inline-flex;align-items:center;gap:4px;flex:none}
-.ceds-plan{display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--ce-line-strong);border-radius:var(--ce-radius);background:var(--ce-s2)}
-.ceds-plan-title{font-size:11px;font-weight:600;color:var(--ce-fg)}
-.ceds-plan-line{font-size:11px;color:var(--ce-fg-2)}
-.ceds-plan-warn{font-size:10px;color:var(--ce-warn)}
-.ceds-plan-files{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto;font-size:10px;color:var(--ce-fg-3)}
-.ceds-plan-file{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ceds-plan-more{font-size:10px;color:var(--ce-fg-3)}
-.ceds-plan-actions{display:flex;gap:6px;margin-top:2px}
-.ceds-toast{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 8px;border-radius:5px;font-size:11px;background:var(--ce-s2);border:1px solid var(--ce-line-strong);color:var(--ce-fg-2);z-index:2}
-.ceds-toast-error{color:var(--ce-err)}
-.ceds-tabtitle{font-size:12px}
 /* Branch chip in the composer's tool row: the host positions it, so there is no
    width or inset to compute — the whole class of alignment bugs this replaced is
    gone. Sized like the host's own compact controls. */
@@ -452,11 +419,17 @@ only position:relative ancestor here), bottom-up, left-aligned with the row. */
 	.ce-code-root .ce-workspace-search{width:26px;padding:0}
 	.ce-code-root .ce-workspace-search>span{display:none}
 	.ce-code-root .ce-seg-btn{padding:0 8px}
+	.ce-code-root .ce-head{flex-wrap:wrap;height:auto;overflow-x:visible;padding-top:4px;padding-bottom:4px}
 }
 @media(pointer:coarse){
-	.ce-tool{width:32px;height:32px}
-	.ce-row{min-height:32px}
-	.cet-row{height:32px;min-height:32px}
+	.ce-tool{width:36px;height:36px}
+	.ce-tiny{width:32px;height:32px}
+	.ce-row{min-height:36px}
+	.cet-row{height:36px;min-height:36px}
+	.ce-sk-btn{min-height:36px;padding:0 12px}
+	.ce-input,.cedb-filter,.cedb-tablebar-filter{height:36px}
+	.cedb-tab-close,.cedb-tab-add{width:32px;height:32px;opacity:.75}
+	.cedb-conn-main,.cedb-table-row,.cedb-db-name,.cerpc-method,.ce-qitem{min-height:36px}
 }
 
 /* Markup-level state hooks that carry no geometry of their own. */

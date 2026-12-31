@@ -47,17 +47,17 @@ export const API_CSS = `
 .cea-envbar .ce-sk-btn{flex:none;font-size:11px;padding:0 8px}
 .cea-danger{color:var(--ce-bad)!important;border-color:transparent!important}
 .cea-save-coll{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ce-fg-2)}
-.cea-link{border:0;background:transparent;color:var(--ce-accent);font:inherit;font-size:11.5px;cursor:pointer;padding:0}
+.cea-link{border:0;background:transparent;color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg));font:inherit;font-size:11.5px;cursor:pointer;padding:0}
 .cea-link:hover{text-decoration:underline;text-underline-offset:2px}
 
 /* ---------- configuration tabs and panels ---------- */
-.cea-root .cea-request-tabs{display:flex;align-items:center;gap:20px;flex:none;padding:0 14px;overflow-x:auto;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);scrollbar-width:none}
-.cea-root .cea-request-tabs::-webkit-scrollbar{display:none}
+.cea-root .cea-request-tabs{display:flex;align-items:center;gap:20px;flex:none;padding:0 14px;overflow-x:auto;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);scrollbar-width:thin}
+.cea-root .cea-request-tabs::-webkit-scrollbar{height:4px}
 .cea-config-tab{display:inline-flex;align-items:center;gap:5px;flex:none;border:0;border-bottom:2px solid transparent;padding:11px 1px 9px;margin-bottom:-1px;background:transparent;color:var(--ce-fg-3);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .cea-config-tab:hover{color:var(--ce-fg-2)}
 .cea-config-tab-on,.cea-config-tab-on:hover{color:var(--ce-fg);border-bottom-color:var(--ce-accent);font-weight:600}
 .cea-tab-count{font-size:10px;color:var(--ce-fg-3);background:var(--ce-fill);border-radius:999px;padding:1px 6px;line-height:14px;font-variant-numeric:tabular-nums}
-.cea-config-tab-on .cea-tab-count{color:var(--ce-accent);background:var(--ce-accent-soft)}
+.cea-config-tab-on .cea-tab-count{color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg));background:var(--ce-accent-soft)}
 .cea-request-panel{flex:0 0 auto;min-height:160px;max-height:55%;overflow:auto;padding:12px 12px 14px;box-sizing:border-box;background:var(--ce-bg)}
 .cea-root .cea-sec{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 2px 4px;color:var(--ce-fg-3);font-size:11px;font-weight:600;letter-spacing:.01em;flex:none}
 .cea-tmo{display:flex;gap:6px;align-items:center;font-size:10px;color:var(--ce-fg-3);font-weight:400;flex:none}
@@ -84,6 +84,8 @@ export const API_CSS = `
 .cea-auth-row{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ce-fg-2)}
 .cea-auth-row>span{flex:0 0 88px;color:var(--ce-fg-3)}
 .cea-auth-row .ce-input{flex:1;min-width:0;font-family:var(--ce-mono);font-size:12px}
+.cea-auth-input{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
+.cea-auth-input .ce-input{flex:1;min-width:0}
 
 /* ---------- key/value tables: one hairline grid, no boxes in boxes ---------- */
 .cea-fields{min-width:0}

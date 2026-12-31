@@ -160,6 +160,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const [beautifyErr, setBeautifyErr] = useState("");
 	const [body, setBody] = useState("");
 	const [auth, setAuth] = useState(() => normalizeAuth(null));
+	const [showAuth, setShowAuth] = useState(false);
 	const [sending, setSending] = useState(false);
 	const [response, setResponse] = useState(null);
 	const [respTab, setRespTab] = useState("body"); // body | headers | timeline
@@ -778,10 +779,13 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 	const sent = response?.sent;
 
 	return h("div", { className: "ce-root cea-root", onKeyDown: (e) => {
-		if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !importOpen && !saveOpen && !codeMenuOpen) {
+		if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !importOpen && !saveOpen && !codeMenuOpen && !histOpen) {
 			e.preventDefault(); e.stopPropagation(); send();
 		}
 	} },
+		vaultReady === false
+			? h("div", { className: "ce-banner ce-banner-warn", role: "status" }, h("span", { className: "ce-banner-text" }, t("api.vaultUnavailable")))
+			: null,
 		h("div", { className: "cea-tools" },
 			h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", title: t("api.importTitle"), "data-ce-popup-trigger": "api-import", "aria-expanded": importOpen, onClick: () => { setImportOpen((value) => !value); setHistOpen(false); setSaveOpen(false); setCodeMenuOpen(false); } }, t("api.import")),
 			h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", title: t("api.copyCurl"), disabled: url.trim() === "", onClick: copyCurl }, copied ? t("api.copied") : t("api.copyCurl")),
@@ -990,7 +994,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 				auth.mode === "bearer"
 					? h("label", { className: "cea-auth-row" },
 						h("span", null, t("api.authToken")),
-						h("input", { className: "ce-input", "aria-label": t("api.authToken"), placeholder: t("api.authTokenPlaceholder"), value: auth.token, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, token: e.target.value }) }))
+						h("div", { className: "cea-auth-input" },
+							h("input", { className: "ce-input", type: showAuth ? "text" : "password", "aria-label": t("api.authToken"), placeholder: t("api.authTokenPlaceholder"), value: auth.token, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, token: e.target.value }) }),
+							h("button", { type: "button", className: "ce-tool ce-tiny", title: showAuth ? t("api.hideSecret") : t("api.showSecret"), onClick: () => setShowAuth((value) => !value) }, showAuth ? "🙈" : "👁")))
 					: null,
 				auth.mode === "basic"
 					? h(Fragment, null,
@@ -999,7 +1005,9 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 							h("input", { className: "ce-input", "aria-label": t("api.authUser"), value: auth.user, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, user: e.target.value }) })),
 						h("label", { className: "cea-auth-row" },
 							h("span", null, t("api.authPass")),
-							h("input", { className: "ce-input", "aria-label": t("api.authPass"), placeholder: t("api.authPassPlaceholder"), value: auth.pass, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, pass: e.target.value }) })))
+							h("div", { className: "cea-auth-input" },
+								h("input", { className: "ce-input", type: showAuth ? "text" : "password", "aria-label": t("api.authPass"), placeholder: t("api.authPassPlaceholder"), value: auth.pass, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, pass: e.target.value }) }),
+								h("button", { type: "button", className: "ce-tool ce-tiny", title: showAuth ? t("api.hideSecret") : t("api.showSecret"), onClick: () => setShowAuth((value) => !value) }, showAuth ? "🙈" : "👁"))))
 					: null,
 				h("div", { className: "cea-fields-footer" }, h("span", null, t("api.authHint"))),
 			) : null,
@@ -1068,7 +1076,7 @@ export function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
 						} }, responseCopied ? t("api.copied") : t("api.copyResponse")) : null),
 					h("div", { className: "cea-status" },
 						response.error
-							? h("span", { className: "cea-err" }, `${t("api.err")}: ${errorHeadline(response, t)}`)
+							? h("span", { className: "cea-err", role: "alert" }, `${t("api.err")}: ${errorHeadline(response, t)}`)
 							: h(Fragment, null,
 								h("span", { className: statusClass(response.status) }, `${response.status} ${response.statusText ?? ""}`),
 								h("span", { className: "cea-meta" }, `${response.ms ?? 0}ms · ${prettySize(response.size ?? 0)}${response.truncated ? " · truncated" : ""}`),

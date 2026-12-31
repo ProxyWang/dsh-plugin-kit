@@ -136,6 +136,7 @@ export function useTabs({ connections, setConnections, activeConn, setActiveConn
 			kind: "query",
 			title: t("db.queryTab"),
 			sql,
+			baseSql: sql,
 			conn: activeConn,
 			loading: false,
 			error: "",
@@ -153,7 +154,7 @@ export function useTabs({ connections, setConnections, activeConn, setActiveConn
 		const conn = tab.conn || activeConn;
 		if (!conn) { patchTab(id, { error: t("db.noConnection"), result: null }); return; }
 		const token = requestToken("query");
-		patchTab(id, { loading: true, error: "", runToken: token });
+		patchTab(id, { loading: true, error: "", runToken: token, baseSql: sql });
 		const started = Date.now();
 		// One page per run: a 12 MB result was the reason Run felt slow.
 		const res = await api("db.query", { id: conn, token, sql, limit: QUERY_PAGE, offset });

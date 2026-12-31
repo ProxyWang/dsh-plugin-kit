@@ -249,7 +249,7 @@ export function SkillsTabBody({ sessionId, useSessions, useTabInfo, t }) {
 	}, []);
 	if (!cwd) return h("div", { className: "ce-root" }, h("div", { className: "ce-empty" }, t("editor.noSession")));
 	return h("div", { className: "ce-root" },
-		note && note.text ? h("div", { className: "ce-banner" }, h("span", { className: "ce-banner-text" }, note.text)) : null,
+		note && note.text ? h("div", { className: "ce-banner", role: note.kind === "error" ? "alert" : "status" }, h("span", { className: "ce-banner-text" }, note.text)) : null,
 		h(SkillsView, { cwd, t, say, sessionId, visible: hostTab?.visible }),
 	);
 }

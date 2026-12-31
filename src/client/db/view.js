@@ -19,7 +19,7 @@ import { IconRefresh } from "../icons.js";
  * @returns the panel tree, or the "no session" placeholder
  */
 export function renderWorkbench(wb) {
-	const { DbView, absolute, activeConn, activeDb, activeTab, activeTabId, allowModule, anchor, applyAddress, blob, body, canConnect, cancelQuery, category, cellDetail, cellEdit, closeTab, collapsedDbs, commitCell, conn, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, csv, cwd, database, databases, databasesOf, dbxState, defaultNow, detailRef, dir, doConnect, doDisconnect, doTest, driver, driverReady, drivers, editingProfileId, entries, existing, expanded, explainState, exportOpen, exportResult, fetchRows, fetched, filter, forgetProfile, form, history, historyOpen, id, index, installDriverModule, keep, key, known, label, list, loadRows, modal, ms, needle, next, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, params, parsed, patchTab, pendingDelete, pickCategory, pickQuery, pickableDrivers, pkColumn, pkIndex, pkValue, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, res, result, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaErrors, schemaFor, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDbxState, setDriver, setDrivers, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingDelete, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemaError, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sql, sqlRef, started, step, t, tab, tableEntry, tabs, target, testState, text, toggleTable, token, url, useSavedProfile, value } = wb;
+	const { DbView, absolute, activeConn, activeDb, activeTab, activeTabId, allowModule, anchor, applyAddress, blob, body, canConnect, cancelQuery, category, cellDetail, cellEdit, closeTab, collapsedDbs, commitCell, conn, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, csv, cwd, database, databases, databasesOf, dbxState, defaultNow, detailRef, dir, discardPendingClose, doConnect, doDisconnect, doTest, driver, driverReady, drivers, editingProfileId, entries, existing, expanded, explainState, exportOpen, exportResult, fetchRows, fetched, filter, forgetProfile, form, history, historyOpen, id, index, installDriverModule, keep, key, known, label, list, loadRows, modal, modalRef, ms, needle, next, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, params, parsed, patchTab, pendingCloseTab, pendingDelete, pendingForget, pickCategory, pickQuery, pickableDrivers, pkColumn, pkIndex, pkValue, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, res, result, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaErrors, schemaFor, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDbxState, setDriver, setDrivers, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingCloseTab, setPendingDelete, setPendingForget, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemaError, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sql, sqlRef, started, step, t, tab, tableEntry, tabs, target, testState, text, toggleTable, token, url, useSavedProfile, value } = wb;
 	if (!cwd) return h("div", { className: "ce-root" }, h("div", { className: "ce-empty" }, t("editor.noSession")));
 
 	return h("div", { className: "ce-root cedb-root", onKeyDown },
@@ -33,7 +33,7 @@ export function renderWorkbench(wb) {
 			h("span", { className: "ce-spacer" }),
 			schema ? h("span", { className: "cedb-chip" }, `${counts.tables} ${t("db.tables")}`) : null,
 			schema ? h("span", { className: "cedb-chip" }, `${counts.views} ${t("db.views")}`) : null,
-			notice && !connectOpen ? h("span", { className: "cedb-notice" }, notice) : null,
+			notice && !connectOpen ? h("span", { className: "cedb-notice", role: "status" }, notice) : null,
 		),
 		h("div", { className: "cedb-body" },
 			renderRail({
@@ -54,7 +54,13 @@ export function renderWorkbench(wb) {
 				filter,
 				onFilter: setFilter,
 				onConnect: (profile) => void connectProfile(profile),
-				onForget: (profile) => void forgetProfile(profile),
+				onForget: (profile) => {
+					if (pendingForget === profile.id) {
+						setPendingForget("");
+						void forgetProfile(profile);
+					} else setPendingForget(profile.id);
+				},
+				pendingForget,
 				onToggleConn: (connection, open) => {
 					setActiveConn(connection.id);
 					setOpenConns((current) => ({ ...current, [connection.id]: open }));
@@ -88,6 +94,12 @@ export function renderWorkbench(wb) {
 					)),
 					h("button", { type: "button", className: "cedb-tab-add", title: t("db.newQuery"), onClick: () => openQueryTab("") }, "＋"),
 				),
+				pendingCloseTab !== ""
+					? h("div", { className: "cedb-confirm-bar", role: "alert" },
+						h("span", null, t("db.unsavedQuery")),
+						h("button", { type: "button", className: "ce-sk-btn", onClick: () => setPendingCloseTab("") }, t("db.keepQuery")),
+						h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-danger", onClick: discardPendingClose }, t("db.discardQuery")))
+					: null,
 				activeTab === null
 					? h("div", { className: "cedb-placeholder" },
 						h("div", { className: "cedb-placeholder-title" }, t("db.welcome")),
@@ -171,7 +183,7 @@ export function renderWorkbench(wb) {
 										)
 										: h("span", { className: "cedb-result-hint" }, t("db.runHint")),
 								),
-								activeTab.error ? h("div", { className: "cedb-error" }, activeTab.error) : null,
+								activeTab.error ? h("div", { className: "cedb-error", role: "alert" }, activeTab.error) : null,
 								activeTab.result
 									? h(ResultGrid, { t, result: activeTab.result, onCell: setCellDetail })
 									: h("div", { className: "cedb-empty-result" },
@@ -211,7 +223,7 @@ export function renderWorkbench(wb) {
 											onDone: () => void loadRows(activeTab.id) }) }, `＋ ${t("db.addRow")}`),
 									pkColumn === "" ? h("span", { className: "cedb-nopk", title: t("db.noPkHint") }, t("db.noPk")) : null,
 								),
-								activeTab.error ? h("div", { className: "cedb-error" }, activeTab.error) : null,
+								activeTab.error ? h("div", { className: "cedb-error", role: "alert" }, activeTab.error) : null,
 								activeTab.result
 									? h(ResultGrid, {
 										t,
@@ -250,7 +262,10 @@ export function renderWorkbench(wb) {
 		// ---- modal layer: drivers / ER / plan / import ------------------------------------
 		modal === null
 			? null
-			: modal.kind === "drivers"
+			: h(Fragment, null,
+				h("div", { className: "cedb-modal-shade", onClick: () => setModal(null) }),
+				h("div", { className: "cedb-modal-host", ref: modalRef },
+				modal.kind === "drivers"
 				? h(DriverManager, { t, drivers, dbxState, onImportDbx: runDbxImport, onInstall: installDriverModule, onCopy: copyCommand, onRedetect: () => void probeDrivers(true), onClose: () => setModal(null) })
 				: modal.kind === "er"
 					? h(ErDiagram, { t, schema, onOpenTable: (table) => {
@@ -283,7 +298,7 @@ export function renderWorkbench(wb) {
 								const message = await importRows(modal.conn, modal.table, text);
 								if (message === "" && modal.onDone) modal.onDone();
 								return message;
-							} }),
+							} }))),
 		// ---- connect dialog ---------------------------------------------------------------
 		connectOpen
 			? h("div", { className: "cedb-dialog cedb-dialog-wide", ref: connectRef, role: "dialog", "aria-label": t("db.newConnection") },

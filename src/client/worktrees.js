@@ -570,7 +570,9 @@ export async function openBranchDialog(ctx, t, target) {
 		paint();
 	};
 
+	let loadSeq = 0;
 	const load = async () => {
+		const seq = ++loadSeq;
 		setError("");
 		setStatus(t("worktree.loading"));
 		state.branches = [];
@@ -580,6 +582,7 @@ export async function openBranchDialog(ctx, t, target) {
 			api("git.branches", { ...hint, annotateMerged: true }),
 			api("git.worktrees", hint),
 		]);
+		if (seq !== loadSeq) return;
 		setStatus("");
 		if (!branches.ok) {
 			setError(t("worktree.fail", { msg: branches.error ?? "?" }));
@@ -812,11 +815,14 @@ export async function openManageDialog(ctx, t, target) {
 		}
 	};
 
+	let loadSeq = 0;
 	const load = async () => {
+		const seq = ++loadSeq;
 		setError("");
 		setStatus(t("worktree.loading"));
 		const hint = repoField.value() === "" ? { cwd } : { cwd, repo: repoField.value() };
 		const res = await api("git.worktrees", hint);
+		if (seq !== loadSeq) return;
 		setStatus("");
 		if (!res.ok) {
 			setError(t("worktree.fail", { msg: res.error ?? "?" }));

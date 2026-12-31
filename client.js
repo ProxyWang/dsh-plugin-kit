@@ -71,8 +71,6 @@ var DB_TAB_ID = "dsh-plugin-kit/db";
 var DB_TAB_KIND = "code-db";
 var RPC_TAB_ID = "dsh-plugin-kit/rpc";
 var RPC_TAB_KIND = "code-rpc";
-var SPACE_TAB_ID = "dsh-plugin-kit/dataspace";
-var SPACE_TAB_KIND = "code-dataspace";
 var ROW = 22;
 
 // src/client/locale.js
@@ -316,25 +314,6 @@ var zh = {
   "branch.current": "当前",
   "branch.none": "没有匹配的分支",
   "branch.fetch": "fetch",
-  "space.title": "资料空间",
-  "space.count": "{n} 个文件",
-  "space.description": "Agent 产出的文档收在这里，不进仓库",
-  "space.refresh": "刷新",
-  "space.collect": "收拢工作区文档",
-  "space.noSession": "没有当前会话，无法定位资料空间。",
-  "space.empty": "资料空间是空的",
-  "space.emptyHint": "每个工作区有自己独立的资料空间。Agent 产出的报告、演示文稿、表格、PDF 与文本交付物收在这里，不进仓库；已经写进工作区的，点「收拢工作区文档」搬过来。仓库自己已跟踪的文件（README、docs）不会被搬动。",
-  "space.confirmTitle": "确认收拢",
-  "space.willMove": "将把 {n} 个文档移出工作区，放入资料空间。",
-  "space.trackedKept": "另有 {n} 个文件被 git 跟踪，保持原位（移动它们等于从仓库删除）。",
-  "space.tooLarge": "另有 {n} 个文件超过大小上限，未移动。",
-  "space.confirm": "移动",
-  "space.cancel": "取消",
-  "space.collected": "已收拢 {n} 个文档；{kept} 个被 git 跟踪的文件保持原位。",
-  "space.nothingToCollect": "工作区里没有可收拢的文档产物。",
-  "space.delete": "删除",
-  "space.deleteTitle": "从资料空间删除",
-  "space.truncated": "文件较多，仅显示前 2000 条。",
   "branch.pull": "pull",
   "branch.fetchTitle": "只取远端更新并刷新 ahead/behind，不改工作区与当前分支",
   "branch.pullTitle": "fetch 后快进合并到当前分支（ff-only，分叉时拒绝）",
@@ -370,7 +349,7 @@ var zh = {
   "tree.dirWord": "文件夹",
   "api.label": "接口",
   "workbench.title": "接口",
-  "workbench.history": "历史",
+  "workbench.history": "全部历史",
   "workbench.historyHint": "HTTP 与 gRPC 的调用记录，点击恢复到对应面板",
   "workbench.http": "HTTP",
   "workbench.grpc": "gRPC",
@@ -509,6 +488,10 @@ var zh = {
   "db.savedConnections": "已保存",
   "db.connectSaved": "连接这个保存的连接",
   "db.forget": "删除保存的连接",
+  "db.forgetConfirm": "再点一次删除保存的连接",
+  "db.unsavedQuery": "当前查询尚未执行，关闭标签会丢弃这段 SQL。",
+  "db.keepQuery": "保留",
+  "db.discardQuery": "关闭并丢弃",
   "db.needPassword": "这条连接还没有保存密码（从 dbx 迁移过来的），输入一次即可。",
   "db.remember": "保存这个连接（密码存进凭据库）",
   "db.cancelled": "已取消执行",
@@ -630,6 +613,9 @@ var zh = {
   "api.authBearer": "Bearer Token",
   "api.authBasic": "Basic Auth",
   "api.authToken": "令牌",
+  "api.vaultUnavailable": "凭据库暂不可用：本次会话的请求凭据只保留在内存中，草稿和环境变量不会保存。",
+  "api.showSecret": "显示凭据",
+  "api.hideSecret": "隐藏凭据",
   "api.authTokenPlaceholder": "粘贴 Bearer token…",
   "api.authUser": "用户名",
   "api.authPass": "密码",
@@ -1254,25 +1240,6 @@ var en = {
   "branch.current": "current",
   "branch.none": "No matching branches",
   "branch.fetch": "fetch",
-  "space.title": "Data space",
-  "space.count": "{n} files",
-  "space.description": "Documents an agent produced, kept out of the repository",
-  "space.refresh": "Refresh",
-  "space.collect": "Collect workspace documents",
-  "space.noSession": "No current session, so the data space cannot be located.",
-  "space.empty": "The data space is empty",
-  "space.emptyHint": "Each workspace has its own data space. Reports, decks, sheets, PDFs and plain-text deliverables an agent produces land here instead of the repository; use “Collect workspace documents” to move the ones already in the workspace. Files git already tracks (README, docs) are never moved.",
-  "space.confirmTitle": "Confirm collect",
-  "space.willMove": "{n} document(s) will be moved out of the workspace into the data space.",
-  "space.trackedKept": "{n} more file(s) are tracked by git and stay put (moving them would delete them from the repository).",
-  "space.tooLarge": "{n} more file(s) exceed the size limit and were not moved.",
-  "space.confirm": "Move",
-  "space.cancel": "Cancel",
-  "space.collected": "Collected {n} document(s); {kept} git-tracked file(s) stayed put.",
-  "space.nothingToCollect": "No document artifacts to collect in the workspace.",
-  "space.delete": "Delete",
-  "space.deleteTitle": "Delete from the data space",
-  "space.truncated": "Many files: showing the first 2000.",
   "branch.pull": "pull",
   "branch.fetchTitle": "Fetch remote updates only; refreshes ahead/behind without touching the worktree or current branch",
   "branch.pullTitle": "Fetch then fast-forward the current branch (ff-only; refuses when diverged)",
@@ -1308,7 +1275,7 @@ var en = {
   "tree.dirWord": "folder",
   "api.label": "API",
   "workbench.title": "API",
-  "workbench.history": "History",
+  "workbench.history": "All history",
   "workbench.historyHint": "HTTP and gRPC calls together; pick one to restore it in its pane",
   "workbench.http": "HTTP",
   "workbench.grpc": "gRPC",
@@ -1447,6 +1414,10 @@ var en = {
   "db.savedConnections": "Saved",
   "db.connectSaved": "Connect to this saved connection",
   "db.forget": "Forget this saved connection",
+  "db.forgetConfirm": "Click again to delete this saved connection",
+  "db.unsavedQuery": "This query has not been run; closing the tab will discard the SQL.",
+  "db.keepQuery": "Keep",
+  "db.discardQuery": "Close and discard",
   "db.needPassword": "This connection has no stored password (it came from dbx); enter it once.",
   "db.remember": "Remember this connection (password goes to the secret vault)",
   "db.cancelled": "Cancelled",
@@ -1568,6 +1539,9 @@ var en = {
   "api.authBearer": "Bearer Token",
   "api.authBasic": "Basic Auth",
   "api.authToken": "Token",
+  "api.vaultUnavailable": "The credential vault is unavailable: secrets stay in memory only this session; drafts and environment variables will not be saved.",
+  "api.showSecret": "Show secret",
+  "api.hideSecret": "Hide secret",
   "api.authTokenPlaceholder": "Paste bearer token…",
   "api.authUser": "Username",
   "api.authPass": "Password",
@@ -2966,7 +2940,7 @@ function BranchPalette({ cwd, repo, current, t, onDone, onClose, onFetch, onPull
         onKeyDown
       }),
       h("button", { type: "button", className: "ce-bp-act", title: t("branch.fetchTitle"), disabled: busy, onClick: onFetch }, t("branch.fetch")),
-      h("button", { type: "button", className: "ce-bp-act", title: t("branch.pullTitle"), disabled: busy, onClick: onPull }, t("branch.pull")),
+      onPull ? h("button", { type: "button", className: "ce-bp-act", title: t("branch.pullTitle"), disabled: busy, onClick: onPull }, t("branch.pull")) : null,
       onPush ? h("button", { type: "button", className: "ce-bp-act ce-bp-push", title: t("branch.pushTitle"), disabled: busy || canPush === false, onClick: onPush }, t("branch.push")) : null,
       h("button", { type: "button", className: "ce-tool ce-tiny", title: `${t("close")} (Esc)`, onClick: onClose }, "✕")
     ),
@@ -5656,6 +5630,14 @@ function SearchPanel({ t, cwd, state, onQuery, onInclude, onDirectory, onToggleR
     if (paths2.length > capped.length) onNotify?.(t("search.replaceCapped"), "error");
     onSubmit();
   };
+  const requestReplaceAll = () => {
+    if (replaceBusy || groups.length === 0 || state.query.trim().length < 2) return;
+    if (!confirmAll) {
+      setConfirmAll(true);
+      return;
+    }
+    void runReplace(groups.map((group) => group.path));
+  };
   const toggleCtx = (r) => {
     const key = ctxKey(r);
     const next = new Set(expanded);
@@ -5764,7 +5746,7 @@ function SearchPanel({ t, cwd, state, onQuery, onInclude, onDirectory, onToggleR
         onKeyDown: (event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            if (groups.length > 0) void runReplace(groups.map((g) => g.path));
+            requestReplaceAll();
           } else if (event.key === "Escape") {
             event.stopPropagation();
             onClose();
@@ -5780,13 +5762,7 @@ function SearchPanel({ t, cwd, state, onQuery, onInclude, onDirectory, onToggleR
         type: "button",
         disabled: replaceBusy || groups.length === 0 || state.query.trim().length < 2,
         title: t("search.replaceAll"),
-        onClick: () => {
-          if (!confirmAll) {
-            setConfirmAll(true);
-            return;
-          }
-          void runReplace(groups.map((g) => g.path));
-        }
+        onClick: requestReplaceAll
       }, replaceBusy ? "…" : confirmAll ? t("search.replaceConfirm", { n: groups.length }) : t("search.replaceAll"))
     ) : null,
     h("input", {
@@ -9322,6 +9298,7 @@ function CodeBody(props) {
     if (!editableDoc(doc)) {
       say(t("editor.tooBig"), "error");
       setEditing(false);
+      savingRef.current = false;
       return;
     }
     const useFormat = formatOnSave && LSP_RE.test(doc.path);
@@ -9346,7 +9323,15 @@ function CodeBody(props) {
       const finalText = useFormat && typeof res.value.content === "string" ? res.value.content : editText;
       const lines = finalText.split("\n");
       if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
-      setDoc({ ...doc, lines, states: buildLineStates(lines, langFor(doc.path)), raw: finalText, mtimeMs: res.value.mtimeMs ?? doc.mtimeMs });
+      const savedDoc = { ...docRef.current ?? doc, lines, states: buildLineStates(lines, langFor(doc.path)), raw: finalText, mtimeMs: res.value.mtimeMs ?? doc.mtimeMs };
+      setDoc(savedDoc);
+      if (editTextRef.current !== editText) {
+        setExternalConflict(null);
+        setConflictDiff(null);
+        setOverwriteArm(false);
+        say(t("editor.saved"));
+        return;
+      }
       setEditing(false);
       setExternalConflict(null);
       setConflictDiff(null);
@@ -10032,7 +10017,7 @@ function CodeBody(props) {
     ),
     notice.kind === "error" && notice.text ? h(
       "div",
-      { className: "ce-banner" },
+      { className: "ce-banner", role: "alert" },
       h("span", { className: "ce-banner-text" }, notice.text),
       h("button", { type: "button", className: "ce-tool ce-tiny", title: t("close"), onClick: () => say("") }, "✕")
     ) : null,
@@ -10755,7 +10740,7 @@ function createPluginKitService({ openWorkspace, emit = emitAction, delayMs = 12
 // src/client/css/tokens.js
 var TOKENS_CSS = `
 /* ---------- tokens ---------- */
-:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card,.ce-composer-workspace,.ceds-root,.ceds-toast){
+:where(.ce-root,.cel-root,.cedb-root,.cerpc-root,.cea-root,.ceb-root,.ce-sk-root,.ce-wb,.ce-fast-hint,.ce-left-notice,.ce-workspace-guide,.ce-branch-chip,.ce-branch-card,.ce-composer-workspace){
 	--ce-bg:var(--dsw-alias-bg-base,#111315);
 	--ce-s1:var(--dsw-alias-bg-layer-1,#181b1f);
 	--ce-s2:var(--dsw-alias-bg-layer-2,#20242a);
@@ -10829,11 +10814,11 @@ var TOKENS_CSS = `
 .ce-tool svg{width:15px;height:15px}
 
 /* ---------- text button ---------- */
-.ce-link{border:0;background:transparent;color:var(--ce-accent);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;padding:0 1px;flex:none;border-radius:4px}
+.ce-link{border:0;background:transparent;color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg));font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;padding:0 1px;flex:none;border-radius:4px}
 .ce-link:hover{text-decoration:underline;text-underline-offset:2px}
-.ce-link-danger{color:var(--ce-bad)}
+.ce-link-danger{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg))}
 .ce-link:disabled{opacity:.45;cursor:default;text-decoration:none}
-.ce-danger{color:var(--ce-bad)}
+.ce-danger{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg))}
 .ce-sk-confirm{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ce-symglyph{width:16px;flex:none;text-align:center;color:var(--ce-fg-3);font-size:12px;font-family:var(--ce-mono)}
 
@@ -10844,9 +10829,9 @@ var TOKENS_CSS = `
 .ce-sk-btn:disabled{opacity:.4;cursor:default;background:var(--ce-fill)}
 .ce-sk-btn-ghost{background:transparent;color:var(--ce-fg-2)}
 .ce-sk-btn-ghost:hover{background:var(--ce-fill);color:var(--ce-fg)}
-.ce-sk-btn-danger{color:var(--ce-bad);background:var(--ce-bad-soft)}
+.ce-sk-btn-danger{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg));background:var(--ce-bad-soft)}
 .ce-sk-btn-danger:hover{color:var(--ce-bad);background:color-mix(in srgb,var(--ce-bad) 20%,transparent)}
-.ce-sk-btn-danger-text{color:var(--ce-bad)}
+.ce-sk-btn-danger-text{color:color-mix(in srgb,var(--ce-bad) 66%,var(--ce-fg))}
 .ce-sk-btn-danger-text:hover{color:var(--ce-bad);background:var(--ce-bad-soft)}
 .ce-sk-primary{background:var(--dsw-alias-button-primary-fill,var(--ce-accent));color:var(--ce-on-accent);font-weight:600}
 .ce-sk-primary:hover{background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-button-primary-fill,var(--ce-accent)));color:var(--ce-on-accent)}
@@ -10940,39 +10925,6 @@ var SHELL_CSS = `
 .ce-ab{flex:none;font-family:var(--ce-mono);font-size:10.5px;font-weight:700}
 .ce-ab-ahead{color:var(--ce-ok)}
 .ce-ab-behind{color:var(--ce-warn)}
-/* ---------- data space panel ---------- */
-.ceds-wrap{position:relative;display:flex;flex-direction:column;height:100%;min-height:0}
-.ceds-root{display:flex;flex-direction:column;gap:6px;padding:8px 10px;min-height:0;overflow:auto}
-.ceds-head{display:flex;align-items:center;gap:6px}
-.ceds-title{font-size:12px;font-weight:600;color:var(--ce-fg)}
-.ceds-count{font-size:10px;color:var(--ce-fg-3);margin-right:auto}
-/* No direction:rtl here: it reorders the path's leading slash to the visual end
-   (a neutral character under bidi), so /Users/... printed as Users/.../. The full
-   path is in the title; end-ellipsis is the honest truncation. */
-.ceds-rootpath{font-size:10px;color:var(--ce-fg-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ceds-note,.ceds-error{font-size:11px;color:var(--ce-fg-3);padding:4px 0}
-.ceds-error{color:var(--ce-err)}
-.ceds-empty{display:flex;flex-direction:column;gap:4px;padding:18px 8px;text-align:center}
-.ceds-empty-title{font-size:12px;color:var(--ce-fg-2)}
-.ceds-empty-hint{font-size:11px;color:var(--ce-fg-3);line-height:1.5;max-width:46ch;margin:0 auto}
-.ceds-list{display:flex;flex-direction:column;gap:1px}
-.ceds-row{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:5px}
-.ceds-row:hover{background:var(--ce-fill)}
-.ceds-row-main{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
-.ceds-row-name{font-size:11px;color:var(--ce-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ceds-row-meta{font-size:10px;color:var(--ce-fg-3)}
-.ceds-row-confirm{display:inline-flex;align-items:center;gap:4px;flex:none}
-.ceds-plan{display:flex;flex-direction:column;gap:5px;padding:8px;border:1px solid var(--ce-line-strong);border-radius:var(--ce-radius);background:var(--ce-s2)}
-.ceds-plan-title{font-size:11px;font-weight:600;color:var(--ce-fg)}
-.ceds-plan-line{font-size:11px;color:var(--ce-fg-2)}
-.ceds-plan-warn{font-size:10px;color:var(--ce-warn)}
-.ceds-plan-files{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto;font-size:10px;color:var(--ce-fg-3)}
-.ceds-plan-file{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ceds-plan-more{font-size:10px;color:var(--ce-fg-3)}
-.ceds-plan-actions{display:flex;gap:6px;margin-top:2px}
-.ceds-toast{position:absolute;left:8px;right:8px;bottom:8px;padding:5px 8px;border-radius:5px;font-size:11px;background:var(--ce-s2);border:1px solid var(--ce-line-strong);color:var(--ce-fg-2);z-index:2}
-.ceds-toast-error{color:var(--ce-err)}
-.ceds-tabtitle{font-size:12px}
 /* Branch chip in the composer's tool row: the host positions it, so there is no
    width or inset to compute — the whole class of alignment bugs this replaced is
    gone. Sized like the host's own compact controls. */
@@ -11353,11 +11305,17 @@ only position:relative ancestor here), bottom-up, left-aligned with the row. */
 	.ce-code-root .ce-workspace-search{width:26px;padding:0}
 	.ce-code-root .ce-workspace-search>span{display:none}
 	.ce-code-root .ce-seg-btn{padding:0 8px}
+	.ce-code-root .ce-head{flex-wrap:wrap;height:auto;overflow-x:visible;padding-top:4px;padding-bottom:4px}
 }
 @media(pointer:coarse){
-	.ce-tool{width:32px;height:32px}
-	.ce-row{min-height:32px}
-	.cet-row{height:32px;min-height:32px}
+	.ce-tool{width:36px;height:36px}
+	.ce-tiny{width:32px;height:32px}
+	.ce-row{min-height:36px}
+	.cet-row{height:36px;min-height:36px}
+	.ce-sk-btn{min-height:36px;padding:0 12px}
+	.ce-input,.cedb-filter,.cedb-tablebar-filter{height:36px}
+	.cedb-tab-close,.cedb-tab-add{width:32px;height:32px;opacity:.75}
+	.cedb-conn-main,.cedb-table-row,.cedb-db-name,.cerpc-method,.ce-qitem{min-height:36px}
 }
 
 /* Markup-level state hooks that carry no geometry of their own. */
@@ -11382,11 +11340,11 @@ var EDITOR_CSS = `
 .ce-line{position:absolute;left:0;min-width:max-content;height:${ROW}px;line-height:${ROW}px;white-space:pre;font-family:var(--ce-mono);font-size:13px;padding-right:24px;color:var(--ce-fg)}
 .ce-flash{background:var(--ce-accent-soft);animation:ce-fade 1.4s ease-out}
 @keyframes ce-fade{from{background:color-mix(in srgb,var(--ce-accent) 24%,transparent)}to{background:transparent}}
-.ce-kw{color:var(--ce-kw,var(--ce-accent))}
+.ce-kw{color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg))}
 .ce-type{color:var(--ce-type,var(--ce-ok))}
-.ce-str{color:var(--ce-str,var(--ce-warn))}
+.ce-str{color:color-mix(in srgb,var(--ce-warn) 45%,var(--ce-fg))}
 .ce-prop{color:var(--ce-prop,var(--ce-fg))}
-.ce-num{color:var(--ce-num,color-mix(in srgb,var(--ce-warn) 70%,var(--ce-bad)))}
+.ce-num{color:color-mix(in srgb,var(--ce-warn) 40%,var(--ce-bad) 15%,var(--ce-fg))}
 .ce-com{color:var(--ce-com,var(--ce-fg-3));font-style:italic}
 .ce-jump{cursor:pointer;text-decoration:underline dotted transparent;text-underline-offset:3px}
 .ce-jump:hover{text-decoration-color:var(--ce-fg-3)}
@@ -11582,17 +11540,17 @@ var API_CSS = `
 .cea-envbar .ce-sk-btn{flex:none;font-size:11px;padding:0 8px}
 .cea-danger{color:var(--ce-bad)!important;border-color:transparent!important}
 .cea-save-coll{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ce-fg-2)}
-.cea-link{border:0;background:transparent;color:var(--ce-accent);font:inherit;font-size:11.5px;cursor:pointer;padding:0}
+.cea-link{border:0;background:transparent;color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg));font:inherit;font-size:11.5px;cursor:pointer;padding:0}
 .cea-link:hover{text-decoration:underline;text-underline-offset:2px}
 
 /* ---------- configuration tabs and panels ---------- */
-.cea-root .cea-request-tabs{display:flex;align-items:center;gap:20px;flex:none;padding:0 14px;overflow-x:auto;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);scrollbar-width:none}
-.cea-root .cea-request-tabs::-webkit-scrollbar{display:none}
+.cea-root .cea-request-tabs{display:flex;align-items:center;gap:20px;flex:none;padding:0 14px;overflow-x:auto;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);scrollbar-width:thin}
+.cea-root .cea-request-tabs::-webkit-scrollbar{height:4px}
 .cea-config-tab{display:inline-flex;align-items:center;gap:5px;flex:none;border:0;border-bottom:2px solid transparent;padding:11px 1px 9px;margin-bottom:-1px;background:transparent;color:var(--ce-fg-3);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .cea-config-tab:hover{color:var(--ce-fg-2)}
 .cea-config-tab-on,.cea-config-tab-on:hover{color:var(--ce-fg);border-bottom-color:var(--ce-accent);font-weight:600}
 .cea-tab-count{font-size:10px;color:var(--ce-fg-3);background:var(--ce-fill);border-radius:999px;padding:1px 6px;line-height:14px;font-variant-numeric:tabular-nums}
-.cea-config-tab-on .cea-tab-count{color:var(--ce-accent);background:var(--ce-accent-soft)}
+.cea-config-tab-on .cea-tab-count{color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg));background:var(--ce-accent-soft)}
 .cea-request-panel{flex:0 0 auto;min-height:160px;max-height:55%;overflow:auto;padding:12px 12px 14px;box-sizing:border-box;background:var(--ce-bg)}
 .cea-root .cea-sec{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 2px 4px;color:var(--ce-fg-3);font-size:11px;font-weight:600;letter-spacing:.01em;flex:none}
 .cea-tmo{display:flex;gap:6px;align-items:center;font-size:10px;color:var(--ce-fg-3);font-weight:400;flex:none}
@@ -11619,6 +11577,8 @@ var API_CSS = `
 .cea-auth-row{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--ce-fg-2)}
 .cea-auth-row>span{flex:0 0 88px;color:var(--ce-fg-3)}
 .cea-auth-row .ce-input{flex:1;min-width:0;font-family:var(--ce-mono);font-size:12px}
+.cea-auth-input{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
+.cea-auth-input .ce-input{flex:1;min-width:0}
 
 /* ---------- key/value tables: one hairline grid, no boxes in boxes ---------- */
 .cea-fields{min-width:0}
@@ -11781,14 +11741,14 @@ var API_CSS = `
 // src/client/css/data.js
 var DATA_CSS = `
 /* ============================ database ============================ */
-.cedb-root{display:flex;flex-direction:column;height:100%;overflow:hidden;position:relative;background:var(--ce-bg)}
+.cedb-root{display:flex;flex-direction:column;height:100%;overflow:hidden;position:relative;background:var(--ce-bg);container-type:inline-size}
 .cedb-toolbar{flex:none;display:flex;align-items:center;gap:4px;height:44px;padding:0 10px;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);min-width:0}
 .cedb-toolbar .ce-sk-btn{height:27px;background:transparent;color:var(--ce-fg-3)}
 .cedb-toolbar .ce-sk-btn:hover{background:var(--ce-fill);color:var(--ce-fg)}
 .cedb-toolbar .ce-sk-btn.ce-sk-primary{background:var(--dsw-alias-button-primary-fill,var(--ce-accent));color:var(--ce-on-accent)}
 .cedb-chip{font-size:10.5px;padding:2px 8px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-3);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cedb-chip-warn{background:var(--ce-warn-soft);color:var(--ce-warn)}
-.cedb-notice{font-size:11px;color:var(--ce-bad);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cedb-notice{font-size:11px;color:var(--ce-fg-2);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cedb-body{flex:1;min-height:0;display:flex;overflow:hidden}
 
 /* ---- rail ---- */
@@ -11842,7 +11802,7 @@ var DATA_CSS = `
 .cedb-col-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ce-fg-2)}
 .cedb-col-type{flex:0 1 auto;font-size:9.5px;color:var(--ce-fg-3);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cedb-pk,.cedb-nn{flex:none;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px}
-.cedb-pk{color:var(--ce-warn);background:var(--ce-warn-soft)}
+.cedb-pk{color:color-mix(in srgb,var(--ce-warn) 45%,var(--ce-fg));background:var(--ce-warn-soft)}
 .cedb-nn{color:var(--ce-fg-3);background:var(--ce-fill)}
 .cedb-nopk{font-size:10px;color:var(--ce-fg-3);padding-left:28px;font-style:italic}
 
@@ -11860,6 +11820,8 @@ var DATA_CSS = `
 .cedb-tab-close:hover{opacity:1;background:var(--ce-fill-strong);color:var(--ce-fg)}
 .cedb-tab-add{border:0;background:transparent;color:var(--ce-fg-3);font-size:15px;cursor:pointer;width:26px;height:26px;border-radius:6px;flex:none}
 .cedb-tab-add:hover{background:var(--ce-fill);color:var(--ce-fg)}
+.cedb-confirm-bar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--ce-line);background:var(--ce-warn-soft);color:var(--ce-fg-2);font-size:11.5px}
+.cedb-confirm-bar>span{flex:1;min-width:150px}
 .cedb-tabbody{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 
 /* ---- SQL editor ---- */
@@ -11927,6 +11889,9 @@ var DATA_CSS = `
 
 /* ---- dialogs and popovers ---- */
 .cedb-dialog{position:absolute;top:52px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 32px));z-index:20;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:var(--ce-radius-lg);background:var(--ce-bg);border:1px solid var(--ce-line-strong);box-shadow:var(--ce-shadow-2)}
+.cedb-modal-shade{position:absolute;inset:0;z-index:15;background:rgba(0,0,0,.24)}
+.cedb-modal-host{position:absolute;inset:0;z-index:20;pointer-events:none}
+.cedb-modal-host>.cedb-dialog{z-index:21;pointer-events:auto}
 .cedb-dialog-wide{width:min(920px,calc(100vw - 48px));max-height:86vh;overflow:auto}
 .cedb-dialog-head{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0}
 .cedb-dialog-head .cedb-dialog-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
@@ -12016,7 +11981,7 @@ var DATA_CSS = `
 .cedb-cell-body{flex:1;min-height:0;overflow:auto;margin:0;padding:12px;font-family:var(--ce-mono);font-size:12px;line-height:1.65;white-space:pre-wrap;word-break:break-all;color:var(--ce-fg)}
 
 /* ============================ gRPC ============================ */
-.cerpc-root{display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--ce-bg)}
+.cerpc-root{display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--ce-bg);container-type:inline-size}
 .cerpc-toolbar{flex:none;display:flex;align-items:flex-end;gap:10px;padding:12px 12px 10px;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);flex-wrap:wrap}
 .cerpc-field{flex:1 1 200px;min-width:140px;display:flex;flex-direction:column;gap:4px}
 .cerpc-label{font-size:10.5px;color:var(--ce-fg-3);font-weight:500}
@@ -12073,7 +12038,7 @@ var DATA_CSS = `
 .cerpc-picker-empty-hint{font-size:11px;line-height:1.6}
 .cerpc-picker-foot{font-size:11px;color:var(--ce-fg-3);padding:0 4px}
 .cerpc-inline{display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;color:var(--ce-fg-2)}
-.cerpc-timeout{width:70px;height:26px;font-size:11px;padding:0 6px}
+.cerpc-timeout{width:86px;min-width:86px;height:26px;font-size:11px;padding:0 6px}
 .cerpc-json{flex:0 1 auto;min-height:96px;max-height:52vh;overflow:auto;resize:vertical;font-family:var(--ce-mono)}
 .cerpc-json-bad{border-color:var(--ce-bad)!important;box-shadow:0 0 0 3px var(--ce-bad-soft)!important}
 .cerpc-json-error{padding:0 12px 8px;font-size:11px;color:var(--ce-bad);font-family:var(--ce-mono)}
@@ -12097,6 +12062,27 @@ var DATA_CSS = `
 .cerpc-trailer-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ce-fg-2)}
 .cerpc-hist{margin:0 8px 8px}
 .cerpc-title{display:inline-flex;align-items:center;gap:4px;font-family:var(--ce-mono);font-size:11.5px}
+
+/* Narrow right-sidebar layouts: keep the task surface usable instead of
+   squeezing a fixed rail beside it. */
+@container (max-width:620px){
+	.cedb-body{flex-direction:column}
+	.cedb-rail{width:100%;min-width:0;max-height:34%;border-right:0;border-bottom:1px solid var(--ce-line)}
+	.cedb-main{min-width:0}
+	.cedb-toolbar{height:auto;min-height:44px;padding:6px 10px;flex-wrap:wrap}
+	.cedb-editor-bar{flex-wrap:wrap;padding-bottom:4px}
+	.cedb-kbd{width:100%;margin-left:0}
+	.cedb-result-head{flex-wrap:wrap;white-space:normal;height:auto}
+	.cedb-tablebar{flex-wrap:wrap}
+	.cedb-dialog-wide{width:calc(100% - 24px);max-width:none}
+	.cerpc-body{flex-direction:column}
+	.cerpc-rail{width:100%;min-width:0;max-height:32%;border-right:0;border-bottom:1px solid var(--ce-line)}
+	.cerpc-main{min-width:0}
+	.cerpc-toolbar{gap:8px;padding:10px}
+	.cerpc-field{flex-basis:100%;min-width:0}
+	.cerpc-meta-name{flex-basis:110px}
+	.cerpc-actions{flex-wrap:wrap}
+}
 `;
 
 // src/client/css/skills.js
@@ -12482,15 +12468,6 @@ var rpcDefinition = (t) => ({
   priority: "extension",
   keepMounted: true,
   title: () => t("rpc.label") || "RPC",
-  guide: []
-});
-var spaceDefinition = (t) => ({
-  id: SPACE_TAB_ID,
-  kind: SPACE_TAB_KIND,
-  priority: "extension",
-  // NOT keepMounted: the panel lists files and polls nothing, so holding it
-  // resident would only keep a stale listing alive across workspace switches.
-  title: () => t("space.title") || "资料空间",
   guide: []
 });
 function insertStyles() {
@@ -12892,7 +12869,7 @@ function SkillsTabBody({ sessionId, useSessions, useTabInfo, t }) {
   return h(
     "div",
     { className: "ce-root" },
-    note && note.text ? h("div", { className: "ce-banner" }, h("span", { className: "ce-banner-text" }, note.text)) : null,
+    note && note.text ? h("div", { className: "ce-banner", role: note.kind === "error" ? "alert" : "status" }, h("span", { className: "ce-banner-text" }, note.text)) : null,
     h(SkillsView, { cwd, t, say, sessionId, visible: hostTab?.visible })
   );
 }
@@ -14524,6 +14501,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
   const [beautifyErr, setBeautifyErr] = useState("");
   const [body, setBody] = useState("");
   const [auth, setAuth] = useState(() => normalizeAuth(null));
+  const [showAuth, setShowAuth] = useState(false);
   const [sending, setSending] = useState(false);
   const [response, setResponse] = useState(null);
   const [respTab, setRespTab] = useState("body");
@@ -15094,12 +15072,13 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
   return h(
     "div",
     { className: "ce-root cea-root", onKeyDown: (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !importOpen && !saveOpen && !codeMenuOpen) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !importOpen && !saveOpen && !codeMenuOpen && !histOpen) {
         e.preventDefault();
         e.stopPropagation();
         send();
       }
     } },
+    vaultReady === false ? h("div", { className: "ce-banner ce-banner-warn", role: "status" }, h("span", { className: "ce-banner-text" }, t("api.vaultUnavailable"))) : null,
     h(
       "div",
       { className: "cea-tools" },
@@ -15403,7 +15382,12 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
               "label",
               { className: "cea-auth-row" },
               h("span", null, t("api.authToken")),
-              h("input", { className: "ce-input", "aria-label": t("api.authToken"), placeholder: t("api.authTokenPlaceholder"), value: auth.token, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, token: e.target.value }) })
+              h(
+                "div",
+                { className: "cea-auth-input" },
+                h("input", { className: "ce-input", type: showAuth ? "text" : "password", "aria-label": t("api.authToken"), placeholder: t("api.authTokenPlaceholder"), value: auth.token, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, token: e.target.value }) }),
+                h("button", { type: "button", className: "ce-tool ce-tiny", title: showAuth ? t("api.hideSecret") : t("api.showSecret"), onClick: () => setShowAuth((value) => !value) }, showAuth ? "🙈" : "👁")
+              )
             ) : null,
             auth.mode === "basic" ? h(
               Fragment,
@@ -15418,7 +15402,12 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
                 "label",
                 { className: "cea-auth-row" },
                 h("span", null, t("api.authPass")),
-                h("input", { className: "ce-input", "aria-label": t("api.authPass"), placeholder: t("api.authPassPlaceholder"), value: auth.pass, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, pass: e.target.value }) })
+                h(
+                  "div",
+                  { className: "cea-auth-input" },
+                  h("input", { className: "ce-input", type: showAuth ? "text" : "password", "aria-label": t("api.authPass"), placeholder: t("api.authPassPlaceholder"), value: auth.pass, spellCheck: false, autoComplete: "off", onChange: (e) => setAuth({ ...auth, pass: e.target.value }) }),
+                  h("button", { type: "button", className: "ce-tool ce-tiny", title: showAuth ? t("api.hideSecret") : t("api.showSecret"), onClick: () => setShowAuth((value) => !value) }, showAuth ? "🙈" : "👁")
+                )
               )
             ) : null,
             h("div", { className: "cea-fields-footer" }, h("span", null, t("api.authHint")))
@@ -15531,7 +15520,7 @@ function ApiView({ t, useTabInfo, sessionId, useSessions, incoming }) {
           h(
             "div",
             { className: "cea-status" },
-            response.error ? h("span", { className: "cea-err" }, `${t("api.err")}: ${errorHeadline(response, t)}`) : h(
+            response.error ? h("span", { className: "cea-err", role: "alert" }, `${t("api.err")}: ${errorHeadline(response, t)}`) : h(
               Fragment,
               null,
               h("span", { className: statusClass(response.status) }, `${response.status} ${response.statusText ?? ""}`),
@@ -15684,17 +15673,19 @@ function writeProtocol(protocol, storage = globalThis.localStorage) {
     return false;
   }
 }
-function clonePane(pane, incoming) {
+function clonePane(pane, incoming, refreshToken) {
   if (!pane || typeof pane !== "object") return null;
-  return { ...pane, props: { ...pane.props, incoming } };
+  return { ...pane, props: { ...pane.props, incoming, ...refreshToken === void 0 ? {} : { refreshToken } } };
 }
 function WorkbenchView({ t, http, grpc, initialProtocol, sessionId, useSessions }) {
   const cwd = useSessions ? useSessions((sessions) => sessionId ? sessions.byId[sessionId]?.cwd : void 0) : void 0;
   const [protocol, setProtocol] = useState(() => PROTOCOLS2.includes(initialProtocol) ? initialProtocol : readProtocol());
   const seen = useRef({ http: protocol === "http", grpc: protocol === "grpc" });
+  const [refreshToken, setRefreshToken] = useState(0);
   seen.current[protocol] = true;
   const choose = (next) => {
     if (next === protocol) return;
+    if (next === "grpc") setRefreshToken((value) => value + 1);
     setProtocol(next);
     writeProtocol(next);
   };
@@ -15817,7 +15808,7 @@ function WorkbenchView({ t, http, grpc, initialProtocol, sessionId, useSessions 
       )))
     ) : null,
     h("div", { className: "ce-wb-pane", hidden: protocol !== "http" }, seen.current.http ? clonePane(http, incoming) : null),
-    h("div", { className: "ce-wb-pane", hidden: protocol !== "grpc" }, seen.current.grpc ? clonePane(grpc, incoming) : null)
+    h("div", { className: "ce-wb-pane", hidden: protocol !== "grpc" }, seen.current.grpc ? clonePane(grpc, incoming, refreshToken) : null)
   );
 }
 
@@ -15974,11 +15965,7 @@ var OWN_TOOLS = [
   // HTTP and gRPC are one workbench entry; the old RPC entry is gone.
   { kind: API_TAB_KIND, label: "apiGuide.title", description: "apiGuide.description", glyph: "api" },
   { kind: SKILLS_TAB_KIND, label: "skillsGuide.title", description: "skillsGuide.description", glyph: "skills" },
-  { kind: DB_TAB_KIND, label: "dbGuide.title", description: "dbGuide.description", glyph: "db" },
-  // Document artifacts live outside the repository; this entry is how they are found again.
-  { kind: SPACE_TAB_KIND, label: "space.title", description: "space.description", glyph: "space" },
-  // Document artifacts live outside the repository; this entry is how they are found again.
-  { kind: SPACE_TAB_KIND, label: "space.title", description: "space.description", glyph: "space" }
+  { kind: DB_TAB_KIND, label: "dbGuide.title", description: "dbGuide.description", glyph: "db" }
 ];
 function ToolGlyph({ size = 16, glyph = "code" }) {
   if (glyph === "code") return h(IconCode, { size });
@@ -15989,16 +15976,6 @@ function ToolGlyph({ size = 16, glyph = "code" }) {
     h("circle", { key: "b", cx: 8, cy: 7, r: 2 }),
     h("circle", { key: "c", cx: 16, cy: 17, r: 2 }),
     h("path", { key: "d", d: "M10 7h4a2 2 0 0 1 2 2v6" })
-  );
-  if (glyph === "space") return h(
-    "svg",
-    { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", "aria-hidden": true },
-    h("path", { key: "a", d: "M4 5h6l2 2h8v12H4Z M9 12h6 M9 15h4" })
-  );
-  if (glyph === "space") return h(
-    "svg",
-    { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", "aria-hidden": true },
-    h("path", { key: "a", d: "M4 5h6l2 2h8v12H4Z M9 12h6 M9 15h4" })
   );
   if (glyph === "db") return h(
     "svg",
@@ -16670,9 +16647,13 @@ function useProfiles({ cwd, onNotice }) {
     setProfiles((current) => [res.value.profile, ...current.filter((entry) => entry.id !== res.value.profile.id)]);
   }, [cwd, editingProfileId, onNotice]);
   const forget = useCallback(async (profile) => {
-    await api("db.profile.delete", { id: profile.id });
+    const res = await api("db.profile.delete", { id: profile.id });
+    if (!res.ok) {
+      onNotice(res.error ?? "");
+      return;
+    }
     setProfiles((current) => current.filter((entry) => entry.id !== profile.id));
-  }, []);
+  }, [onNotice]);
   return { profiles, setProfiles, revision, profileErrors, setProfileErrors, reload, save, forget, editingProfileId, setEditingProfileId };
 }
 
@@ -16771,6 +16752,7 @@ function useTabs({ connections, setConnections, activeConn, setActiveConn, t, re
       kind: "query",
       title: t("db.queryTab"),
       sql,
+      baseSql: sql,
       conn: activeConn,
       loading: false,
       error: "",
@@ -16790,7 +16772,7 @@ function useTabs({ connections, setConnections, activeConn, setActiveConn, t, re
       return;
     }
     const token = requestToken("query");
-    patchTab(id, { loading: true, error: "", runToken: token });
+    patchTab(id, { loading: true, error: "", runToken: token, baseSql: sql });
     const started = Date.now();
     const res = await api("db.query", { id: conn, token, sql, limit: QUERY_PAGE, offset });
     const ms = Date.now() - started;
@@ -17252,6 +17234,7 @@ function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
   const [collapsedDbs, setCollapsedDbs] = useState({});
   const [expanded, setExpanded] = useState(() => /* @__PURE__ */ new Set());
   const [notice, setNotice] = useState("");
+  const [pendingForget, setPendingForget] = useState("");
   const [importState, setImportState] = useState(null);
   const driverStore = useDrivers({ cwd, t, onNotice: setNotice });
   const {
@@ -17336,6 +17319,20 @@ function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
     copyResult,
     exportResult
   } = tabStore;
+  const [pendingCloseTab, setPendingCloseTab] = useState("");
+  const requestCloseTab = useCallback((id) => {
+    const tab2 = tabs.find((entry) => entry.id === id);
+    if (tab2?.kind === "query" && String(tab2.sql ?? "").trim() !== "" && tab2.sql !== (tab2.baseSql ?? "")) {
+      setPendingCloseTab(id);
+      return;
+    }
+    closeTab(id);
+  }, [tabs, closeTab]);
+  const discardPendingClose = useCallback(() => {
+    const id = pendingCloseTab;
+    setPendingCloseTab("");
+    if (id !== "") closeTab(id);
+  }, [pendingCloseTab, closeTab]);
   const wizard = useConnectWizard({
     cwd,
     t,
@@ -17414,6 +17411,7 @@ function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const detailRef = useDismissLayer({ open: Boolean(cellDetail), onDismiss: () => setCellDetail(null) });
   const connectRef = useDismissLayer({ open: connectOpen, onDismiss: () => setConnectOpen(false) });
+  const modalRef = useDismissLayer({ open: modal !== null, onDismiss: () => setModal(null) });
   const runDbxImport = useCallback(async (apply) => {
     setImportState((current) => ({ ...current ?? {}, busy: true }));
     const res = await api("db.import.dbx", { apply });
@@ -17487,10 +17485,11 @@ function useWorkbench({ t, useTabInfo, sessionId, useSessions }) {
   const onKeyDown = useCallback((event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
+      if (modal !== null || connectOpen || historyOpen || exportOpen || cellDetail) return;
       if (activeTab?.kind === "query") void runQuery(activeTab.id);
     }
-  }, [activeTab, runQuery]);
-  return { activeConn, activeDb, activeTab, activeTabId, allowModule, applyAddress, canConnect, cancelQuery, cellDetail, cellEdit, closeTab, collapsedDbs, commitCell, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, cwd, databasesOf, dbxState, detailRef, doConnect, doDisconnect, doTest, driverReady, drivers, editingProfileId, expanded, explainState, exportOpen, exportResult, fetchRows, filter, forgetProfile, form, history, historyOpen, installDriverModule, loadRows, modal, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, patchTab, pendingDelete, pickCategory, pickQuery, pickableDrivers, pkColumn, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaError, schemaErrors, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDriver, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingDelete, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sqlRef, step, t, tab, tableEntry, tabs, testState, toggleTable, useSavedProfile };
+  }, [activeTab, runQuery, modal, connectOpen, historyOpen, exportOpen, cellDetail]);
+  return { activeConn, activeDb, activeTab, activeTabId, allowModule, applyAddress, canConnect, cancelQuery, cellDetail, cellEdit, closeTab: requestCloseTab, collapsedDbs, commitCell, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, cwd, databasesOf, dbxState, detailRef, discardPendingClose, doConnect, doDisconnect, doTest, driverReady, drivers, editingProfileId, expanded, explainState, exportOpen, exportResult, fetchRows, filter, forgetProfile, form, history, historyOpen, installDriverModule, loadRows, modal, modalRef, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, patchTab, pendingCloseTab, pendingDelete, pendingForget, pickCategory, pickQuery, pickableDrivers, pkColumn, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaError, schemaErrors, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDriver, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingCloseTab, setPendingDelete, setPendingForget, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sqlRef, step, t, tab, tableEntry, tabs, testState, toggleTable, useSavedProfile };
 }
 
 // src/client/db/grid.js
@@ -17852,6 +17851,7 @@ function renderRail(props) {
     onFilter,
     onConnect,
     onForget,
+    pendingForget,
     onToggleConn,
     onDisconnect,
     onSelectDatabase,
@@ -17886,7 +17886,12 @@ function renderRail(props) {
           profile.note ? h("span", { className: "cedb-conn-note", title: profile.note }, "…") : null,
           profileErrors[profile.id] ? h("span", { className: "cedb-conn-bad", title: profileErrors[profile.id], "aria-label": profileErrors[profile.id] }, "⚠") : null
         ),
-        h("button", { type: "button", className: "ce-tool ce-tiny", title: t("db.forget"), onClick: () => void onForget(profile) }, "✕")
+        h("button", {
+          type: "button",
+          className: `ce-tool ce-tiny${pendingForget === profile.id ? " ce-tool-danger" : ""}`,
+          title: pendingForget === profile.id ? t("db.forgetConfirm") : t("db.forget"),
+          onClick: () => void onForget(profile)
+        }, "✕")
       ))
     ) : null,
     h(
@@ -17995,7 +18000,7 @@ function renderRail(props) {
 
 // src/client/db/view.js
 function renderWorkbench(wb) {
-  const { DbView: DbView2, absolute, activeConn, activeDb, activeTab, activeTabId, allowModule, anchor, applyAddress, blob, body, canConnect, cancelQuery, category, cellDetail, cellEdit, closeTab, collapsedDbs, commitCell, conn, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, csv, cwd, database, databases, databasesOf, dbxState, defaultNow, detailRef, dir, doConnect, doDisconnect, doTest, driver, driverReady, drivers, editingProfileId, entries, existing, expanded, explainState, exportOpen, exportResult, fetchRows, fetched, filter, forgetProfile, form, history, historyOpen, id, index, installDriverModule, keep, key, known, label, list, loadRows, modal, ms, needle, next, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, params, parsed, patchTab, pendingDelete, pickCategory, pickQuery, pickableDrivers, pkColumn, pkIndex, pkValue, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, res, result, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaErrors, schemaFor, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDbxState, setDriver, setDrivers, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingDelete, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemaError, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sql, sqlRef, started, step, t, tab, tableEntry, tabs, target, testState, text, toggleTable, token, url, useSavedProfile, value } = wb;
+  const { DbView: DbView2, absolute, activeConn, activeDb, activeTab, activeTabId, allowModule, anchor, applyAddress, blob, body, canConnect, cancelQuery, category, cellDetail, cellEdit, closeTab, collapsedDbs, commitCell, conn, connectOpen, connectParams, connectProfile, connectRef, connections, copyCommand, copyResult, counts, csv, cwd, database, databases, databasesOf, dbxState, defaultNow, detailRef, dir, discardPendingClose, doConnect, doDisconnect, doTest, driver, driverReady, drivers, editingProfileId, entries, existing, expanded, explainState, exportOpen, exportResult, fetchRows, fetched, filter, forgetProfile, form, history, historyOpen, id, index, installDriverModule, keep, key, known, label, list, loadRows, modal, modalRef, ms, needle, next, notice, onKeyDown, openConnect, openConns, openQueryTab, openTab, openTable, params, parsed, patchTab, pendingCloseTab, pendingDelete, pendingForget, pickCategory, pickQuery, pickableDrivers, pkColumn, pkIndex, pkValue, probeDrivers, profileErrors, profileRevision, profiles, refreshSchema, rememberConnection, removeRow, res, result, runDbxImport, runExplain, importRows, insertRow, runMutation, runQuery, saveProfile, schema, schemaBusy, schemaErrors, schemaFor, schemas, selectDatabase, setActiveConn, setActiveDb, setActiveTabId, setAllowModule, setCellDetail, setCellEdit, setCollapsedDbs, setConnectOpen, setConnections, setDbxState, setDriver, setDrivers, setEditingProfileId, setExpanded, setExplainState, setExportOpen, setFilter, setForm, setHistory, setHistoryOpen, setModal, setNotice, setOpenConns, setPendingCloseTab, setPendingDelete, setPendingForget, setPickCategory, setPickQuery, setProfileErrors, setProfiles, setSaveProfile, setSchemaBusy, setSchemaError, setSchemas, setShowPassword, setStep, setTab, setTabs, setTestState, showPassword, sortBy, sql, sqlRef, started, step, t, tab, tableEntry, tabs, target, testState, text, toggleTable, token, url, useSavedProfile, value } = wb;
   if (!cwd) return h("div", { className: "ce-root" }, h("div", { className: "ce-empty" }, t("editor.noSession")));
   return h(
     "div",
@@ -18012,7 +18017,7 @@ function renderWorkbench(wb) {
       h("span", { className: "ce-spacer" }),
       schema ? h("span", { className: "cedb-chip" }, `${counts.tables} ${t("db.tables")}`) : null,
       schema ? h("span", { className: "cedb-chip" }, `${counts.views} ${t("db.views")}`) : null,
-      notice && !connectOpen ? h("span", { className: "cedb-notice" }, notice) : null
+      notice && !connectOpen ? h("span", { className: "cedb-notice", role: "status" }, notice) : null
     ),
     h(
       "div",
@@ -18035,7 +18040,13 @@ function renderWorkbench(wb) {
         filter,
         onFilter: setFilter,
         onConnect: (profile) => void connectProfile(profile),
-        onForget: (profile) => void forgetProfile(profile),
+        onForget: (profile) => {
+          if (pendingForget === profile.id) {
+            setPendingForget("");
+            void forgetProfile(profile);
+          } else setPendingForget(profile.id);
+        },
+        pendingForget,
         onToggleConn: (connection, open) => {
           setActiveConn(connection.id);
           setOpenConns((current) => ({ ...current, [connection.id]: open }));
@@ -18077,6 +18088,13 @@ function renderWorkbench(wb) {
           )),
           h("button", { type: "button", className: "cedb-tab-add", title: t("db.newQuery"), onClick: () => openQueryTab("") }, "＋")
         ),
+        pendingCloseTab !== "" ? h(
+          "div",
+          { className: "cedb-confirm-bar", role: "alert" },
+          h("span", null, t("db.unsavedQuery")),
+          h("button", { type: "button", className: "ce-sk-btn", onClick: () => setPendingCloseTab("") }, t("db.keepQuery")),
+          h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-danger", onClick: discardPendingClose }, t("db.discardQuery"))
+        ) : null,
         activeTab === null ? h(
           "div",
           { className: "cedb-placeholder" },
@@ -18187,7 +18205,7 @@ function renderWorkbench(wb) {
                 ) : null
               ) : h("span", { className: "cedb-result-hint" }, t("db.runHint"))
             ),
-            activeTab.error ? h("div", { className: "cedb-error" }, activeTab.error) : null,
+            activeTab.error ? h("div", { className: "cedb-error", role: "alert" }, activeTab.error) : null,
             activeTab.result ? h(ResultGrid, { t, result: activeTab.result, onCell: setCellDetail }) : h(
               "div",
               { className: "cedb-empty-result" },
@@ -18236,7 +18254,7 @@ function renderWorkbench(wb) {
               }, `＋ ${t("db.addRow")}`),
               pkColumn === "" ? h("span", { className: "cedb-nopk", title: t("db.noPkHint") }, t("db.noPk")) : null
             ),
-            activeTab.error ? h("div", { className: "cedb-error" }, activeTab.error) : null,
+            activeTab.error ? h("div", { className: "cedb-error", role: "alert" }, activeTab.error) : null,
             activeTab.result ? h(ResultGrid, {
               t,
               result: activeTab.result,
@@ -18290,34 +18308,43 @@ function renderWorkbench(wb) {
       )
     ),
     // ---- modal layer: drivers / ER / plan / import ------------------------------------
-    modal === null ? null : modal.kind === "drivers" ? h(DriverManager, { t, drivers, dbxState, onImportDbx: runDbxImport, onInstall: installDriverModule, onCopy: copyCommand, onRedetect: () => void probeDrivers(true), onClose: () => setModal(null) }) : modal.kind === "er" ? h(ErDiagram, { t, schema, onOpenTable: (table) => {
-      setModal(null);
-      const database2 = activeDb.database || schema?.current || "";
-      const entry = schema?.databases?.find((entry2) => entry2.name === database2)?.tables?.find((entry2) => entry2.name === table);
-      if (entry) openTable(activeDb.conn || activeConn, database2, entry);
-    }, onClose: () => setModal(null) }) : modal.kind === "explain" ? h(ExplainPanel, { t, state: explainState, onClose: () => setModal(null) }) : modal.kind === "addrow" ? h(AddRowDialog, {
-      t,
-      table: modal.table,
-      columns: modal.columns,
-      driver: connections.find((entry) => entry.id === modal.conn)?.driver,
-      database: modal.database,
-      onClose: () => setModal(null),
-      onInsert: async (values) => {
-        const message = await insertRow(modal.conn, modal.table, modal.database, values);
-        if (message === "") modal.onDone?.();
-        return message;
-      }
-    }) : h(ImportDialog, {
-      t,
-      table: modal.table,
-      driver: connections.find((entry) => entry.id === modal.conn)?.driver,
-      onClose: () => setModal(null),
-      onInsert: async (text2) => {
-        const message = await importRows(modal.conn, modal.table, text2);
-        if (message === "" && modal.onDone) modal.onDone();
-        return message;
-      }
-    }),
+    modal === null ? null : h(
+      Fragment,
+      null,
+      h("div", { className: "cedb-modal-shade", onClick: () => setModal(null) }),
+      h(
+        "div",
+        { className: "cedb-modal-host", ref: modalRef },
+        modal.kind === "drivers" ? h(DriverManager, { t, drivers, dbxState, onImportDbx: runDbxImport, onInstall: installDriverModule, onCopy: copyCommand, onRedetect: () => void probeDrivers(true), onClose: () => setModal(null) }) : modal.kind === "er" ? h(ErDiagram, { t, schema, onOpenTable: (table) => {
+          setModal(null);
+          const database2 = activeDb.database || schema?.current || "";
+          const entry = schema?.databases?.find((entry2) => entry2.name === database2)?.tables?.find((entry2) => entry2.name === table);
+          if (entry) openTable(activeDb.conn || activeConn, database2, entry);
+        }, onClose: () => setModal(null) }) : modal.kind === "explain" ? h(ExplainPanel, { t, state: explainState, onClose: () => setModal(null) }) : modal.kind === "addrow" ? h(AddRowDialog, {
+          t,
+          table: modal.table,
+          columns: modal.columns,
+          driver: connections.find((entry) => entry.id === modal.conn)?.driver,
+          database: modal.database,
+          onClose: () => setModal(null),
+          onInsert: async (values) => {
+            const message = await insertRow(modal.conn, modal.table, modal.database, values);
+            if (message === "") modal.onDone?.();
+            return message;
+          }
+        }) : h(ImportDialog, {
+          t,
+          table: modal.table,
+          driver: connections.find((entry) => entry.id === modal.conn)?.driver,
+          onClose: () => setModal(null),
+          onInsert: async (text2) => {
+            const message = await importRows(modal.conn, modal.table, text2);
+            if (message === "" && modal.onDone) modal.onDone();
+            return message;
+          }
+        })
+      )
+    ),
     // ---- connect dialog ---------------------------------------------------------------
     connectOpen ? h(
       "div",
@@ -18858,7 +18885,7 @@ function ProtoPicker({ t, cwd, box, onPick, onClose }) {
     )
   );
 }
-function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
+function RpcView({ t, useTabInfo, sessionId, useSessions, incoming, refreshToken }) {
   const cwd = useSessions ? useSessions((sessions) => sessionId ? sessions.byId[sessionId]?.cwd : void 0) : void 0;
   const [address, setAddress] = useState("");
   const [protoPath, setProtoPath] = useState("");
@@ -18903,7 +18930,7 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
       cancelled = true;
     };
   }, [cwd, keys2]);
-  useEffect(() => readStored(), [readStored]);
+  useEffect(() => readStored(), [readStored, refreshToken]);
   const applyEntry = useCallback((entry) => {
     const request2 = entry?.request ?? {};
     if (typeof request2.address === "string") setAddress(request2.address);
@@ -19103,9 +19130,10 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
   const onKeyDown = useCallback((event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
+      if (drawerOpen || pickerOpen) return;
       void invoke();
     }
-  }, [invoke]);
+  }, [invoke, drawerOpen, pickerOpen]);
   if (!cwd) {
     return h("div", { className: "ce-root" }, h("div", { className: "ce-empty" }, t("editor.noSession")));
   }
@@ -19365,7 +19393,7 @@ function RpcView({ t, useTabInfo, sessionId, useSessions, incoming }) {
               response.truncated ? h("span", { className: "cedb-chip cedb-chip-warn" }, t("db.truncated")) : null
             ) : null
           ),
-          response?.error ? h("div", { className: "cedb-error" }, response.error) : response ? h(
+          response?.error ? h("div", { className: "cedb-error", role: "alert" }, response.error) : response ? h(
             "div",
             { className: "cerpc-result" },
             (response.messages ?? []).map((message, index) => h(
@@ -19407,168 +19435,6 @@ function RpcTitle({ useTabInfo }) {
   const title = info?.tab?.title;
   const label = typeof title === "string" && title !== "" ? title : "gRPC";
   return h("span", { className: "cerpc-title" }, `>_ ${label}`);
-}
-
-// src/client/dataspace.js
-function formatSize(bytes) {
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n < 0) return "";
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-function ago(mtimeMs, now = Date.now()) {
-  const s = Math.max(0, Math.round((now - Number(mtimeMs || now)) / 1e3));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${Math.round(s / 3600)}h`;
-  return `${Math.round(s / 86400)}d`;
-}
-function DataSpaceView({ cwd, t, say }) {
-  const [state, setState] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [plan, setPlan] = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState("");
-  const seq = useRef(0);
-  const load = useCallback(async () => {
-    if (!cwd) return;
-    const mine = ++seq.current;
-    const res = await api("dataspace.list", { cwd });
-    if (seq.current !== mine) return;
-    if (!res.ok) {
-      setError(String(res.error ?? ""));
-      setState(null);
-      return;
-    }
-    setError("");
-    setState(res.value);
-  }, [cwd]);
-  useEffect(() => {
-    setPlan(null);
-    setConfirmDelete("");
-    void load();
-  }, [load]);
-  const preview = useCallback(async () => {
-    if (!cwd || busy) return;
-    setBusy(true);
-    const res = await api("dataspace.collect", { cwd, dryRun: true });
-    setBusy(false);
-    if (!res.ok) {
-      say(`${t("error")}: ${res.error}`, "error");
-      return;
-    }
-    if ((res.value.moved ?? []).length === 0 && (res.value.skippedTracked ?? []).length === 0) {
-      say(t("space.nothingToCollect"), "info");
-      return;
-    }
-    setPlan(res.value);
-  }, [cwd, busy, say, t]);
-  const confirm = useCallback(async () => {
-    if (!cwd || busy) return;
-    setBusy(true);
-    const res = await api("dataspace.collect", { cwd });
-    setBusy(false);
-    setPlan(null);
-    if (!res.ok) {
-      say(`${t("error")}: ${res.error}`, "error");
-      return;
-    }
-    const n = (res.value.moved ?? []).length;
-    const kept = (res.value.skippedTracked ?? []).length;
-    say(t("space.collected", { n, kept }), n > 0 ? "info" : "error");
-    await load();
-  }, [cwd, busy, say, t, load]);
-  const remove = useCallback(async (path) => {
-    if (!cwd || busy) return;
-    setBusy(true);
-    const res = await api("dataspace.delete", { cwd, path });
-    setBusy(false);
-    setConfirmDelete("");
-    if (!res.ok) {
-      say(`${t("error")}: ${res.error}`, "error");
-      return;
-    }
-    await load();
-  }, [cwd, busy, say, load]);
-  if (!cwd) return h("div", { className: "ceds-root ce-scroll" }, h("div", { className: "ceds-note" }, t("space.noSession")));
-  const entries = state?.entries ?? [];
-  return h(
-    "div",
-    { className: "ceds-root ce-scroll" },
-    h(
-      "div",
-      { className: "ceds-head" },
-      h("span", { className: "ceds-title" }, t("space.title")),
-      h("span", { className: "ceds-count" }, state === null ? "" : t("space.count", { n: state.total })),
-      h("button", { type: "button", className: "ce-tool ce-tiny", title: t("space.refresh"), "aria-label": t("space.refresh"), disabled: busy, onClick: () => void load() }, h(IconRefresh, { size: 13 })),
-      h("button", { type: "button", className: "ce-sk-btn", disabled: busy, onClick: () => void preview() }, t("space.collect"))
-    ),
-    state?.root ? h("div", { className: "ceds-rootpath", title: state.root }, state.root) : null,
-    error !== "" ? h("div", { className: "ceds-error", role: "alert" }, error) : null,
-    // A collect moves files out of the workspace: state the consequences first.
-    plan ? h(
-      "div",
-      { className: "ceds-plan", role: "alertdialog", "aria-label": t("space.confirmTitle") },
-      h("div", { className: "ceds-plan-title" }, t("space.confirmTitle")),
-      h("div", { className: "ceds-plan-line" }, t("space.willMove", { n: (plan.moved ?? []).length })),
-      (plan.skippedTracked ?? []).length > 0 ? h("div", { className: "ceds-plan-warn" }, t("space.trackedKept", { n: plan.skippedTracked.length })) : null,
-      (plan.skippedLarge ?? []).length > 0 ? h("div", { className: "ceds-plan-warn" }, t("space.tooLarge", { n: plan.skippedLarge.length })) : null,
-      h("div", { className: "ceds-plan-files" }, (plan.moved ?? []).slice(0, 12).map((m) => h("div", { key: m.from, className: "ceds-plan-file" }, m.from))),
-      (plan.moved ?? []).length > 12 ? h("div", { className: "ceds-plan-more" }, `… +${plan.moved.length - 12}`) : null,
-      h(
-        "div",
-        { className: "ceds-plan-actions" },
-        h("button", { type: "button", className: "ce-sk-btn", disabled: busy, onClick: () => void confirm() }, t("space.confirm")),
-        h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", disabled: busy, onClick: () => setPlan(null) }, t("space.cancel"))
-      )
-    ) : null,
-    state === null ? h("div", { className: "ceds-note" }, error === "" ? "…" : null) : entries.length === 0 ? h(
-      "div",
-      { className: "ceds-empty" },
-      h("div", { className: "ceds-empty-title" }, t("space.empty")),
-      h("div", { className: "ceds-empty-hint" }, t("space.emptyHint"))
-    ) : h("div", { className: "ceds-list" }, entries.map((entry) => h(
-      "div",
-      { key: entry.path, className: "ceds-row" },
-      h(
-        "div",
-        { className: "ceds-row-main" },
-        h("span", { className: "ceds-row-name", title: entry.path }, entry.name),
-        h("span", { className: "ceds-row-meta" }, `${formatSize(entry.size)} · ${ago(entry.mtimeMs)}`)
-      ),
-      confirmDelete === entry.path ? h(
-        "span",
-        { className: "ceds-row-confirm" },
-        h("button", { type: "button", className: "ce-sk-btn ce-sk-btn-ghost", disabled: busy, onClick: () => void remove(entry.path) }, t("space.delete")),
-        h("button", { type: "button", className: "ce-tool ce-tiny", disabled: busy, onClick: () => setConfirmDelete("") }, "×")
-      ) : h("button", { type: "button", className: "ce-tool ce-tiny", title: t("space.deleteTitle"), "aria-label": t("space.deleteTitle"), disabled: busy, onClick: () => setConfirmDelete(entry.path) }, "🗑")
-    ))),
-    state?.truncated ? h("div", { className: "ceds-note" }, t("space.truncated")) : null
-  );
-}
-function DataSpaceTabBody({ sessionId, useSessions, t }) {
-  const cwd = useSessions ? useSessions((sessions) => sessionId ? sessions.byId[sessionId]?.cwd : void 0) : void 0;
-  const [note, setNote] = useState(null);
-  const timer = useRef(null);
-  const say = (text, kind = "info") => {
-    setNote({ text, kind });
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setNote(null), 5e3);
-  };
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-  return h(
-    "div",
-    { className: "ceds-wrap" },
-    note ? h("div", { className: `ceds-toast ceds-toast-${note.kind}`, role: "status" }, note.text) : null,
-    h(DataSpaceView, { cwd: cwd ?? "", t, say })
-  );
-}
-function DataSpaceTitle({ useTabInfo, t }) {
-  const tab = useTabInfo ? useTabInfo()?.tab : null;
-  return h("span", { className: "ceds-tabtitle" }, tab?.title || t("space.title"));
 }
 
 // src/client/browserdata.js
@@ -21090,7 +20956,9 @@ async function openBranchDialog(ctx, t, target) {
     if (state.branches.filter((branch) => !branch.remote).length === 0) setError(t("worktree.noLocal"));
     paint();
   };
+  let loadSeq = 0;
   const load = async () => {
+    const seq = ++loadSeq;
     setError("");
     setStatus(t("worktree.loading"));
     state.branches = [];
@@ -21100,6 +20968,7 @@ async function openBranchDialog(ctx, t, target) {
       api("git.branches", { ...hint2, annotateMerged: true }),
       api("git.worktrees", hint2)
     ]);
+    if (seq !== loadSeq) return;
     setStatus("");
     if (!branches2.ok) {
       setError(t("worktree.fail", { msg: branches2.error ?? "?" }));
@@ -21331,11 +21200,14 @@ async function openManageDialog(ctx, t, target) {
       list.append(item);
     }
   };
+  let loadSeq = 0;
   const load = async () => {
+    const seq = ++loadSeq;
     setError("");
     setStatus(t("worktree.loading"));
     const hint2 = repoField.value() === "" ? { cwd } : { cwd, repo: repoField.value() };
     const res = await api("git.worktrees", hint2);
+    if (seq !== loadSeq) return;
     setStatus("");
     if (!res.ok) {
       setError(t("worktree.fail", { msg: res.error ?? "?" }));
@@ -21440,18 +21312,6 @@ var index_default = {
       name: "sidebar.right.pane.tab.title",
       key: DB_TAB_ID
     }, DbTitle)));
-    safe("space tab type", () => ctx.sidebarRightTabs.register(spaceDefinition(bound)));
-    const SpaceBound = (props) => h(DataSpaceTabBody, { ...props, t: props.t ?? bound });
-    safe("space tab body", () => ctx.slots.inject("sidebar.right.pane.tab", () => ctx.slots.register({
-      name: "sidebar.right.pane.tab",
-      key: SPACE_TAB_ID,
-      locale: NS
-    }, SpaceBound)));
-    safe("space tab title", () => ctx.slots.inject("sidebar.right.pane.tab.title", () => ctx.slots.register({
-      name: "sidebar.right.pane.tab.title",
-      key: SPACE_TAB_ID,
-      locale: NS
-    }, DataSpaceTitle)));
     safe("legacy rpc tabs", () => ctx.effect(() => {
       const migrated = /* @__PURE__ */ new Set();
       let running = false;

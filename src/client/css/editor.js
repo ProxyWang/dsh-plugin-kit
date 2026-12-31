@@ -17,11 +17,11 @@ export const EDITOR_CSS = `
 .ce-line{position:absolute;left:0;min-width:max-content;height:${ROW}px;line-height:${ROW}px;white-space:pre;font-family:var(--ce-mono);font-size:13px;padding-right:24px;color:var(--ce-fg)}
 .ce-flash{background:var(--ce-accent-soft);animation:ce-fade 1.4s ease-out}
 @keyframes ce-fade{from{background:color-mix(in srgb,var(--ce-accent) 24%,transparent)}to{background:transparent}}
-.ce-kw{color:var(--ce-kw,var(--ce-accent))}
+.ce-kw{color:color-mix(in srgb,var(--ce-accent) 72%,var(--ce-fg))}
 .ce-type{color:var(--ce-type,var(--ce-ok))}
-.ce-str{color:var(--ce-str,var(--ce-warn))}
+.ce-str{color:color-mix(in srgb,var(--ce-warn) 45%,var(--ce-fg))}
 .ce-prop{color:var(--ce-prop,var(--ce-fg))}
-.ce-num{color:var(--ce-num,color-mix(in srgb,var(--ce-warn) 70%,var(--ce-bad)))}
+.ce-num{color:color-mix(in srgb,var(--ce-warn) 40%,var(--ce-bad) 15%,var(--ce-fg))}
 .ce-com{color:var(--ce-com,var(--ce-fg-3));font-style:italic}
 .ce-jump{cursor:pointer;text-decoration:underline dotted transparent;text-underline-offset:3px}
 .ce-jump:hover{text-decoration-color:var(--ce-fg-3)}

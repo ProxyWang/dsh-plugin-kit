@@ -148,6 +148,14 @@ export function SearchPanel({ t, cwd, state, onQuery, onInclude, onDirectory, on
 		if (paths.length > capped.length) onNotify?.(t("search.replaceCapped"), "error");
 		onSubmit(); // refresh the result set
 	};
+	const requestReplaceAll = () => {
+		if (replaceBusy || groups.length === 0 || state.query.trim().length < 2) return;
+		if (!confirmAll) {
+			setConfirmAll(true);
+			return;
+		}
+		void runReplace(groups.map((group) => group.path));
+	};
 	const toggleCtx = (r) => {
 		const key = ctxKey(r);
 		const next = new Set(expanded);
@@ -249,11 +257,11 @@ export function SearchPanel({ t, cwd, state, onQuery, onInclude, onDirectory, on
 					placeholder: t("search.replacePlaceholder"),
 					value: replaceText,
 					onChange: (event) => { setReplaceText(event.target.value); setConfirmAll(false); },
-					onKeyDown: (event) => {
-						if (event.key === "Enter") {
-							event.preventDefault();
-							if (groups.length > 0) void runReplace(groups.map((g) => g.path));
-						} else if (event.key === "Escape") {
+						onKeyDown: (event) => {
+							if (event.key === "Enter") {
+								event.preventDefault();
+								requestReplaceAll();
+							} else if (event.key === "Escape") {
 							event.stopPropagation();
 							onClose();
 						}
@@ -266,15 +274,9 @@ export function SearchPanel({ t, cwd, state, onQuery, onInclude, onDirectory, on
 					className: "ce-sk-btn",
 					ref: confirmRef,
 					type: "button",
-					disabled: replaceBusy || groups.length === 0 || state.query.trim().length < 2,
-					title: t("search.replaceAll"),
-					onClick: () => {
-						if (!confirmAll) {
-							setConfirmAll(true);
-							return;
-						}
-						void runReplace(groups.map((g) => g.path));
-					},
+						disabled: replaceBusy || groups.length === 0 || state.query.trim().length < 2,
+						title: t("search.replaceAll"),
+						onClick: requestReplaceAll,
 				}, replaceBusy ? "…" : confirmAll ? t("search.replaceConfirm", { n: groups.length }) : t("search.replaceAll")),
 			)
 			: null,

@@ -3,14 +3,14 @@
 
 export const DATA_CSS = `
 /* ============================ database ============================ */
-.cedb-root{display:flex;flex-direction:column;height:100%;overflow:hidden;position:relative;background:var(--ce-bg)}
+.cedb-root{display:flex;flex-direction:column;height:100%;overflow:hidden;position:relative;background:var(--ce-bg);container-type:inline-size}
 .cedb-toolbar{flex:none;display:flex;align-items:center;gap:4px;height:44px;padding:0 10px;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);min-width:0}
 .cedb-toolbar .ce-sk-btn{height:27px;background:transparent;color:var(--ce-fg-3)}
 .cedb-toolbar .ce-sk-btn:hover{background:var(--ce-fill);color:var(--ce-fg)}
 .cedb-toolbar .ce-sk-btn.ce-sk-primary{background:var(--dsw-alias-button-primary-fill,var(--ce-accent));color:var(--ce-on-accent)}
 .cedb-chip{font-size:10.5px;padding:2px 8px;border-radius:999px;background:var(--ce-fill);color:var(--ce-fg-3);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cedb-chip-warn{background:var(--ce-warn-soft);color:var(--ce-warn)}
-.cedb-notice{font-size:11px;color:var(--ce-bad);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cedb-notice{font-size:11px;color:var(--ce-fg-2);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cedb-body{flex:1;min-height:0;display:flex;overflow:hidden}
 
 /* ---- rail ---- */
@@ -64,7 +64,7 @@ export const DATA_CSS = `
 .cedb-col-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ce-fg-2)}
 .cedb-col-type{flex:0 1 auto;font-size:9.5px;color:var(--ce-fg-3);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cedb-pk,.cedb-nn{flex:none;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px}
-.cedb-pk{color:var(--ce-warn);background:var(--ce-warn-soft)}
+.cedb-pk{color:color-mix(in srgb,var(--ce-warn) 45%,var(--ce-fg));background:var(--ce-warn-soft)}
 .cedb-nn{color:var(--ce-fg-3);background:var(--ce-fill)}
 .cedb-nopk{font-size:10px;color:var(--ce-fg-3);padding-left:28px;font-style:italic}
 
@@ -82,6 +82,8 @@ export const DATA_CSS = `
 .cedb-tab-close:hover{opacity:1;background:var(--ce-fill-strong);color:var(--ce-fg)}
 .cedb-tab-add{border:0;background:transparent;color:var(--ce-fg-3);font-size:15px;cursor:pointer;width:26px;height:26px;border-radius:6px;flex:none}
 .cedb-tab-add:hover{background:var(--ce-fill);color:var(--ce-fg)}
+.cedb-confirm-bar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--ce-line);background:var(--ce-warn-soft);color:var(--ce-fg-2);font-size:11.5px}
+.cedb-confirm-bar>span{flex:1;min-width:150px}
 .cedb-tabbody{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 
 /* ---- SQL editor ---- */
@@ -149,6 +151,9 @@ export const DATA_CSS = `
 
 /* ---- dialogs and popovers ---- */
 .cedb-dialog{position:absolute;top:52px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 32px));z-index:20;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:var(--ce-radius-lg);background:var(--ce-bg);border:1px solid var(--ce-line-strong);box-shadow:var(--ce-shadow-2)}
+.cedb-modal-shade{position:absolute;inset:0;z-index:15;background:rgba(0,0,0,.24)}
+.cedb-modal-host{position:absolute;inset:0;z-index:20;pointer-events:none}
+.cedb-modal-host>.cedb-dialog{z-index:21;pointer-events:auto}
 .cedb-dialog-wide{width:min(920px,calc(100vw - 48px));max-height:86vh;overflow:auto}
 .cedb-dialog-head{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0}
 .cedb-dialog-head .cedb-dialog-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
@@ -238,7 +243,7 @@ export const DATA_CSS = `
 .cedb-cell-body{flex:1;min-height:0;overflow:auto;margin:0;padding:12px;font-family:var(--ce-mono);font-size:12px;line-height:1.65;white-space:pre-wrap;word-break:break-all;color:var(--ce-fg)}
 
 /* ============================ gRPC ============================ */
-.cerpc-root{display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--ce-bg)}
+.cerpc-root{display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--ce-bg);container-type:inline-size}
 .cerpc-toolbar{flex:none;display:flex;align-items:flex-end;gap:10px;padding:12px 12px 10px;border-bottom:1px solid var(--ce-line);background:var(--ce-bg);flex-wrap:wrap}
 .cerpc-field{flex:1 1 200px;min-width:140px;display:flex;flex-direction:column;gap:4px}
 .cerpc-label{font-size:10.5px;color:var(--ce-fg-3);font-weight:500}
@@ -295,7 +300,7 @@ export const DATA_CSS = `
 .cerpc-picker-empty-hint{font-size:11px;line-height:1.6}
 .cerpc-picker-foot{font-size:11px;color:var(--ce-fg-3);padding:0 4px}
 .cerpc-inline{display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;color:var(--ce-fg-2)}
-.cerpc-timeout{width:70px;height:26px;font-size:11px;padding:0 6px}
+.cerpc-timeout{width:86px;min-width:86px;height:26px;font-size:11px;padding:0 6px}
 .cerpc-json{flex:0 1 auto;min-height:96px;max-height:52vh;overflow:auto;resize:vertical;font-family:var(--ce-mono)}
 .cerpc-json-bad{border-color:var(--ce-bad)!important;box-shadow:0 0 0 3px var(--ce-bad-soft)!important}
 .cerpc-json-error{padding:0 12px 8px;font-size:11px;color:var(--ce-bad);font-family:var(--ce-mono)}
@@ -319,4 +324,25 @@ export const DATA_CSS = `
 .cerpc-trailer-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ce-fg-2)}
 .cerpc-hist{margin:0 8px 8px}
 .cerpc-title{display:inline-flex;align-items:center;gap:4px;font-family:var(--ce-mono);font-size:11.5px}
+
+/* Narrow right-sidebar layouts: keep the task surface usable instead of
+   squeezing a fixed rail beside it. */
+@container (max-width:620px){
+	.cedb-body{flex-direction:column}
+	.cedb-rail{width:100%;min-width:0;max-height:34%;border-right:0;border-bottom:1px solid var(--ce-line)}
+	.cedb-main{min-width:0}
+	.cedb-toolbar{height:auto;min-height:44px;padding:6px 10px;flex-wrap:wrap}
+	.cedb-editor-bar{flex-wrap:wrap;padding-bottom:4px}
+	.cedb-kbd{width:100%;margin-left:0}
+	.cedb-result-head{flex-wrap:wrap;white-space:normal;height:auto}
+	.cedb-tablebar{flex-wrap:wrap}
+	.cedb-dialog-wide{width:calc(100% - 24px);max-width:none}
+	.cerpc-body{flex-direction:column}
+	.cerpc-rail{width:100%;min-width:0;max-height:32%;border-right:0;border-bottom:1px solid var(--ce-line)}
+	.cerpc-main{min-width:0}
+	.cerpc-toolbar{gap:8px;padding:10px}
+	.cerpc-field{flex-basis:100%;min-width:0}
+	.cerpc-meta-name{flex-basis:110px}
+	.cerpc-actions{flex-wrap:wrap}
+}
 `;
